@@ -203,13 +203,7 @@ struct QuickCaptureWordSheet: View {
             }
             .padding(.vertical, 6)
           }
-          .listStyle(.inset)
-          .scrollIndicators(.hidden)
-          .clipShape(RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous))
-          .overlay(
-            RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-              .strokeBorder(LearningTheme.hairlineBorder, lineWidth: 1)
-          )
+          .insetCardList()
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)

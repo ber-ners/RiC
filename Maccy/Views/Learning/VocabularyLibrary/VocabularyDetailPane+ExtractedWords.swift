@@ -115,37 +115,7 @@ extension VocabularyDetailPane {
   }
 
   func saveBreakdownItem(_ item: PhraseWordBreakdownItem) {
-    let primaryCap = vocabulary.primaryCapture ?? vocabulary.captures.first
-    let sentence = item.contextSentence ?? primaryCap?.contextSentence ?? vocabulary.displayWord
-    let appName = primaryCap?.sourceAppName
-    let bundleId = primaryCap?.sourceAppBundleId
-
-    Task {
-      let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
-      let matcher = LexiconMatcher(store: Storage.shared.lexiconStore)
-      let match = sources.isEmpty ? nil : (try? await matcher.match(
-        surfaceForm: item.surfaceWord,
-        lemma: item.displayWord,
-        contextSentence: sentence,
-        sources: sources
-      ))
-      await MainActor.run {
-        _ = repository.aiEnrichmentService.saveExtractedWordWithExplanation(
-          word: item.displayWord,
-          surfaceForm: item.surfaceWord,
-          contextSentence: sentence,
-          matchResult: match,
-          fallbackMeaning: item.meaning,
-          fallbackPhonetic: item.phonetic,
-          fallbackPOS: item.partOfSpeech,
-          fallbackNote: item.usageNote,
-          fallbackSourceName: item.sourceName,
-          sourceAppName: appName,
-          sourceAppBundleId: bundleId,
-          isAIExplanation: item.isAIExplanation
-        )
-      }
-    }
+    saveAllBreakdownItems([item])
   }
 
   func saveAllBreakdownItems(_ items: [PhraseWordBreakdownItem]) {

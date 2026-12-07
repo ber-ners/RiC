@@ -477,6 +477,49 @@ struct WrappingFlowLayout: Layout {
   }
 }
 
+/// 候选项统一勾选指示器，绑定一个 ID 集合作为选中状态。
+struct CandidateSelectionToggle<ID: Hashable>: View {
+  let id: ID
+  @Binding var selection: Set<ID>
+  var topPadding: CGFloat = 0
+
+  var body: some View {
+    Button {
+      if selection.contains(id) {
+        selection.remove(id)
+      } else {
+        selection.insert(id)
+      }
+    } label: {
+      Image(systemName: selection.contains(id) ? "checkmark.circle.fill" : "circle")
+        .font(.system(size: 16))
+        .foregroundStyle(selection.contains(id) ? Color.accentColor : .secondary)
+        .padding(.top, topPadding)
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// 候选列表统一卡片描边样式（提词面板与快速收录共用）。
+private struct InsetCardListStyle: ViewModifier {
+  func body(content: Content) -> some View {
+    content
+      .listStyle(.inset)
+      .scrollIndicators(.hidden)
+      .clipShape(RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous))
+      .overlay(
+        RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
+          .strokeBorder(LearningTheme.hairlineBorder, lineWidth: 1)
+      )
+  }
+}
+
+extension View {
+  func insetCardList() -> some View {
+    modifier(InsetCardListStyle())
+  }
+}
+
 /// 低饱和度语义胶囊标签。
 struct SubtleTagPill: View {
   let text: String

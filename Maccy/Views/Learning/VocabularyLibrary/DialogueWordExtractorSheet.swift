@@ -176,19 +176,7 @@ struct DialogueWordExtractorSheet: View {
             let isPlaying = speech.isPlaying(token: speakToken)
 
             HStack(alignment: .top, spacing: 10) {
-              Button {
-                if isSelected {
-                  selectedIds.remove(item.id)
-                } else {
-                  selectedIds.insert(item.id)
-                }
-              } label: {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                  .font(.system(size: 16))
-                  .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-                  .padding(.top, 2)
-              }
-              .buttonStyle(.plain)
+              CandidateSelectionToggle(id: item.id, selection: $selectedIds, topPadding: 2)
 
               VStack(alignment: .leading, spacing: 5) {
                 WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 4) {
@@ -268,13 +256,7 @@ struct DialogueWordExtractorSheet: View {
             }
             .padding(.vertical, 6)
           }
-          .listStyle(.inset)
-          .scrollIndicators(.hidden)
-          .clipShape(RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous))
-          .overlay(
-            RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-              .strokeBorder(LearningTheme.hairlineBorder, lineWidth: 1)
-          )
+          .insetCardList()
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
