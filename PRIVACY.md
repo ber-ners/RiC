@@ -15,6 +15,7 @@ RiC 是一款本地优先的 macOS 菜单栏应用。本文逐项说明它读取
 | FSRS state, review history, study time / FSRS 状态、复习记录、学习时长 | Generated locally / 本地生成 | `Learning.sqlite` | No / 否 |
 | DeepSeek API key / API 密钥 | Entered by you in Settings / 你在设置中输入 | macOS Keychain | Only as an `Authorization` header to your configured endpoint / 仅作为请求头发往你配置的接口 |
 | User preferences / 用户偏好 | Settings / 设置 | `UserDefaults` (local suite) / 本地偏好域 | No / 否 |
+| Saved words, context and study data returned to a configured MCP client / 向已配置的 MCP 客户端返回收录词、语境与学习数据 | Optional local `ric-mcp` server reads the two SQLite files / 可选的本地 `ric-mcp` 服务读取这两个 SQLite 文件 | Not stored by `ric-mcp`; tool results are returned over stdio only / `ric-mcp` 不保存数据，工具结果仅通过 stdio 返回 | Only if the MCP client sends tool results to a model provider / 仅当 MCP 客户端把工具结果发给模型服务时 |
 
 > The interface layout preference (standard vs. compact) has been removed; RiC now always uses the standard layout. It was a local `UserDefaults` setting only — no data flow or permission changed.
 > 界面布局偏好（标准 / 紧凑）已移除，RiC 现固定使用标准布局。该设置原本仅保存在本地 `UserDefaults`，不涉及任何数据流或权限变化。
@@ -95,6 +96,17 @@ Backups created from **Settings → Review Plan** (`Learning.sqlite.manual-*`, `
   在「设置 → 复习计划」导出数据、创建本地备份；随时可在系统设置中撤销辅助功能权限。
 4. To remove RiC completely: quit the app, delete `~/Library/Application Support/LexiContext/`, and remove the Keychain item described above.
   彻底移除：退出应用，删除 `~/Library/Application Support/LexiContext/`，并删除上述钥匙串条目。
+
+## 8. Optional local MCP server / 可选的本地 MCP 服务
+
+- `ric-mcp/` builds a standalone stdio MCP server that you must build and configure yourself. It is not bundled with, or launched by, the RiC app.
+  `ric-mcp/` 可编译为独立的 stdio MCP 服务，需要你自行构建并配置；它不随 RiC 应用分发，也不会被应用自动启动。
+- It opens `Learning.sqlite` and `Lexicon.sqlite` only with `SQLITE_OPEN_READONLY` and returns read-only query results (tools/list, tools/call). It makes no network requests, uses no Keychain item, and never writes to the databases.
+  它只以 `SQLITE_OPEN_READONLY` 打开这两个数据库并返回只读查询结果（`tools/list`、`tools/call`）；不发起网络请求、不读取钥匙串，也从不写数据库。
+- Tool results can contain captured sentences, source app labels and review history. They leave the device **only if your MCP client sends them to a model provider**; that is controlled by the client, not by `ric-mcp`.
+  工具结果可能包含收录原句、来源应用标签与复习历史。只有**你的 MCP 客户端将其发送给模型服务**时才会离开本机，这由客户端配置决定，而非 `ric-mcp`。
+- To use it, grant the client file access to `~/Library/Application Support/LexiContext/` (some clients call this "Allow full file access"), then configure the absolute binary path as described in `ric-mcp/README.md`. Remove the client entry to stop access.
+  使用时需授予客户端对 `~/Library/Application Support/LexiContext/` 的文件访问权限（部分客户端称为「允许完全文件访问」），并按 `ric-mcp/README.md` 配置二进制绝对路径；删除客户端配置即可停止访问。
 
 Questions or a privacy concern? Open an issue in this repository. If a future version adds a new data flow, this document will be updated in the same release.
 
