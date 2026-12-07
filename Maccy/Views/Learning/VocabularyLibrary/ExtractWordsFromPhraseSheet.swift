@@ -199,8 +199,8 @@ struct ExtractWordsFromPhraseSheet: View {
       from: vocabulary.displayWord,
       contextSentence: vocabulary.primaryCapture?.contextSentence
     )
-    let sources = repository.enabledLexiconDescriptors()
-    let existingKeys = Set(repository.fetchAllVocabularies().map(\.word))
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
+    let existingKeys = Set(repository.vocabularyRepository.fetchAllVocabularies().map(\.word))
     let contextSentence = vocabulary.primaryCapture?.contextSentence ?? vocabulary.displayWord
 
     isLoading = true
@@ -250,7 +250,7 @@ struct ExtractWordsFromPhraseSheet: View {
 
     var firstAddedId: UUID?
     for item in picked {
-      let vocab = repository.addManualVocabulary(
+      let vocab = repository.vocabularyRepository.addManualVocabulary(
         word: item.displayWord,
         surfaceForm: item.surfaceWord,
         contextSentence: resolvedSentence,
@@ -266,7 +266,7 @@ struct ExtractWordsFromPhraseSheet: View {
 
     let shouldDeleteOriginal = deleteOriginalAfterExtract
     if shouldDeleteOriginal {
-      repository.deleteVocabulary(vocabulary, deferSave: true)
+      repository.vocabularyRepository.deleteVocabulary(vocabulary, deferSave: true)
     }
     guard repository.saveContext() else { return }
 

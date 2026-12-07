@@ -121,7 +121,7 @@ extension VocabularyDetailPane {
     let bundleId = primaryCap?.sourceAppBundleId
 
     Task {
-      let sources = repository.enabledLexiconDescriptors()
+      let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
       let matcher = LexiconMatcher(store: Storage.shared.lexiconStore)
       let match = sources.isEmpty ? nil : (try? await matcher.match(
         surfaceForm: item.surfaceWord,
@@ -130,7 +130,7 @@ extension VocabularyDetailPane {
         sources: sources
       ))
       await MainActor.run {
-        _ = repository.saveExtractedWordWithExplanation(
+        _ = repository.aiEnrichmentService.saveExtractedWordWithExplanation(
           word: item.displayWord,
           surfaceForm: item.surfaceWord,
           contextSentence: sentence,
@@ -156,7 +156,7 @@ extension VocabularyDetailPane {
     let bundleId = primaryCap?.sourceAppBundleId
 
     Task {
-      let sources = repository.enabledLexiconDescriptors()
+      let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
       let matcher = LexiconMatcher(store: Storage.shared.lexiconStore)
       for item in items {
         let sentence = item.contextSentence ?? defaultSentence
@@ -167,7 +167,7 @@ extension VocabularyDetailPane {
           sources: sources
         ))
         await MainActor.run {
-          _ = repository.saveExtractedWordWithExplanation(
+          _ = repository.aiEnrichmentService.saveExtractedWordWithExplanation(
             word: item.displayWord,
             surfaceForm: item.surfaceWord,
             contextSentence: sentence,

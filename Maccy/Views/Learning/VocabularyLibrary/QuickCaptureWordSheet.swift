@@ -244,7 +244,7 @@ struct QuickCaptureWordSheet: View {
       isSearching = false
       return
     }
-    let sources = repository.enabledLexiconDescriptors()
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
     isSearching = true
     Task {
       let matcher = LexiconMatcher(store: Storage.shared.lexiconStore)
@@ -261,7 +261,7 @@ struct QuickCaptureWordSheet: View {
   func addMatchedEntry(_ item: (entry: LexiconEntry, sourceName: String)) {
     let match = LexiconMatchResult(entry: item.entry, sourceName: item.sourceName, strategy: .exactSurface)
     let surface = wordInput.trimmingCharacters(in: .whitespacesAndNewlines)
-    let vocab = repository.addManualVocabulary(
+    let vocab = repository.vocabularyRepository.addManualVocabulary(
       word: item.entry.word,
       surfaceForm: surface.isEmpty ? item.entry.word : surface,
       contextSentence: sentenceInput,
@@ -277,7 +277,7 @@ struct QuickCaptureWordSheet: View {
     let trimmed = wordInput.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return }
     let sentence = sentenceInput
-    let sources = repository.enabledLexiconDescriptors()
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
     Task {
       let matcher = LexiconMatcher(store: Storage.shared.lexiconStore)
       let matched = try? await matcher.match(
@@ -286,7 +286,7 @@ struct QuickCaptureWordSheet: View {
         sources: sources
       )
       await MainActor.run {
-        let vocab = repository.addManualVocabulary(
+        let vocab = repository.vocabularyRepository.addManualVocabulary(
           word: trimmed,
           surfaceForm: trimmed,
           contextSentence: sentence,

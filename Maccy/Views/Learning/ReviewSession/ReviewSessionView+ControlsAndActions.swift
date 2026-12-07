@@ -116,7 +116,7 @@ extension ReviewSessionView {
 
   var completionStage: some View {
     let unfinishedWordbookItems = max(0, (wordbookState?.remainingItems.count ?? 0) - wordbookCompletedInSession)
-    let plan = scope == .dailyCapture ? (dailyReviewPlan ?? repository.dailyReviewPlan(
+    let plan = scope == .dailyCapture ? (dailyReviewPlan ?? repository.reviewService.dailyReviewPlan(
       dailyNewLimit: dailyNewLimit, dailyReviewLimit: dailyReviewLimit
     )) : nil
     let availableCount = plan?.cards.count ?? 0
@@ -219,7 +219,7 @@ extension ReviewSessionView {
     case .vocabulary(let vocab):
       targetVocab = vocab
     case .wordbook(let planned):
-      targetVocab = repository.materializeWordbookItem(planned, deferSave: true)
+      targetVocab = repository.wordbookService.materializeWordbookItem(planned, deferSave: true)
       applyDraftNoteIfNeeded(to: targetVocab, deferSave: true)
     }
 
@@ -249,7 +249,7 @@ extension ReviewSessionView {
     case .vocabulary(let vocab):
       targetVocab = vocab
     case .wordbook(let planned):
-      targetVocab = repository.materializeWordbookItem(planned, deferSave: true)
+      targetVocab = repository.wordbookService.materializeWordbookItem(planned, deferSave: true)
       applyDraftNoteIfNeeded(to: targetVocab, deferSave: true)
     }
 
@@ -285,7 +285,7 @@ extension ReviewSessionView {
     speech.stop()
 
     if scope == .dailyCapture {
-      let plan = onRefreshDailyReview?() ?? repository.dailyReviewPlan(
+      let plan = onRefreshDailyReview?() ?? repository.reviewService.dailyReviewPlan(
         dailyNewLimit: dailyNewLimit, dailyReviewLimit: dailyReviewLimit
       )
       queueLoadTask = nil
@@ -305,7 +305,7 @@ extension ReviewSessionView {
     )
 
     queueLoadTask = Task { @MainActor in
-      let wbState = await repository.loadTodayWordbookQueue()
+      let wbState = await repository.wordbookService.loadTodayWordbookQueue()
       guard !Task.isCancelled, activeWordbookId == wordbookID, dailyWordbookWordLimit == wordbookLimit,
             wordbookSelectionMode == selectionMode,
             WordSelectionPriority.signature(

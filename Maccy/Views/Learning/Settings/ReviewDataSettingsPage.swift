@@ -72,7 +72,7 @@ struct ReviewDataSettingsPage: View {
   // MARK: - A. 复习计划
 
   private var reviewPlanSection: some View {
-    let plan = dailyReviewPlan ?? repository.dailyReviewPlan(
+    let plan = dailyReviewPlan ?? repository.reviewService.dailyReviewPlan(
       dailyNewLimit: dailyNewWordLimit,
       dailyReviewLimit: dailyReviewLimit
     )
@@ -547,7 +547,7 @@ struct ReviewDataSettingsPage: View {
     guard panel.runModal() == .OK, let destinationURL = panel.url else { return }
 
     do {
-      let vocabs = repository.fetchAllVocabularies()
+      let vocabs = repository.vocabularyRepository.fetchAllVocabularies()
       let count = try Storage.shared.exportLearningData(
         vocabularies: vocabs,
         sessions: studyTracker.sessions,

@@ -59,7 +59,7 @@ extension VocabularyDetailPane {
                 repository.saveContext()
               },
               onDelete: {
-                repository.deleteCapture(capture, from: vocabulary)
+                repository.vocabularyRepository.deleteCapture(capture, from: vocabulary)
               }
             )
           }
@@ -159,7 +159,7 @@ extension VocabularyDetailPane {
                 .accessibilityLabel("Slow Speech")
 
                 Button {
-                  repository.addContextSentence(item.sentence, to: vocabulary)
+                  repository.vocabularyRepository.addContextSentence(item.sentence, to: vocabulary)
                   addedExampleSentences.insert(item.sentence.lowercased())
                 } label: {
                   Label(alreadyAdded ? "Added" : "Save as Original Sentence", systemImage: alreadyAdded ? "checkmark" : "plus")

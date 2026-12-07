@@ -75,7 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     #endif
     Notifier.authorize()
     Task { @MainActor in
-      await LearningRepository.shared.reconcilePendingLexiconOperations()
+      await LearningRepository.shared.lexiconSourceRepository.reconcilePendingLexiconOperations()
       AppUpdateCoordinator.shared.scheduleAutomaticCheck()
     }
   }

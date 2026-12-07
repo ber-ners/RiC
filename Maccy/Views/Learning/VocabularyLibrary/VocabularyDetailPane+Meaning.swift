@@ -237,7 +237,7 @@ extension VocabularyDetailPane {
           }
           Spacer(minLength: 6)
           Button("Adopt as Core Definition") {
-            repository.applyFallbackMeaning(translated, sourceName: NSLocalizedString("System Offline Translation", comment: ""), to: vocabulary)
+            repository.vocabularyRepository.applyFallbackMeaning(translated, sourceName: NSLocalizedString("System Offline Translation", comment: ""), to: vocabulary)
             meaningDraft = vocabulary.meaning ?? translated
           }
           .buttonStyle(LearningGlassPillButtonStyle(tint: slateColor))
@@ -263,7 +263,7 @@ extension VocabularyDetailPane {
           }
           Spacer(minLength: 6)
           Button("Adopt as Core Definition") {
-            repository.applyFallbackMeaning(dictPreview, sourceName: NSLocalizedString("System Dictionary", comment: ""), to: vocabulary)
+            repository.vocabularyRepository.applyFallbackMeaning(dictPreview, sourceName: NSLocalizedString("System Dictionary", comment: ""), to: vocabulary)
             meaningDraft = vocabulary.meaning ?? dictPreview
           }
           .buttonStyle(LearningGlassPillButtonStyle(tint: slateColor))
@@ -319,7 +319,7 @@ extension VocabularyDetailPane {
               .accessibilityLabel("Preview Pronunciation")
 
               Button("One-Tap Bind") {
-                repository.bindLexiconEntry(item.entry, sourceName: item.sourceName, to: vocabulary)
+                repository.vocabularyRepository.bindLexiconEntry(item.entry, sourceName: item.sourceName, to: vocabulary)
                 meaningDraft = vocabulary.meaning ?? ""
               }
               .buttonStyle(LearningGlassPillButtonStyle(tint: slateColor))

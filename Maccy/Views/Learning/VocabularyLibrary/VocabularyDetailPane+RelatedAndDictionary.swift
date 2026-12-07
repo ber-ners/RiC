@@ -100,7 +100,7 @@ extension VocabularyDetailPane {
                     sourceName: item.sourceName,
                     strategy: .exactSurface
                   )
-                  let created = repository.addManualVocabulary(
+                  let created = repository.vocabularyRepository.addManualVocabulary(
                     word: item.entry.word,
                     surfaceForm: item.entry.word,
                     contextSentence: "",

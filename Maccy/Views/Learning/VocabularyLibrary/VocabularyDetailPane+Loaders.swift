@@ -22,7 +22,7 @@ extension VocabularyDetailPane {
 
     aiEnrichTask = Task {
       do {
-        let result = try await repository.enrichVocabularyWithAI(vocabulary)
+        let result = try await repository.aiEnrichmentService.enrichVocabularyWithAI(vocabulary)
         guard !Task.isCancelled else { return }
         await MainActor.run {
           guard syncedVocabularyId == targetVocabId else { return }
@@ -56,7 +56,7 @@ extension VocabularyDetailPane {
     let isTargetMultiWord = isMultiWord
     let isTargetSentence = isSentence
     let contextSentence = vocabulary.primaryCapture?.contextSentence ?? targetWord
-    let sources = repository.enabledLexiconDescriptors().filter(\.isEnabled)
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors().filter(\.isEnabled)
     let filterCode = Defaults[.filterCodeTokens]
     let allowLocalDict = Defaults[.localDictionaryFallbackEnabled]
 

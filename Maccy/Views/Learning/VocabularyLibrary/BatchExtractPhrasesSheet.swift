@@ -270,7 +270,7 @@ struct BatchExtractPhrasesSheet: View {
   func loadPreviews() {
     previewLoadTask?.cancel()
     let targets = activeTargets
-    let sources = repository.enabledLexiconDescriptors()
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
     let filterCode = Defaults[.filterCodeTokens]
     isLoadingPreview = true
 

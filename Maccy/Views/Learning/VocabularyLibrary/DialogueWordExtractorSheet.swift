@@ -335,8 +335,8 @@ struct DialogueWordExtractorSheet: View {
 
     let filterCode = Defaults[.filterCodeTokens]
     let candidates = CaptureFilterPipeline.extractDialogueWords(from: trimmed, filterCodeTokens: filterCode)
-    let sources = repository.enabledLexiconDescriptors()
-    let existingKeys = Set(repository.fetchAllVocabularies().map(\.word))
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
+    let existingKeys = Set(repository.vocabularyRepository.fetchAllVocabularies().map(\.word))
 
     isExtractingLocal = true
     localExtractTask = Task {
@@ -417,14 +417,14 @@ struct DialogueWordExtractorSheet: View {
 
     aiTask = Task {
       do {
-        let result = try await repository.extractAndExplainDialogueWithAI(
+        let result = try await repository.aiEnrichmentService.extractAndExplainDialogueWithAI(
           text: trimmed,
           targetWords: candidateWords
         )
         guard !Task.isCancelled else { return }
 
-        let sources = await MainActor.run { repository.enabledLexiconDescriptors() }
-        let existingKeys = await MainActor.run { Set(repository.fetchAllVocabularies().map(\.word)) }
+        let sources = await MainActor.run { repository.lexiconSourceRepository.enabledLexiconDescriptors() }
+        let existingKeys = await MainActor.run { Set(repository.vocabularyRepository.fetchAllVocabularies().map(\.word)) }
         let matcher = LexiconMatcher(store: Storage.shared.lexiconStore)
 
         var mergedByKey: [String: DialogueExtractedWordRowItem] = Dictionary(
@@ -501,7 +501,7 @@ struct DialogueWordExtractorSheet: View {
 
     var firstId: UUID?
     for item in picked {
-      let vocab = repository.saveExtractedWordWithExplanation(
+      let vocab = repository.aiEnrichmentService.saveExtractedWordWithExplanation(
         word: item.word,
         surfaceForm: item.surfaceForm,
         contextSentence: item.contextSentence,

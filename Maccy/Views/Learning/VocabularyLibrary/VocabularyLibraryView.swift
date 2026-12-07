@@ -120,7 +120,7 @@ struct VocabularyLibraryView: View {
   /// 复用它会让柱状图只剩聚焦日一根柱。弹层按需触发，避免平时 faulting 整张历史表。
   func reloadCalendarActiveDays() {
     let calendar = calendar
-    let vocabularies = repository.fetchAllVocabularies()
+    let vocabularies = repository.vocabularyRepository.fetchAllVocabularies()
     var byDay: [Date: [UUID: Date]] = [:]
     var unmatchedByDay: [Date: Int] = [:]
     for vocab in vocabularies {
@@ -158,10 +158,10 @@ struct VocabularyLibraryView: View {
     let all: [Vocabulary]
     switch dateScope {
     case .day(let day):
-      let active = repository.activityIDs(on: day, calendar: calendar)
-      all = repository.fetchVocabularies(ids: Set(active.keys))
+      let active = repository.vocabularyRepository.activityIDs(on: day, calendar: calendar)
+      all = repository.vocabularyRepository.fetchVocabularies(ids: Set(active.keys))
     case .all:
-      all = repository.fetchAllVocabularies()
+      all = repository.vocabularyRepository.fetchAllVocabularies()
     }
     cachedVocabularies = all
     let calendar = calendar
@@ -187,7 +187,7 @@ struct VocabularyLibraryView: View {
     cachedActiveDays = byDay.map { day, words in
       ActiveVocabularyDay(date: day, count: words.count, unmatchedCount: unmatchedByDay[day] ?? 0)
     }.sorted { $0.date > $1.date }
-    cachedAllUnmatchedPhrases = repository.fetchUnmatchedMultiWordVocabularies(from: all)
+    cachedAllUnmatchedPhrases = repository.vocabularyRepository.fetchUnmatchedMultiWordVocabularies(from: all)
     cachedCollectedVocabMap = Dictionary(
       all.map { ($0.word.lowercased(), $0.id) },
       uniquingKeysWith: { first, _ in first }
@@ -250,7 +250,7 @@ struct VocabularyLibraryView: View {
     var trailingMeta: [UUID: String] = Dictionary(minimumCapacity: sorted.count)
     if activeDay != nil || showDayGroups {
       for vocab in sorted {
-        let date = activityDates[vocab.id] ?? repository.latestActivityDate(for: vocab, on: activeDay, calendar: calendar)
+        let date = activityDates[vocab.id] ?? repository.vocabularyRepository.latestActivityDate(for: vocab, on: activeDay, calendar: calendar)
         trailingMeta[vocab.id] = Self.shortTimeFormatter.string(from: date)
       }
     } else {
@@ -365,7 +365,7 @@ struct VocabularyLibraryView: View {
   func groupedByDay(_ vocabs: [Vocabulary], activityDates: [UUID: Date]) -> [VocabularyDayGroup] {
     var grouped: [Date: [Vocabulary]] = [:]
     for vocab in vocabs {
-      let latest = activityDates[vocab.id] ?? repository.latestActivityDate(for: vocab, on: nil, calendar: calendar)
+      let latest = activityDates[vocab.id] ?? repository.vocabularyRepository.latestActivityDate(for: vocab, on: nil, calendar: calendar)
       let day = calendar.startOfDay(for: latest)
       grouped[day, default: []].append(vocab)
     }
@@ -615,7 +615,7 @@ struct VocabularyLibraryView: View {
     batchAIStatusMessage = String(format: "Filling in %@ definitions via DeepSeek…", String(describing: targets.count))
 
     batchAITask = Task {
-      let result = await repository.batchEnrichVocabulariesWithAI(targets)
+      let result = await repository.aiEnrichmentService.batchEnrichVocabulariesWithAI(targets)
       await MainActor.run {
         isBatchEnrichingAI = false
         if Task.isCancelled {
