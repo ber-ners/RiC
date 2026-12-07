@@ -352,8 +352,6 @@ final class LearningRepository {
     saveContext(marking: .review)
   }
 
-  func nextDueDate(after now: Date) -> Date? { reviewService.nextDueDate(after: now) }
-
 
   // MARK: - Statistics & Analytics
 
