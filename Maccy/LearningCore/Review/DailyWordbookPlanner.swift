@@ -271,19 +271,6 @@ nonisolated public enum WordbookPickReason: Sendable, Hashable, Codable {
   case semanticRelated(anchorWord: String)
   case sequentialFill
 
-  public var shortBadgeText: String {
-    switch self {
-    case .sentenceCooccurrence:
-      return NSLocalizedString("昨句共现", comment: "")
-    case .wordFamily(let anchorWord):
-      return String(format: "同族 · %@", String(describing: anchorWord))
-    case .semanticRelated(let anchorWord):
-      return String(format: "关联 · %@", String(describing: anchorWord))
-    case .sequentialFill:
-      return NSLocalizedString("词书顺序", comment: "")
-    }
-  }
-
   public var isAnchorLinked: Bool {
     switch self {
     case .sequentialFill:

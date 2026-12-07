@@ -143,15 +143,6 @@ nonisolated public extension VocabularyEnrichmentProvider {
   }
 }
 
-/// 纯本地无网络占位实现（供单元测试或离线环境使用）。
-nonisolated public struct LocalPlaceholderEnrichmentProvider: VocabularyEnrichmentProvider {
-  public init() {}
-
-  public func enrich(word: String, surfaceForm: String, contextSentence: String?) async throws -> EnrichedVocabularyResult {
-    throw VocabularyEnrichmentError.notConfigured
-  }
-}
-
 /// DeepSeek API 连接配置。
 nonisolated public struct DeepSeekEnrichmentConfiguration: Sendable, Equatable {
   public let apiKey: String

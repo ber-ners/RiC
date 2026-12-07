@@ -60,21 +60,3 @@ struct VocabularyDayGroup: Identifiable {
 
 /// 词汇库主视图：默认按天浏览当日捕获生词、顶部独立查词收录、左栏唯一搜索与菜单筛选、右侧 720pt 阅读舞台。
 
-/// 词汇库页面可观察状态容器（供后续进一步收敛局部 UI 状态使用）。
-@MainActor
-@Observable
-final class VocabularyLibraryModel {
-  var searchText: String = ""
-  var selectedFilter: VocabularyFilter = .all
-  var selectedSort: VocabularySortOption = .recent
-  var selectedVocabularyId: UUID? = nil
-}
-
-/// 词汇详情面板可观察状态容器。
-@MainActor
-@Observable
-final class VocabularyDetailModel {
-  var isEditingMeaning: Bool = false
-  var isEditingNote: Bool = false
-  var isEnrichingWithAI: Bool = false
-}

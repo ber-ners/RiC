@@ -14,16 +14,6 @@ extension VocabularyDetailPane {
     return cachedDictLines.prefix(2).joined(separator: "\n")
   }
 
-  var combinedPhraseBreakdownMeaning: String? {
-    let items = phraseBreakdowns.compactMap { item -> String? in
-      guard let m = item.meaning?.trimmingCharacters(in: .whitespacesAndNewlines), !m.isEmpty else { return nil }
-      let compact = m.replacingOccurrences(of: "\n", with: "；")
-      return "\(item.displayWord)：\(compact)"
-    }
-    guard !items.isEmpty else { return nil }
-    return items.joined(separator: "\n")
-  }
-
   func triggerAIEnrichment() {
     aiEnrichTask?.cancel()
     let targetVocabId = vocabulary.id

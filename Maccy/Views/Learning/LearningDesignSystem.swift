@@ -442,59 +442,15 @@ enum LearningTheme {
     Color(nsColor: .controlBackgroundColor)
   }
 
-  static var secondarySurfaceBackground: Color {
-    Color(nsColor: .windowBackgroundColor).opacity(0.6)
-  }
-
   static var hairlineBorder: Color {
     Color.primary.opacity(0.08)
-  }
-
-  static var subtleBorder: Color {
-    Color.primary.opacity(0.14)
-  }
-
-  static var hoverFill: Color {
-    Color.primary.opacity(0.05)
   }
 
   static var selectedFill: Color {
     Color.accentColor.opacity(0.12)
   }
 
-  static var mutedText: Color {
-    Color.secondary
-  }
-
-  // MARK: Adaptive Surfaces (Compat Layer for Existing Views)
-
-  static func outerAmbientGradient(for colorScheme: ColorScheme) -> LinearGradient {
-    if colorScheme == .dark {
-      return LinearGradient(
-        colors: [
-          darkCanvas,
-          darkCanvas
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-      )
-    } else {
-      return LinearGradient(
-        colors: [
-          Color(red: 0.97, green: 0.98, blue: 0.99),
-          Color(red: 0.97, green: 0.98, blue: 0.99)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-      )
-    }
-  }
-
-  static func insetCanvasFill(for colorScheme: ColorScheme) -> Color {
-    colorScheme == .dark
-      ? darkCanvas
-      : Color.white
-  }
+  // MARK: Adaptive Surfaces
 
   static func glassCardFill(for colorScheme: ColorScheme) -> Color {
     colorScheme == .dark
@@ -552,11 +508,6 @@ enum LearningTheme {
     colorScheme == .dark
       ? Color(white: 0.08)
       : Color.white
-  }
-
-  /// 热力图色阶（0...4），默认兼容浅色调用。
-  static func heatmapColor(level: Int) -> Color {
-    heatmapColor(level: level, colorScheme: .light)
   }
 
   /// 浅深双态自适应热力图色阶（0...4）。

@@ -167,52 +167,6 @@ struct ArcGlassCardModifier: ViewModifier {
   }
 }
 
-struct NativeSurfaceCardModifier: ViewModifier {
-  @Environment(\.learningVisualStyle) private var visualStyle
-  var cornerRadius: CGFloat = LearningTheme.cardCornerRadius
-  var padding: CGFloat = LearningTheme.cardPadding
-  var useMaterial: Bool = false
-
-  func body(content: Content) -> some View {
-    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-    content
-      .padding(padding)
-      .background {
-        if visualStyle.isGlassAmbient {
-          ZStack {
-            shape.fill(
-              LinearGradient(
-                colors: [Color.white.opacity(0.10), Color.white.opacity(0.04)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-              )
-            )
-            shape.fill(LearningTheme.surfaceCardFill(for: visualStyle))
-            shape.fill(
-              LinearGradient(
-                colors: [
-                  Color.white.opacity(0.04),
-                  Color(red: 0.94, green: 0.72, blue: 0.84).opacity(0.02),
-                  Color.clear
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-              )
-            )
-          }
-        } else {
-          shape.fill(LearningTheme.surfaceCardFill(for: visualStyle))
-        }
-      }
-      .overlay(
-        shape.strokeBorder(
-          LearningTheme.cardRimGradient(for: visualStyle),
-          lineWidth: LearningTheme.hairlineWidth
-        )
-      )
-  }
-}
-
 extension View {
   /// Arc 液态玻璃卡片容器（磨砂底层 + 高光折光边 + 轻柔自适应投影）。
   func arcGlassCard(
@@ -229,20 +183,6 @@ extension View {
     )
   }
 
-  /// 兼容旧调用的统一原生表面卡片修饰器（已自动升级至 Arc 液态玻璃质感）。
-  func nativeSurfaceCard(
-    cornerRadius: CGFloat = LearningTheme.cardCornerRadius,
-    padding: CGFloat = LearningTheme.cardPadding,
-    useMaterial: Bool = false
-  ) -> some View {
-    modifier(
-      NativeSurfaceCardModifier(
-        cornerRadius: cornerRadius,
-        padding: padding,
-        useMaterial: useMaterial
-      )
-    )
-  }
 }
 
 // MARK: - Unified Interactive Button Styles

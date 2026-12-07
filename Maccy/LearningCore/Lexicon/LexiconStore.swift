@@ -225,13 +225,6 @@ public actor LexiconStore {
     try withTransaction { try insertEntries(entries) }
   }
 
-  func replaceEntries(forSourceId sourceId: UUID, with entries: [LexiconEntry]) throws {
-    try withTransaction {
-      try deleteEntries(forSourceId: sourceId)
-      try insertEntries(entries)
-    }
-  }
-
   private func withTransaction(_ operation: () throws -> Void) throws {
     try execute("BEGIN IMMEDIATE TRANSACTION;")
     do {
@@ -433,12 +426,6 @@ public actor LexiconStore {
     guard sqlite3_step(stmt) == SQLITE_DONE else {
       throw LexiconStoreError.executionFailed(lastErrorMessage())
     }
-  }
-
-  /// 删除大词库后整理 WAL 并压缩磁盘空间。
-  public func reclaimDiskSpace() throws {
-    try execute("PRAGMA wal_checkpoint(TRUNCATE);")
-    try execute("VACUUM;")
   }
 
   /// 统计指定词库或全局词条数。
