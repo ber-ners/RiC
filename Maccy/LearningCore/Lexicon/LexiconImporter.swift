@@ -412,14 +412,18 @@ nonisolated public struct LexiconImporter: Sendable {
     self.chunkSize = max(8_192, chunkSize)
   }
 
-  /// 仅读取文件前 8KB 检测首行表头（绝不将大词库整文件载入内存）。
-  public static func inspectHeaders(at url: URL) throws -> (headers: [String], delimiter: Character, isECDICT: Bool) {
-    let handle: FileHandle
+  /// 统一打开导入文件，把底层失败转换为统一的导入错误。
+  private static func openImportHandle(at url: URL) throws -> FileHandle {
     do {
-      handle = try FileHandle(forReadingFrom: url)
+      return try FileHandle(forReadingFrom: url)
     } catch {
       throw LexiconImportError.fileUnreadable(url.lastPathComponent)
     }
+  }
+
+  /// 仅读取文件前 8KB 检测首行表头（绝不将大词库整文件载入内存）。
+  public static func inspectHeaders(at url: URL) throws -> (headers: [String], delimiter: Character, isECDICT: Bool) {
+    let handle = try Self.openImportHandle(at: url)
     defer { try? handle.close() }
 
     let headData = (try? handle.read(upToCount: 8_192)) ?? Data()
@@ -511,12 +515,7 @@ nonisolated public struct LexiconImporter: Sendable {
     let totalBytes = max(1, (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 1)
     let headerInfo = try Self.inspectHeaders(at: url)
 
-    let handle: FileHandle
-    do {
-      handle = try FileHandle(forReadingFrom: url)
-    } catch {
-      throw LexiconImportError.fileUnreadable(url.lastPathComponent)
-    }
+    let handle = try Self.openImportHandle(at: url)
     defer { try? handle.close() }
 
     var parser = StreamingCSVParser(delimiter: headerInfo.delimiter)
@@ -673,12 +672,7 @@ nonisolated public struct LexiconImporter: Sendable {
     onProgress: (@Sendable (LexiconImportProgress) -> Void)?
   ) async throws -> LexiconImportSummary {
     let totalBytes = max(1, (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 1)
-    let handle: FileHandle
-    do {
-      handle = try FileHandle(forReadingFrom: url)
-    } catch {
-      throw LexiconImportError.fileUnreadable(url.lastPathComponent)
-    }
+    let handle = try Self.openImportHandle(at: url)
     defer { try? handle.close() }
 
     var leftoverBytes = Data()
@@ -781,12 +775,7 @@ nonisolated public struct LexiconImporter: Sendable {
     sourceId: UUID,
     onProgress: (@Sendable (LexiconImportProgress) -> Void)?
   ) async throws -> LexiconImportSummary {
-    let handle: FileHandle
-    do {
-      handle = try FileHandle(forReadingFrom: url)
-    } catch {
-      throw LexiconImportError.fileUnreadable(url.lastPathComponent)
-    }
+    let handle = try Self.openImportHandle(at: url)
     defer { try? handle.close() }
 
     let totalBytes = max(1, (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 1)

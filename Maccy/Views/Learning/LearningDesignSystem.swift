@@ -191,14 +191,19 @@ enum LearningTheme {
     }
   }
 
-  /// 左侧导航栏选中项的左侧竖向指示条颜色。
-  static func sidebarAccentBar(for style: LearningVisualStyle) -> Color {
+  /// 主题主强调色：两套粉色皮肤共用，阅读皮肤使用深玉绿。
+  static func primaryAccent(for style: LearningVisualStyle) -> Color {
     switch style {
     case .darkPink, .auroraPinkGlass:
       return darkAccent
     case .integratedReading:
       return deepJade
     }
+  }
+
+  /// 左侧导航栏选中项的左侧竖向指示条颜色。
+  static func sidebarAccentBar(for style: LearningVisualStyle) -> Color {
+    primaryAccent(for: style)
   }
 
   /// 左侧导航栏选中项背景色。
@@ -215,12 +220,7 @@ enum LearningTheme {
 
   /// 左侧导航栏选中项文字与图标前景色。
   static func sidebarSelectedForeground(for style: LearningVisualStyle) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
-      return darkAccent
-    case .integratedReading:
-      return deepJade
-    }
+    primaryAccent(for: style)
   }
 
   /// 左侧导航栏底部状态条背景色。
@@ -273,12 +273,7 @@ enum LearningTheme {
 
   /// 内容区块标题强调色（如「核心释义」「单词提取与逐词解释」「语境例句」）。
   static func sectionAccent(for style: LearningVisualStyle) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
-      return darkAccent
-    case .integratedReading:
-      return deepJade
-    }
+    primaryAccent(for: style)
   }
 
   /// 强调色徽章 / 按钮填充色（如「AI 逐词精讲」「已收录」「+ 收录」）。
@@ -295,12 +290,7 @@ enum LearningTheme {
 
   /// 强调色徽章 / 按钮前景色。
   static func accentBadgeForeground(for style: LearningVisualStyle) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
-      return darkAccent
-    case .integratedReading:
-      return deepJade
-    }
+    primaryAccent(for: style)
   }
 
   /// 强调色徽章 / 按钮描边色。
