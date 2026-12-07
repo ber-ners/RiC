@@ -477,6 +477,16 @@ struct WrappingFlowLayout: Layout {
   }
 }
 
+extension Set {
+  mutating func toggleMember(_ member: Element) {
+    if contains(member) {
+      remove(member)
+    } else {
+      insert(member)
+    }
+  }
+}
+
 /// 候选项统一勾选指示器，绑定一个 ID 集合作为选中状态。
 struct CandidateSelectionToggle<ID: Hashable>: View {
   let id: ID
@@ -485,11 +495,7 @@ struct CandidateSelectionToggle<ID: Hashable>: View {
 
   var body: some View {
     Button {
-      if selection.contains(id) {
-        selection.remove(id)
-      } else {
-        selection.insert(id)
-      }
+      selection.toggleMember(id)
     } label: {
       Image(systemName: selection.contains(id) ? "checkmark.circle.fill" : "circle")
         .font(.system(size: 16))

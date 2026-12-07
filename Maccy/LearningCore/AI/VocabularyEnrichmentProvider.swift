@@ -220,17 +220,23 @@ nonisolated public struct DeepSeekEnrichmentProvider: VocabularyEnrichmentProvid
     self.sleepForRetry = sleepForRetry
   }
 
-  public func enrich(
-    word: String,
-    surfaceForm: String,
-    contextSentence: String?
-  ) async throws -> EnrichedVocabularyResult {
+  /// 统一校验 API Key 与端点，四个网络入口共用同一错误映射。
+  private func validatedChatURL() throws -> URL {
     guard !configuration.apiKey.isEmpty else {
       throw VocabularyEnrichmentError.missingAPIKey
     }
     guard let url = configuration.chatCompletionsURL else {
       throw VocabularyEnrichmentError.invalidEndpoint
     }
+    return url
+  }
+
+  public func enrich(
+    word: String,
+    surfaceForm: String,
+    contextSentence: String?
+  ) async throws -> EnrichedVocabularyResult {
+    let url = try validatedChatURL()
 
     let wordCount = word.split(whereSeparator: \.isWhitespace).count
     let isSentence = wordCount >= 5
@@ -348,12 +354,7 @@ nonisolated public struct DeepSeekEnrichmentProvider: VocabularyEnrichmentProvid
     from dialogueText: String,
     targetWords: [String] = []
   ) async throws -> DialogueWordExtractionResult {
-    guard !configuration.apiKey.isEmpty else {
-      throw VocabularyEnrichmentError.missingAPIKey
-    }
-    guard let url = configuration.chatCompletionsURL else {
-      throw VocabularyEnrichmentError.invalidEndpoint
-    }
+    let url = try validatedChatURL()
     let trimmedDialogue = dialogueText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedDialogue.isEmpty else {
       throw VocabularyEnrichmentError.invalidResponse
@@ -418,12 +419,7 @@ nonisolated public struct DeepSeekEnrichmentProvider: VocabularyEnrichmentProvid
 
   /// 验证当前 API Key 与模型连通性。
   public func testConnection() async throws -> String {
-    guard !configuration.apiKey.isEmpty else {
-      throw VocabularyEnrichmentError.missingAPIKey
-    }
-    guard let url = configuration.chatCompletionsURL else {
-      throw VocabularyEnrichmentError.invalidEndpoint
-    }
+    let url = try validatedChatURL()
 
     let isReasoner = configuration.model.lowercased().contains("reasoner")
     let requestBody = ChatCompletionRequest(
@@ -750,12 +746,7 @@ extension DeepSeekEnrichmentProvider: DailyWordbookAIPlanningProvider {
     candidates: [LexiconEntry],
     targetCount: Int
   ) async throws -> DailyWordbookAIPlan {
-    guard !configuration.apiKey.isEmpty else {
-      throw VocabularyEnrichmentError.missingAPIKey
-    }
-    guard let url = configuration.chatCompletionsURL else {
-      throw VocabularyEnrichmentError.invalidEndpoint
-    }
+    let url = try validatedChatURL()
 
     let boundedCount = min(max(targetCount, 1), 200)
     let isReasoner = configuration.model.lowercased().contains("reasoner")

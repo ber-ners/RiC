@@ -71,7 +71,6 @@ struct ExtractWordsFromPhraseSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           List(candidates) { item in
-            let isSelected = selectedIds.contains(item.id)
             let speakToken = "extract:\(item.id)"
             let isPlaying = speech.isPlaying(token: speakToken)
 
@@ -112,13 +111,7 @@ struct ExtractWordsFromPhraseSheet: View {
                 }
               }
               .contentShape(Rectangle())
-              .onTapGesture {
-                if isSelected {
-                  selectedIds.remove(item.id)
-                } else {
-                  selectedIds.insert(item.id)
-                }
-              }
+              .onTapGesture { selectedIds.toggleMember(item.id) }
 
               Spacer(minLength: 6)
 

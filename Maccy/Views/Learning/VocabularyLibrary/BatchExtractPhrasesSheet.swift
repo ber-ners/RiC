@@ -140,7 +140,6 @@ struct BatchExtractPhrasesSheet: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           List(previews) { item in
-            let isSelected = selectedIds.contains(item.id)
             HStack(alignment: .top, spacing: 10) {
               CandidateSelectionToggle(id: item.id, selection: $selectedIds, topPadding: 2)
 
@@ -176,13 +175,7 @@ struct BatchExtractPhrasesSheet: View {
                 }
               }
               .contentShape(Rectangle())
-              .onTapGesture {
-                if isSelected {
-                  selectedIds.remove(item.id)
-                } else {
-                  selectedIds.insert(item.id)
-                }
-              }
+              .onTapGesture { selectedIds.toggleMember(item.id) }
 
               Spacer(minLength: 4)
             }
