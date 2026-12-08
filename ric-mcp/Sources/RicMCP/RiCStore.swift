@@ -255,19 +255,20 @@ struct RiCStore {
       throw RicMCPError.invalidArgument("word is required")
     }
     let safeLimit = min(max(limit, 1), 50)
+    // The app stores normalized_word and lemma lowercased and indexes both;
+    // avoid lower(word)/lower(lemma) here so large lexicons keep using the index.
     let exactSQL = """
     SELECT \(LexiconEntryRecord.columns) FROM lexicon_entries
-    WHERE normalized_word = ? OR lower(word) = ? OR lower(lemma) = ?
+    WHERE normalized_word = ? OR lemma = ?
     ORDER BY CASE
       WHEN normalized_word = ? THEN 0
-      WHEN lower(word) = ? THEN 1
-      ELSE 2
+      ELSE 1
     END, id ASC LIMIT ?
     """
     var exact: [LexiconEntryRecord] = []
     try lexicon.query(exactSQL, bindings: [
-      .text(normalized), .text(normalized), .text(normalized),
-      .text(normalized), .text(normalized), .int(safeLimit)
+      .text(normalized), .text(normalized),
+      .text(normalized), .int(safeLimit)
     ]) { row in
       exact.append(LexiconEntryRecord(row: row))
     }

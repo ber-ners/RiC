@@ -103,8 +103,8 @@ Backups created from **Settings → Review Plan** (`Learning.sqlite.manual-*`, `
   `ric-mcp/` 可编译为独立的 stdio MCP 服务，需要你自行构建并配置；它不随 RiC 应用分发，也不会被应用自动启动。
 - It opens `Learning.sqlite` and `Lexicon.sqlite` only with `SQLITE_OPEN_READONLY` and returns read-only query results (tools/list, tools/call). It makes no network requests, uses no Keychain item, and never writes to the databases.
   它只以 `SQLITE_OPEN_READONLY` 打开这两个数据库并返回只读查询结果（`tools/list`、`tools/call`）；不发起网络请求、不读取钥匙串，也从不写数据库。
-- Tool results can contain captured sentences, source app labels and review history. They leave the device **only if your MCP client sends them to a model provider**; that is controlled by the client, not by `ric-mcp`.
-  工具结果可能包含收录原句、来源应用标签与复习历史。只有**你的 MCP 客户端将其发送给模型服务**时才会离开本机，这由客户端配置决定，而非 `ric-mcp`。
+- Tool results can contain captured sentences, source app labels, source window titles and review history. They leave the device **only if your MCP client sends them to a model provider**; that is controlled by the client, not by `ric-mcp`.
+  工具结果可能包含收录原句、来源应用标签、来源窗口标题与复习历史。只有**你的 MCP 客户端将其发送给模型服务**时才会离开本机，这由客户端配置决定，而非 `ric-mcp`。
 - To use it, grant the client file access to `~/Library/Application Support/LexiContext/` (some clients call this "Allow full file access"), then configure the absolute binary path as described in `ric-mcp/README.md`. Remove the client entry to stop access.
   使用时需授予客户端对 `~/Library/Application Support/LexiContext/` 的文件访问权限（部分客户端称为「允许完全文件访问」），并按 `ric-mcp/README.md` 配置二进制绝对路径；删除客户端配置即可停止访问。
 
