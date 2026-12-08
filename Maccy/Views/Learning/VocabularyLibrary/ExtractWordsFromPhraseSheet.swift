@@ -71,23 +71,11 @@ struct ExtractWordsFromPhraseSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           List(candidates) { item in
-            let isSelected = selectedIds.contains(item.id)
             let speakToken = "extract:\(item.id)"
             let isPlaying = speech.isPlaying(token: speakToken)
 
             HStack(alignment: .center, spacing: 10) {
-              Button {
-                if isSelected {
-                  selectedIds.remove(item.id)
-                } else {
-                  selectedIds.insert(item.id)
-                }
-              } label: {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                  .font(.system(size: 16))
-                  .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-              }
-              .buttonStyle(.plain)
+              CandidateSelectionToggle(id: item.id, selection: $selectedIds)
 
               VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -123,13 +111,7 @@ struct ExtractWordsFromPhraseSheet: View {
                 }
               }
               .contentShape(Rectangle())
-              .onTapGesture {
-                if isSelected {
-                  selectedIds.remove(item.id)
-                } else {
-                  selectedIds.insert(item.id)
-                }
-              }
+              .onTapGesture { selectedIds.toggleMember(item.id) }
 
               Spacer(minLength: 6)
 
@@ -150,13 +132,7 @@ struct ExtractWordsFromPhraseSheet: View {
             }
             .padding(.vertical, 4)
           }
-          .listStyle(.inset)
-          .scrollIndicators(.hidden)
-          .clipShape(RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous))
-          .overlay(
-            RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-              .strokeBorder(LearningTheme.hairlineBorder, lineWidth: 1)
-          )
+          .insetCardList()
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -199,8 +175,8 @@ struct ExtractWordsFromPhraseSheet: View {
       from: vocabulary.displayWord,
       contextSentence: vocabulary.primaryCapture?.contextSentence
     )
-    let sources = repository.enabledLexiconDescriptors()
-    let existingKeys = Set(repository.fetchAllVocabularies().map(\.word))
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
+    let existingKeys = Set(repository.vocabularyRepository.fetchAllVocabularies().map(\.word))
     let contextSentence = vocabulary.primaryCapture?.contextSentence ?? vocabulary.displayWord
 
     isLoading = true
@@ -250,7 +226,7 @@ struct ExtractWordsFromPhraseSheet: View {
 
     var firstAddedId: UUID?
     for item in picked {
-      let vocab = repository.addManualVocabulary(
+      let vocab = repository.vocabularyRepository.addManualVocabulary(
         word: item.displayWord,
         surfaceForm: item.surfaceWord,
         contextSentence: resolvedSentence,
@@ -266,7 +242,7 @@ struct ExtractWordsFromPhraseSheet: View {
 
     let shouldDeleteOriginal = deleteOriginalAfterExtract
     if shouldDeleteOriginal {
-      repository.deleteVocabulary(vocabulary, deferSave: true)
+      repository.vocabularyRepository.deleteVocabulary(vocabulary, deferSave: true)
     }
     guard repository.saveContext() else { return }
 

@@ -116,7 +116,7 @@ extension ReviewSessionView {
 
   var completionStage: some View {
     let unfinishedWordbookItems = max(0, (wordbookState?.remainingItems.count ?? 0) - wordbookCompletedInSession)
-    let plan = scope == .dailyCapture ? (dailyReviewPlan ?? repository.dailyReviewPlan(
+    let plan = scope == .dailyCapture ? (dailyReviewPlan ?? repository.reviewService.dailyReviewPlan(
       dailyNewLimit: dailyNewLimit, dailyReviewLimit: dailyReviewLimit
     )) : nil
     let availableCount = plan?.cards.count ?? 0
@@ -201,11 +201,7 @@ extension ReviewSessionView {
     flushNoteImmediately(deferSave: true)
     speech.stop()
     isNoteFocused = false
-    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
-      currentIndex += 1
-      resetCardState()
-    }
-    markCardTransitioning()
+    advanceCard()
     repository.scheduleDeferredReviewSave()
   }
 
@@ -214,14 +210,7 @@ extension ReviewSessionView {
     speech.stop()
     isNoteFocused = false
 
-    let targetVocab: Vocabulary
-    switch item {
-    case .vocabulary(let vocab):
-      targetVocab = vocab
-    case .wordbook(let planned):
-      targetVocab = repository.materializeWordbookItem(planned, deferSave: true)
-      applyDraftNoteIfNeeded(to: targetVocab, deferSave: true)
-    }
+    let targetVocab = resolveTargetVocabulary(for: item)
 
     // 内存中的 FSRS 状态更新是廉价的；真正的 save 交给动画结束后的合并任务。
     let didMaster = repository.markAsMastered(targetVocab, deferSave: true)
@@ -230,11 +219,7 @@ extension ReviewSessionView {
       sessionReviewedCount += 1
     }
 
-    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
-      currentIndex += 1
-      resetCardState()
-    }
-    markCardTransitioning()
+    advanceCard()
     if didMaster { repository.scheduleDeferredReviewSave() }
   }
 
@@ -244,14 +229,7 @@ extension ReviewSessionView {
     isNoteFocused = false
     let durationMs = max(100, Int(Date.now.timeIntervalSince(cardStartTime) * 1000))
 
-    let targetVocab: Vocabulary
-    switch item {
-    case .vocabulary(let vocab):
-      targetVocab = vocab
-    case .wordbook(let planned):
-      targetVocab = repository.materializeWordbookItem(planned, deferSave: true)
-      applyDraftNoteIfNeeded(to: targetVocab, deferSave: true)
-    }
+    let targetVocab = resolveTargetVocabulary(for: item)
 
     let didSubmit = repository.submitReview(
       vocabulary: targetVocab,
@@ -271,11 +249,7 @@ extension ReviewSessionView {
       }
     }
 
-    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
-      currentIndex += 1
-      resetCardState()
-    }
-    markCardTransitioning()
+    advanceCard()
     if didSubmit { repository.scheduleDeferredReviewSave() }
   }
 
@@ -285,7 +259,7 @@ extension ReviewSessionView {
     speech.stop()
 
     if scope == .dailyCapture {
-      let plan = onRefreshDailyReview?() ?? repository.dailyReviewPlan(
+      let plan = onRefreshDailyReview?() ?? repository.reviewService.dailyReviewPlan(
         dailyNewLimit: dailyNewLimit, dailyReviewLimit: dailyReviewLimit
       )
       queueLoadTask = nil
@@ -305,7 +279,7 @@ extension ReviewSessionView {
     )
 
     queueLoadTask = Task { @MainActor in
-      let wbState = await repository.loadTodayWordbookQueue()
+      let wbState = await repository.wordbookService.loadTodayWordbookQueue()
       guard !Task.isCancelled, activeWordbookId == wordbookID, dailyWordbookWordLimit == wordbookLimit,
             wordbookSelectionMode == selectionMode,
             WordSelectionPriority.signature(
@@ -322,6 +296,27 @@ extension ReviewSessionView {
         resetCardState()
       }
     }
+  }
+
+  /// 词书条目在评分/掌握时懒实例化为正式词条，并带上当前笔记草稿。
+  private func resolveTargetVocabulary(for item: ReviewQueueItem) -> Vocabulary {
+    switch item {
+    case .vocabulary(let vocab):
+      return vocab
+    case .wordbook(let planned):
+      let vocab = repository.wordbookService.materializeWordbookItem(planned, deferSave: true)
+      applyDraftNoteIfNeeded(to: vocab, deferSave: true)
+      return vocab
+    }
+  }
+
+  /// 统一切卡动画与过渡态标记。
+  private func advanceCard() {
+    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+      currentIndex += 1
+      resetCardState()
+    }
+    markCardTransitioning()
   }
 
   /// 动画期间暂缓队列重排；动画结束后再应用期间到达的 plan 更新。

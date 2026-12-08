@@ -249,25 +249,15 @@ final class LearningRepository {
 
   // MARK: - LexiconSource Management
 
-  func fetchLexiconSources() -> [LexiconSource] { lexiconSourceRepository.fetchLexiconSources() }
-  func enabledLexiconDescriptors() -> [LexiconSourceDescriptor] { lexiconSourceRepository.enabledLexiconDescriptors() }
-
   func registerLexiconSource(id: UUID, name: String, format: LexiconFormat, entryCount: Int) -> LexiconSource? {
     guard canWriteLexicon else { return nil }
     return lexiconSourceRepository.registerLexiconSource(id: id, name: name, format: format, entryCount: entryCount)
   }
 
-  func toggleLexiconSource(_ source: LexiconSource) { lexiconSourceRepository.toggleLexiconSource(source) }
-  func moveLexiconPriority(_ source: LexiconSource, delta: Int) { lexiconSourceRepository.moveLexiconPriority(source, delta: delta) }
-  func reorderLexiconSources(_ orderedSources: [LexiconSource], notify: Bool = true) { lexiconSourceRepository.reorderLexiconSources(orderedSources, notify: notify) }
   func deleteLexiconSource(_ source: LexiconSource) async throws {
     guard canWriteLexicon else { throw CocoaError(.fileWriteNoPermission) }
     try await lexiconSourceRepository.deleteLexiconSource(source)
   }
-  func installedBuiltinLexiconSource(_ info: BuiltinLexiconInfo) -> LexiconSource? { lexiconSourceRepository.installedBuiltinLexiconSource(info) }
-
-  func reconcilePendingLexiconOperations() async { await lexiconSourceRepository.reconcilePendingLexiconOperations() }
-
   func builtinLexiconCoverage(for info: BuiltinLexiconInfo) -> (collected: Int, mastered: Int) {
     lexiconSourceRepository.builtinLexiconCoverage(for: info, vocabularies: vocabularyRepository.fetchAllVocabularies())
   }
@@ -295,58 +285,9 @@ final class LearningRepository {
 
   // MARK: - Vocabulary & Capture Persistence
 
-  func fetchAllVocabularies() -> [Vocabulary] { vocabularyRepository.fetchAllVocabularies() }
-  func activityIDs(on day: Date, calendar: Calendar = .current) -> [UUID: Date] {
-    vocabularyRepository.activityIDs(on: day, calendar: calendar)
-  }
-  func fetchVocabularies(ids: Set<UUID>) -> [Vocabulary] { vocabularyRepository.fetchVocabularies(ids: ids) }
-  func fetchRecentCaptures(limit: Int = 15) -> [Capture] { vocabularyRepository.fetchRecentCaptures(limit: limit) }
-  func findVocabulary(byKey key: String) -> Vocabulary? { vocabularyRepository.findVocabulary(byKey: key) }
-  func captureDays(for vocabulary: Vocabulary, calendar: Calendar = .current) -> [Date] { vocabularyRepository.captureDays(for: vocabulary, calendar: calendar) }
-  func isVocabulary(_ vocabulary: Vocabulary, activeOn day: Date, calendar: Calendar = .current) -> Bool { vocabularyRepository.isVocabulary(vocabulary, activeOn: day, calendar: calendar) }
-  func latestActivityDate(for vocabulary: Vocabulary, on day: Date? = nil, calendar: Calendar = .current) -> Date { vocabularyRepository.latestActivityDate(for: vocabulary, on: day, calendar: calendar) }
-  func activeVocabularyDays(from vocabs: [Vocabulary]? = nil, calendar: Calendar = .current) -> [ActiveVocabularyDay] { vocabularyRepository.activeVocabularyDays(from: vocabs, calendar: calendar) }
-
-  func mostRecentActiveDay(excluding excludedDay: Date? = nil, from vocabs: [Vocabulary]? = nil, calendar: Calendar = .current) -> ActiveVocabularyDay? {
-    vocabularyRepository.mostRecentActiveDay(excluding: excludedDay, from: vocabs, calendar: calendar)
-  }
-
-  func recordCapturedCandidate(_ candidate: FilteredCaptureCandidate, matchResult: LexiconMatchResult?, deferSave: Bool = false) -> CaptureOutcome {
-    vocabularyRepository.recordCapturedCandidate(candidate, matchResult: matchResult, deferSave: deferSave)
-  }
-
-  @discardableResult
-  func addManualVocabulary(
-    word: String,
-    surfaceForm: String? = nil,
-    contextSentence: String? = nil,
-    matchResult: LexiconMatchResult? = nil,
-    customMeaning: String? = nil,
-    customNote: String? = nil,
-    sourceAppName: String? = nil,
-    sourceAppBundleId: String? = nil,
-    deferSave: Bool = false
-  ) -> Vocabulary {
-    vocabularyRepository.addManualVocabulary(
-      word: word,
-      surfaceForm: surfaceForm,
-      contextSentence: contextSentence,
-      matchResult: matchResult,
-      customMeaning: customMeaning,
-      customNote: customNote,
-      sourceAppName: sourceAppName,
-      sourceAppBundleId: sourceAppBundleId,
-      deferSave: deferSave
-    )
-  }
-
-  func bindLexiconEntry(_ entry: LexiconEntry, sourceName: String, to vocabulary: Vocabulary) { vocabularyRepository.bindLexiconEntry(entry, sourceName: sourceName, to: vocabulary) }
-  func applyFallbackMeaning(_ meaning: String, sourceName: String, to vocabulary: Vocabulary) { vocabularyRepository.applyFallbackMeaning(meaning, sourceName: sourceName, to: vocabulary) }
   func rematchAllUnmatchedVocabularies() async -> Int {
     await runLearningTransaction { await vocabularyRepository.rematchAllUnmatchedVocabularies() }
   }
-  func fetchUnmatchedMultiWordVocabularies(from source: [Vocabulary]? = nil) -> [Vocabulary] { vocabularyRepository.fetchUnmatchedMultiWordVocabularies(from: source) }
-
   @discardableResult
   func batchExtractUnmatchedPhrases(
     vocabularies: [Vocabulary]? = nil,
@@ -362,94 +303,11 @@ final class LearningRepository {
     }
   }
 
-  func mergeVocabulary(source: Vocabulary, into target: Vocabulary, matchResult: LexiconMatchResult? = nil) { vocabularyRepository.mergeVocabulary(source: source, into: target, matchResult: matchResult) }
-  func addContextSentence(_ sentence: String, to vocabulary: Vocabulary) { vocabularyRepository.addContextSentence(sentence, to: vocabulary) }
-  func deleteVocabulary(_ vocabulary: Vocabulary, deferSave: Bool = false) {
-    vocabularyRepository.deleteVocabulary(vocabulary, deferSave: deferSave)
-  }
-  func deleteCapture(_ capture: Capture, from vocabulary: Vocabulary) { vocabularyRepository.deleteCapture(capture, from: vocabulary) }
-
-  // MARK: - AI Enrichment
-
-  func applyAIEnrichment(_ result: EnrichedVocabularyResult, to vocabulary: Vocabulary) { aiEnrichmentService.applyAIEnrichment(result, to: vocabulary) }
-  func batchEnrichVocabulariesWithAI(_ vocabularies: [Vocabulary]) async -> BatchAIEnrichmentResult { await aiEnrichmentService.batchEnrichVocabulariesWithAI(vocabularies) }
-
-  @discardableResult
-  func enrichVocabularyWithAI(_ vocabulary: Vocabulary) async throws -> EnrichedVocabularyResult {
-    try await aiEnrichmentService.enrichVocabularyWithAI(vocabulary)
-  }
-
-  func extractAndExplainDialogueWithAI(text: String, targetWords: [String] = []) async throws -> DialogueWordExtractionResult {
-    try await aiEnrichmentService.extractAndExplainDialogueWithAI(text: text, targetWords: targetWords)
-  }
-
-  @discardableResult
-  func saveExtractedWordWithExplanation(
-    word: String,
-    surfaceForm: String? = nil,
-    contextSentence: String? = nil,
-    matchResult: LexiconMatchResult? = nil,
-    fallbackMeaning: String? = nil,
-    fallbackPhonetic: String? = nil,
-    fallbackPOS: String? = nil,
-    fallbackNote: String? = nil,
-    fallbackSourceName: String? = nil,
-    sourceAppName: String? = nil,
-    sourceAppBundleId: String? = nil,
-    isAIExplanation: Bool = false,
-    deferSave: Bool = false
-  ) -> Vocabulary {
-    aiEnrichmentService.saveExtractedWordWithExplanation(
-      word: word,
-      surfaceForm: surfaceForm,
-      contextSentence: contextSentence,
-      matchResult: matchResult,
-      fallbackMeaning: fallbackMeaning,
-      fallbackPhonetic: fallbackPhonetic,
-      fallbackPOS: fallbackPOS,
-      fallbackNote: fallbackNote,
-      fallbackSourceName: fallbackSourceName,
-      sourceAppName: sourceAppName,
-      sourceAppBundleId: sourceAppBundleId,
-      isAIExplanation: isAIExplanation,
-      deferSave: deferSave
-    )
-  }
-
-  func scheduleAutoAIEnrichmentIfEnabled(for vocabulary: Vocabulary) { aiEnrichmentService.scheduleAutoAIEnrichmentIfEnabled(for: vocabulary) }
-
-  // MARK: - Daily Wordbook Plan
-
-  func activeWordbookSource() -> LexiconSource? { wordbookService.activeWordbookSource() }
-  func setActiveWordbook(_ source: LexiconSource?) { wordbookService.setActiveWordbook(source) }
-  func updateDailyWordbookLimit(_ limit: Int) { wordbookService.updateDailyWordbookLimit(limit) }
-  func fetchYesterdayAnchors(now: Date = .now, calendar: Calendar = .current) -> [WordbookAnchor] { wordbookService.fetchYesterdayAnchors(now: now, calendar: calendar) }
-  func loadTodayWordbookQueue(
-    forceRefresh: Bool = false,
-    now: Date = .now,
-    calendar: Calendar = .current
-  ) async -> TodayWordbookQueueState? {
-    await wordbookService.loadTodayWordbookQueue(forceRefresh: forceRefresh, now: now, calendar: calendar)
-  }
-
-  @discardableResult
-  func materializeWordbookItem(_ item: PlannedWordbookItem, at now: Date = .now, deferSave: Bool = false) -> Vocabulary {
-    wordbookService.materializeWordbookItem(item, at: now, deferSave: deferSave)
-  }
-
-  func wordbookProgress(for sourceId: UUID) async -> WordbookProgress { await wordbookService.wordbookProgress(for: sourceId) }
-
   // MARK: - FSRS Review Queue & Submission
 
-  func fetchDueVocabularyCount(now: Date = .now) -> Int { reviewService.fetchDueVocabularyCount(now: now) }
-  func fetchDueReviewQueue(dailyNewLimit: Int, dailyReviewLimit: Int, now: Date = .now) -> [Vocabulary] { reviewService.fetchDueReviewQueue(dailyNewLimit: dailyNewLimit, dailyReviewLimit: dailyReviewLimit, now: now) }
   func dailyReviewUsage() -> DailyReviewUsage {
     _ = reviewVersion
     return reviewService.dailyReviewUsage()
-  }
-
-  func dailyReviewPlan(dailyNewLimit: Int, dailyReviewLimit: Int) -> DailyReviewPlan {
-    reviewService.dailyReviewPlan(dailyNewLimit: dailyNewLimit, dailyReviewLimit: dailyReviewLimit)
   }
 
   @discardableResult
@@ -494,15 +352,8 @@ final class LearningRepository {
     saveContext(marking: .review)
   }
 
-  func nextDueDate(after now: Date) -> Date? { reviewService.nextDueDate(after: now) }
-
-  func countUnmatchedVocabulary() -> Int { vocabularyRepository.countUnmatchedVocabulary() }
 
   // MARK: - Statistics & Analytics
-
-  func menuCounts() -> StatisticsService.MenuCounts { statisticsService.menuCounts() }
-
-  func clearAnalyticsCaches() { statisticsService.clearCaches() }
 
   func computeAnalytics(
     trendDays: Int,
@@ -521,10 +372,6 @@ final class LearningRepository {
       heatmapMetric: heatmapMetric,
       now: now
     )
-  }
-
-  func computeSourceAndTagInsights(for day: Date, calendar: Calendar) async throws -> SourceAndTagInsights {
-    try await statisticsService.computeSourceAndTagInsights(for: day, calendar: calendar)
   }
 
   // MARK: - Persistence & Preview
@@ -575,7 +422,7 @@ final class LearningRepository {
 
   #if DEBUG
   func seedPreviewDataIfNeeded() {
-    guard Storage.isPreview, fetchAllVocabularies().isEmpty else { return }
+    guard Storage.isPreview, vocabularyRepository.fetchAllVocabularies().isEmpty else { return }
     let now = Date.now
     let cal = Calendar.current
     let daysAgo: (Int) -> Date = { offset in cal.date(byAdding: .day, value: -offset, to: now) ?? now }

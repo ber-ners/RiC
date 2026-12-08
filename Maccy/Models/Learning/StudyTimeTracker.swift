@@ -278,16 +278,6 @@ final class StudyTimeTracker {
     }
   }
 
-  // MARK: - 兼容旧版词汇阅读接口
-
-  func beginAutoReading() {
-    setMainWindowActiveSection(mainWindowSection ?? "Vocabulary")
-  }
-
-  func endAutoReadingAndFlush() {
-    flushInAppSession(now: .now)
-  }
-
   // MARK: - 手动补录学习时长
 
   func logManualSession(minutes: Int, on date: Date = .now) {

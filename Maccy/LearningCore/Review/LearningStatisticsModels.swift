@@ -228,10 +228,6 @@ nonisolated public struct MemoryHealthMetrics: Sendable, Equatable {
   public let easyCount30d: Int
   public let retentionRate30d: Double
 
-  public var totalReviews30d: Int {
-    againCount30d + hardCount30d + goodCount30d + easyCount30d
-  }
-
   public init(
     newCount: Int,
     learningCount: Int,
@@ -480,72 +476,4 @@ nonisolated public struct LearningAnalyticsSnapshot: Sendable, Equatable {
   }
 }
 
-/// 轻量菜单栏与侧边栏兼容快照。
-nonisolated public struct LearningStatsSnapshot: Sendable, Equatable {
-  public let todayCaptures: Int
-  public let todayReviews: Int
-  public let dueCount: Int
-  public let totalVocabulary: Int
-  public let matchedCount: Int
-  public let masteredCount: Int
-  public let dailyTrend: [DailyLearningMetric]
-
-  public var matchRate: Double {
-    guard totalVocabulary > 0 else { return 0 }
-    return Double(matchedCount) / Double(totalVocabulary)
-  }
-
-  public var masteryRate: Double {
-    guard totalVocabulary > 0 else { return 0 }
-    return Double(masteredCount) / Double(totalVocabulary)
-  }
-
-  public init(
-    todayCaptures: Int,
-    todayReviews: Int,
-    dueCount: Int,
-    totalVocabulary: Int,
-    matchedCount: Int,
-    masteredCount: Int,
-    dailyTrend: [DailyLearningMetric]
-  ) {
-    self.todayCaptures = todayCaptures
-    self.todayReviews = todayReviews
-    self.dueCount = dueCount
-    self.totalVocabulary = totalVocabulary
-    self.matchedCount = matchedCount
-    self.masteredCount = masteredCount
-    self.dailyTrend = dailyTrend
-  }
-
-  public static func buildTrend(
-    captureDates: [Date],
-    reviewDates: [Date],
-    days: Int,
-    now: Date = .now,
-    calendar: Calendar = .current
-  ) -> [DailyLearningMetric] {
-    let todayStart = calendar.startOfDay(for: now)
-    var captureBuckets: [Date: Int] = [:]
-    var reviewBuckets: [Date: Int] = [:]
-
-    for date in captureDates {
-      captureBuckets[calendar.startOfDay(for: date), default: 0] += 1
-    }
-    for date in reviewDates {
-      reviewBuckets[calendar.startOfDay(for: date), default: 0] += 1
-    }
-
-    let safeDays = max(1, days)
-    return (0..<safeDays).reversed().compactMap { offset in
-      guard let day = calendar.date(byAdding: .day, value: -offset, to: todayStart) else { return nil }
-      return DailyLearningMetric(
-        date: day,
-        capturesCount: captureBuckets[day, default: 0],
-        newWordsCount: 0,
-        reviewsCount: reviewBuckets[day, default: 0]
-      )
-    }
-  }
-}
 

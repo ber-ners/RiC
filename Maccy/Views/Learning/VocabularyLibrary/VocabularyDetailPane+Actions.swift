@@ -40,7 +40,7 @@ extension VocabularyDetailPane {
   func submitNewSentence() {
     let trimmed = newSentenceText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return }
-    repository.addContextSentence(trimmed, to: vocabulary)
+    repository.vocabularyRepository.addContextSentence(trimmed, to: vocabulary)
     withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
       newSentenceText = ""
       showAddSentenceField = false

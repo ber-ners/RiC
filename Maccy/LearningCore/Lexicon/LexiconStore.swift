@@ -219,17 +219,19 @@ public actor LexiconStore {
     try Self.executeStatic(db: db, sql: sql)
   }
 
+  /// 预编译语句；调用方负责在作用域结束时 finalize。
+  private func prepareStatement(_ sql: String) throws -> OpaquePointer {
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else {
+      throw LexiconStoreError.prepareFailed(lastErrorMessage())
+    }
+    return stmt
+  }
+
   /// 批量事务写入（每批建议 5000 条，不阻塞主线程）。
   public func insertBatch(_ entries: [LexiconEntry]) throws {
     guard !entries.isEmpty else { return }
     try withTransaction { try insertEntries(entries) }
-  }
-
-  func replaceEntries(forSourceId sourceId: UUID, with entries: [LexiconEntry]) throws {
-    try withTransaction {
-      try deleteEntries(forSourceId: sourceId)
-      try insertEntries(entries)
-    }
   }
 
   private func withTransaction(_ operation: () throws -> Void) throws {
@@ -249,10 +251,7 @@ public actor LexiconStore {
       (source_id, word, normalized_word, lemma, phonetic, pos, meaning, tags, example)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
     """
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     for entry in entries {
@@ -284,10 +283,7 @@ public actor LexiconStore {
   func moveEntries(from sourceId: UUID, to destinationId: UUID) throws {
     try Task.checkCancellation()
     let sql = "UPDATE lexicon_entries SET source_id = ? WHERE source_id = ?;"
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     bindText(stmt, index: 1, value: destinationId.uuidString)
@@ -312,10 +308,7 @@ public actor LexiconStore {
       (source_id, kind, backup_id, staged_id, phase, expected_count, expected_imported_at, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?);
     """
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     bindText(stmt, index: 1, value: sourceId.uuidString)
@@ -337,10 +330,7 @@ public actor LexiconStore {
 
   func updateLexiconTransitionPhase(sourceId: UUID, phase: LexiconTransition.Phase) throws {
     let sql = "UPDATE lexicon_transitions SET phase = ? WHERE source_id = ?;"
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     bindText(stmt, index: 1, value: phase.rawValue)
@@ -352,10 +342,7 @@ public actor LexiconStore {
 
   func completeLexiconTransition(sourceId: UUID) throws {
     let sql = "DELETE FROM lexicon_transitions WHERE source_id = ?;"
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     bindText(stmt, index: 1, value: sourceId.uuidString)
@@ -369,10 +356,7 @@ public actor LexiconStore {
     SELECT source_id, kind, backup_id, staged_id, phase, expected_count, expected_imported_at
     FROM lexicon_transitions ORDER BY created_at ASC;
     """
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     var results: [LexiconTransition] = []
@@ -423,22 +407,13 @@ public actor LexiconStore {
   /// 删除指定词库的所有词条。
   public func deleteEntries(forSourceId sourceId: UUID) throws {
     let sql = "DELETE FROM lexicon_entries WHERE source_id = ?;"
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     bindText(stmt, index: 1, value: sourceId.uuidString)
     guard sqlite3_step(stmt) == SQLITE_DONE else {
       throw LexiconStoreError.executionFailed(lastErrorMessage())
     }
-  }
-
-  /// 删除大词库后整理 WAL 并压缩磁盘空间。
-  public func reclaimDiskSpace() throws {
-    try execute("PRAGMA wal_checkpoint(TRUNCATE);")
-    try execute("VACUUM;")
   }
 
   /// 统计指定词库或全局词条数。
@@ -449,10 +424,7 @@ public actor LexiconStore {
     } else {
       sql = "SELECT COUNT(*) FROM lexicon_entries;"
     }
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     if let sourceId {
@@ -472,10 +444,7 @@ public actor LexiconStore {
     WHERE normalized_word = ? AND source_id = ?
     LIMIT 1;
     """
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     bindText(stmt, index: 1, value: normalizedWord.lowercased())
@@ -557,10 +526,7 @@ public actor LexiconStore {
     WHERE lemma = ? AND source_id = ?
     LIMIT 1;
     """
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     bindText(stmt, index: 1, value: lemma.lowercased())
@@ -603,10 +569,7 @@ public actor LexiconStore {
     LIMIT ?;
     """
 
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     var bindIndex: Int32 = 1
@@ -665,10 +628,7 @@ public actor LexiconStore {
     SELECT id, source_id, word, normalized_word, lemma, pos, meaning, tags
     FROM lexicon_entries WHERE source_id = ? ORDER BY id ASC;
     """
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
     bindText(stmt, index: 1, value: sourceId.uuidString)
     if sampled {
@@ -707,10 +667,7 @@ public actor LexiconStore {
     SELECT id, source_id, word, normalized_word, lemma, phonetic, pos, meaning, tags, example
     FROM lexicon_entries WHERE id IN (\(placeholders));
     """
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
     for (index, id) in uniqueIDs.enumerated() {
       sqlite3_bind_int64(stmt, Int32(index + 1), id)
@@ -758,10 +715,7 @@ public actor LexiconStore {
     WHERE source_id = ? AND id > ?
     ORDER BY id ASC LIMIT ?;
     """
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
     bindText(stmt, index: 1, value: sourceId.uuidString)
     sqlite3_bind_int64(stmt, 2, afterID)
@@ -781,10 +735,7 @@ public actor LexiconStore {
     WHERE source_id = ?
     ORDER BY id ASC;
     """
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     bindText(stmt, index: 1, value: sourceId.uuidString)
@@ -801,10 +752,7 @@ public actor LexiconStore {
   /// 读取指定词库的全部归一化词形集合（用于精确统计词书已背进度）。
   public func fetchNormalizedWords(forSourceId sourceId: UUID) throws -> Set<String> {
     let sql = "SELECT normalized_word FROM lexicon_entries WHERE source_id = ?;"
-    var stmt: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LexiconStoreError.prepareFailed(lastErrorMessage())
-    }
+    let stmt = try prepareStatement(sql)
     defer { sqlite3_finalize(stmt) }
 
     bindText(stmt, index: 1, value: sourceId.uuidString)

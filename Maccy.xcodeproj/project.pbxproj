@@ -74,7 +74,6 @@
 		A1B2C3D40000000000020012 /* ActiveSelectionCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000010012 /* ActiveSelectionCapture.swift */; };
 		A1B2C3D40000000000020013 /* CaptureCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000010013 /* CaptureCoordinator.swift */; };
 		A1B2C3D40000000000020014 /* LearningSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000010014 /* LearningSettingsView.swift */; };
-		A1B2C3D40000000000020024 /* CaptureFilterSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000010024 /* CaptureFilterSettingsView.swift */; };
 		A1B2C3D4000000000002001F /* LearningDesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4000000000001001F /* LearningDesignSystem.swift */; };
 		A1B2C3D40000000000020015 /* LexiconManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000010015 /* LexiconManagementView.swift */; };
 		A1B2C3D40000000000020016 /* MainLearningWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000010016 /* MainLearningWindowView.swift */; };
@@ -232,7 +231,6 @@
 		A1B2C3D40000000000010012 /* ActiveSelectionCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ActiveSelectionCapture.swift"; path = "Capture/ActiveSelectionCapture.swift"; sourceTree = "<group>"; };
 		A1B2C3D40000000000010013 /* CaptureCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CaptureCoordinator.swift"; path = "Capture/CaptureCoordinator.swift"; sourceTree = "<group>"; };
 		A1B2C3D40000000000010014 /* LearningSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LearningSettingsView.swift"; path = "Views/Learning/LearningSettingsView.swift"; sourceTree = "<group>"; };
-		A1B2C3D40000000000010024 /* CaptureFilterSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CaptureFilterSettingsView.swift"; path = "Views/Learning/CaptureFilterSettingsView.swift"; sourceTree = "<group>"; };
 		A1B2C3D4000000000001001F /* LearningDesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LearningDesignSystem.swift"; path = "Views/Learning/LearningDesignSystem.swift"; sourceTree = "<group>"; };
 		A1B2C3D40000000000010015 /* LexiconManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LexiconManagementView.swift"; path = "Views/Learning/LexiconManagement/LexiconManagementView.swift"; sourceTree = "<group>"; };
 		A1B2C3D40000000000010016 /* MainLearningWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MainLearningWindowView.swift"; path = "Views/Learning/MainLearningWindowView.swift"; sourceTree = "<group>"; };
@@ -488,7 +486,6 @@
 				A1B2C3D40000000000010012 /* ActiveSelectionCapture.swift */,
 				A1B2C3D40000000000010013 /* CaptureCoordinator.swift */,
 				A1B2C3D40000000000010014 /* LearningSettingsView.swift */,
-				A1B2C3D40000000000010024 /* CaptureFilterSettingsView.swift */,
 				A1B2C3D4000000000001001F /* LearningDesignSystem.swift */,
 				C40000000000000000000117 /* LearningDesignBackdrops.swift */,
 				C40000000000000000000119 /* LearningDesignComponents.swift */,
@@ -850,7 +847,6 @@
 				A1B2C3D40000000000020012 /* ActiveSelectionCapture.swift in Sources */,
 				A1B2C3D40000000000020013 /* CaptureCoordinator.swift in Sources */,
 				A1B2C3D40000000000020014 /* LearningSettingsView.swift in Sources */,
-				A1B2C3D40000000000020024 /* CaptureFilterSettingsView.swift in Sources */,
 				A1B2C3D4000000000002001F /* LearningDesignSystem.swift in Sources */,
 				A1B2C3D40000000000020015 /* LexiconManagementView.swift in Sources */,
 				A1B2C3D40000000000020016 /* MainLearningWindowView.swift in Sources */,

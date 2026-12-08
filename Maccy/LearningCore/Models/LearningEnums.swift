@@ -68,9 +68,6 @@ nonisolated public enum FSRSRating: Int, Codable, Sendable, CaseIterable {
     }
   }
 
-  public var shortcutKey: String {
-    "\(rawValue)"
-  }
 }
 
 nonisolated public enum ReviewMode: String, Codable, Sendable, CaseIterable {

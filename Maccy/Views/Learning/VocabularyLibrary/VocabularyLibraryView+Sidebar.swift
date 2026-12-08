@@ -385,7 +385,7 @@ extension VocabularyLibraryView {
       if apiKeyStore.hasConfiguredKey {
         Button("AI-Generated Definition") {
           Task {
-            _ = try? await repository.enrichVocabularyWithAI(vocab)
+            _ = try? await repository.aiEnrichmentService.enrichVocabularyWithAI(vocab)
           }
         }
       }
@@ -400,7 +400,7 @@ extension VocabularyLibraryView {
       Divider()
       Button("Delete Word", role: .destructive) {
         if selectedVocabularyId == vocab.id { selectedVocabularyId = nil }
-        repository.deleteVocabulary(vocab)
+        repository.vocabularyRepository.deleteVocabulary(vocab)
       }
     }
   }
@@ -440,7 +440,7 @@ extension VocabularyLibraryView {
           .padding(.horizontal, 12)
 
         VStack(spacing: 7) {
-          if let nearest = repository.mostRecentActiveDay(excluding: day, from: allSnapshot, calendar: calendar) {
+          if let nearest = repository.vocabularyRepository.mostRecentActiveDay(excluding: day, from: allSnapshot, calendar: calendar) {
             Button {
               dateScope = .day(nearest.date)
             } label: {

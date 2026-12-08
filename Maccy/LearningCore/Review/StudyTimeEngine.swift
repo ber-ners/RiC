@@ -8,15 +8,6 @@ nonisolated public enum StudySessionKind: String, Codable, Sendable, CaseIterabl
   case manual = "manual"
   case legacyReading = "reading"
 
-  public var isAutomatic: Bool {
-    switch self {
-    case .autoInApp, .autoReading, .legacyReading:
-      return true
-    case .focusTimer, .manual:
-      return false
-    }
-  }
-
   public var displayName: String {
     switch self {
     case .autoInApp:

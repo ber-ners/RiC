@@ -459,25 +459,25 @@ struct LexiContextTests {
   func rematchMergeDeduplicationAndDailyQuota() {
     let repo = LearningRepository.shared
     let beforeCaptures = (try? Storage.shared.context.fetch(FetchDescriptor<Capture>()))?.count ?? 0
-    let target = repo.addManualVocabulary(word: "study_merge_test", contextSentence: "Sentence A.", customNote: "Note A")
-    let duplicate = repo.addManualVocabulary(word: "studied_merge_test", contextSentence: "Sentence B.", customNote: "Note B")
-    let dupSentence = repo.addManualVocabulary(word: "studying_merge_test", contextSentence: "Sentence A.", customNote: "Note A")
+    let target = repo.vocabularyRepository.addManualVocabulary(word: "study_merge_test", contextSentence: "Sentence A.", customNote: "Note A")
+    let duplicate = repo.vocabularyRepository.addManualVocabulary(word: "studied_merge_test", contextSentence: "Sentence B.", customNote: "Note B")
+    let dupSentence = repo.vocabularyRepository.addManualVocabulary(word: "studying_merge_test", contextSentence: "Sentence A.", customNote: "Note A")
 
-    repo.mergeVocabulary(source: duplicate, into: target)
-    repo.mergeVocabulary(source: dupSentence, into: target)
+    repo.vocabularyRepository.mergeVocabulary(source: duplicate, into: target)
+    repo.vocabularyRepository.mergeVocabulary(source: dupSentence, into: target)
     #expect(target.encounterCount == 3)
     #expect(target.captures.count == 2)
     #expect(target.customNote?.contains("Note A") == true)
     #expect(target.customNote?.contains("Note B") == true)
-    #expect(repo.findVocabulary(byKey: "studied_merge_test") == nil)
-    #expect(repo.findVocabulary(byKey: "studying_merge_test") == nil)
+    #expect(repo.vocabularyRepository.findVocabulary(byKey: "studied_merge_test") == nil)
+    #expect(repo.vocabularyRepository.findVocabulary(byKey: "studying_merge_test") == nil)
 
     // 确认重复原句在合并时被同步删除，不会留下 vocabulary == nil 的孤儿 Capture
     let allCapturesAfterMerge = (try? Storage.shared.context.fetch(FetchDescriptor<Capture>())) ?? []
     #expect(allCapturesAfterMerge.count == beforeCaptures + 2)
     #expect(allCapturesAfterMerge.allSatisfy { $0.vocabulary != nil })
 
-    repo.deleteVocabulary(target)
+    repo.vocabularyRepository.deleteVocabulary(target)
   }
 
   @Test("词形合并保留最近复习状态与去重后的原句关联")
@@ -485,18 +485,18 @@ struct LexiContextTests {
   func mergePreservesReviewState() throws {
     let repo = LearningRepository.shared
     let sentence = "This is the context for a merge."
-    let target = repo.addManualVocabulary(word: "merge_review_lemma", contextSentence: sentence)
-    let learned = repo.addManualVocabulary(word: "merge_review_inflection", contextSentence: sentence)
-    let older = repo.addManualVocabulary(word: "merge_review_older")
-    defer { repo.deleteVocabulary(target) }
+    let target = repo.vocabularyRepository.addManualVocabulary(word: "merge_review_lemma", contextSentence: sentence)
+    let learned = repo.vocabularyRepository.addManualVocabulary(word: "merge_review_inflection", contextSentence: sentence)
+    let older = repo.vocabularyRepository.addManualVocabulary(word: "merge_review_older")
+    defer { repo.vocabularyRepository.deleteVocabulary(target) }
 
     let recentReview = Date(timeIntervalSince1970: 1_750_000_000)
     repo.markAsMastered(learned, at: recentReview)
     repo.markAsMastered(older, at: recentReview.addingTimeInterval(-86_400))
     let expectedDueDate = learned.dueAt
 
-    repo.mergeVocabulary(source: learned, into: target)
-    repo.mergeVocabulary(source: older, into: target)
+    repo.vocabularyRepository.mergeVocabulary(source: learned, into: target)
+    repo.vocabularyRepository.mergeVocabulary(source: older, into: target)
     repo.saveContext()
 
     #expect(target.isMastered)
@@ -603,11 +603,11 @@ struct LexiContextTests {
       Issue.record("Expected a valid capture candidate")
       return
     }
-    #expect(repository.recordCapturedCandidate(candidate, matchResult: nil) == .skipped(.persistenceFailed))
+    #expect(repository.vocabularyRepository.recordCapturedCandidate(candidate, matchResult: nil) == .skipped(.persistenceFailed))
     let existingEvent = RawCaptureEvent(rawText: "original", contextSentence: "This is the original text.",
                                         contextStatus: .fullSentence, captureMode: .manualInput)
     if case .accepted(let existingCandidate) = CaptureFilterPipeline().process(existingEvent) {
-      #expect(repository.recordCapturedCandidate(existingCandidate, matchResult: nil) == .skipped(.persistenceFailed))
+      #expect(repository.vocabularyRepository.recordCapturedCandidate(existingCandidate, matchResult: nil) == .skipped(.persistenceFailed))
       #expect(original.encounterCount == 1)
       #expect(original.captures.isEmpty)
     } else {
@@ -701,7 +701,7 @@ struct LexiContextTests {
   @MainActor
   func builtinCET6AndIELTSLexicons() async throws {
     let repo = LearningRepository.shared
-    let preAdded = repo.addManualVocabulary(word: "abandon", contextSentence: "Never abandon your curiosity.")
+    let preAdded = repo.vocabularyRepository.addManualVocabulary(word: "abandon", contextSentence: "Never abandon your curiosity.")
 
     for info in BuiltinLexiconCatalog.all {
       let url = BuiltinLexiconCatalog.bundleURL(for: info)
@@ -721,33 +721,33 @@ struct LexiContextTests {
     #expect(preAdded.meaning?.isEmpty == false)
 
     let matcher = LexiconMatcher(store: Storage.shared.lexiconStore)
-    let sources = repo.enabledLexiconDescriptors()
+    let sources = repo.lexiconSourceRepository.enabledLexiconDescriptors()
     let cet6Lookup = try await matcher.match(surfaceForm: "abandon", sources: sources.filter { $0.id == BuiltinLexiconCatalog.cet6.id })
     #expect(cet6Lookup?.entry.meaning?.isEmpty == false)
     let ieltsLookup = try await matcher.match(surfaceForm: "abolish", sources: sources.filter { $0.id == BuiltinLexiconCatalog.ielts.id })
     #expect(ieltsLookup?.entry.meaning?.isEmpty == false)
 
-    let existing = try #require(repo.installedBuiltinLexiconSource(BuiltinLexiconCatalog.cet6))
+    let existing = try #require(repo.lexiconSourceRepository.installedBuiltinLexiconSource(BuiltinLexiconCatalog.cet6))
     let priority = existing.priority
     existing.resolvedFormat = .customCSV
     let refreshed = try await repo.enableBuiltinLexicon(BuiltinLexiconCatalog.cet6)
     #expect(refreshed.importedCount == BuiltinLexiconCatalog.cet6.approximateWordCount)
-    #expect(repo.installedBuiltinLexiconSource(BuiltinLexiconCatalog.cet6) === existing)
+    #expect(repo.lexiconSourceRepository.installedBuiltinLexiconSource(BuiltinLexiconCatalog.cet6) === existing)
     #expect(existing.resolvedFormat == .ecdictCSV)
     #expect(existing.priority == priority)
-    #expect(repo.findVocabulary(byKey: preAdded.word)?.id == preAdded.id)
+    #expect(repo.vocabularyRepository.findVocabulary(byKey: preAdded.word)?.id == preAdded.id)
 
     // 清理测试状态
     try await repo.removeBuiltinLexicon(BuiltinLexiconCatalog.cet6)
     try await repo.removeBuiltinLexicon(BuiltinLexiconCatalog.ielts)
-    repo.deleteVocabulary(preAdded)
+    repo.vocabularyRepository.deleteVocabulary(preAdded)
   }
 
   @Test("一键标记已掌握：写入 ReviewLog 并更新 FSRS 稳定度与到期日")
   @MainActor
   func markAsMasteredUpdatesFSRSStateAndLogs() {
     let repo = LearningRepository.shared
-    let vocab = repo.addManualVocabulary(
+    let vocab = repo.vocabularyRepository.addManualVocabulary(
       word: "mastery_unit_test",
       contextSentence: "This is a mastery_unit_test sentence."
     )
@@ -767,41 +767,41 @@ struct LexiContextTests {
     #expect(vocab.reviewLogs.count == 1)
     #expect(vocab.reviewLogs.first?.stabilityAfter == vocab.stability)
 
-    repo.deleteVocabulary(vocab)
+    repo.vocabularyRepository.deleteVocabulary(vocab)
   }
 
   @Test("删除单条原句：删除主例句时自动回退至最新含原句捕获")
   @MainActor
   func deleteCaptureFallsBackPrimarySentence() {
     let repo = LearningRepository.shared
-    let vocab = repo.addManualVocabulary(
+    let vocab = repo.vocabularyRepository.addManualVocabulary(
       word: "capture_delete_test",
       contextSentence: "First sentence for capture_delete_test."
     )
     let firstCapture = vocab.captures.first!
-    repo.addContextSentence("Second sentence for capture_delete_test.", to: vocab)
+    repo.vocabularyRepository.addContextSentence("Second sentence for capture_delete_test.", to: vocab)
 
     #expect(vocab.captures.count == 2)
     guard let secondCapture = vocab.primaryCapture else {
       Issue.record("Expected primary capture to be set")
-      repo.deleteVocabulary(vocab)
+      repo.vocabularyRepository.deleteVocabulary(vocab)
       return
     }
     #expect(secondCapture.id != firstCapture.id)
     #expect(secondCapture.contextSentence == "Second sentence for capture_delete_test.")
 
     // 删除当前主例句，自动回退到上一条带原句的捕获
-    repo.deleteCapture(secondCapture, from: vocab)
+    repo.vocabularyRepository.deleteCapture(secondCapture, from: vocab)
     #expect(vocab.captures.count == 1)
     #expect(vocab.primaryCaptureId == firstCapture.id)
     #expect(vocab.primaryCapture?.contextSentence == "First sentence for capture_delete_test.")
 
     // 删除最后一条捕获后，primaryCaptureId 置空
-    repo.deleteCapture(firstCapture, from: vocab)
+    repo.vocabularyRepository.deleteCapture(firstCapture, from: vocab)
     #expect(vocab.captures.isEmpty)
     #expect(vocab.primaryCaptureId == nil)
 
-    repo.deleteVocabulary(vocab)
+    repo.vocabularyRepository.deleteVocabulary(vocab)
   }
 
   @Test("自动学习时长追踪后端：跨零点切片与手动补录落库")
@@ -838,7 +838,7 @@ struct LexiContextTests {
     #expect(extracted == ["Free", "Spaced", "Repetition", "Scheduler", "FSRS"])
 
     let repo = LearningRepository.shared
-    let added = repo.addManualVocabulary(
+    let added = repo.vocabularyRepository.addManualVocabulary(
       word: "repetition_extract_test",
       surfaceForm: "Repetition",
       contextSentence: "Free Spaced Repetition Scheduler",
@@ -848,7 +848,7 @@ struct LexiContextTests {
     #expect(added.primaryCapture?.sourceAppName == "Google Chrome")
     #expect(added.primaryCapture?.sourceAppBundleId == "com.google.Chrome")
     #expect(added.primaryCapture?.contextSentence == "Free Spaced Repetition Scheduler")
-    repo.deleteVocabulary(added)
+    repo.vocabularyRepository.deleteVocabulary(added)
 
     // 验证词书懒实例化后，后续剪贴板捕获真实原句时自动升级 primaryCaptureId
     let planEntry = LexiconEntry(
@@ -863,7 +863,7 @@ struct LexiContextTests {
       sourceName: "IELTS",
       reason: .sequentialFill
     )
-    let materialized = repo.materializeWordbookItem(planned)
+    let materialized = repo.wordbookService.materializeWordbookItem(planned)
     #expect(materialized.primaryCapture?.resolvedCaptureMode == .lexiconPlan)
 
     let realCandidate = FilteredCaptureCandidate(
@@ -878,11 +878,11 @@ struct LexiContextTests {
       sourceAppBundleId: "com.apple.Safari",
       sourceAppName: "Safari"
     )
-    _ = repo.recordCapturedCandidate(realCandidate, matchResult: nil)
+    _ = repo.vocabularyRepository.recordCapturedCandidate(realCandidate, matchResult: nil)
     #expect(materialized.primaryCapture?.resolvedCaptureMode == .hotkeyAX)
     #expect(materialized.primaryCapture?.contextSentence == "Real clipboard sentence for ephemeral_plan_test.")
 
-    repo.deleteVocabulary(materialized)
+    repo.vocabularyRepository.deleteVocabulary(materialized)
   }
 
   @Test("短语与长句捕获策略：默认保留完整句子不自动拆词，开启自动拆词开关后按需提取实词")
@@ -926,13 +926,13 @@ struct LexiContextTests {
       Issue.record("Expected CaptureCoordinator to keep whole sentence by default, got \(keepSentenceOutcome)")
     }
 
-    let keptSentenceVocab = repo.findVocabulary(byKey: "compatibility layers or complex configurations")
+    let keptSentenceVocab = repo.vocabularyRepository.findVocabulary(byKey: "compatibility layers or complex configurations")
     #expect(keptSentenceVocab != nil, "Expected whole sentence to be preserved when auto-extract is off")
     #expect(keptSentenceVocab?.primaryCapture?.contextSentence == "compatibility layers or complex configurations.")
-    #expect(repo.findVocabulary(byKey: "compatibility") == nil)
-    #expect(repo.findVocabulary(byKey: "configurations") == nil)
+    #expect(repo.vocabularyRepository.findVocabulary(byKey: "compatibility") == nil)
+    #expect(repo.vocabularyRepository.findVocabulary(byKey: "configurations") == nil)
     if let keptSentenceVocab {
-      repo.deleteVocabulary(keptSentenceVocab)
+      repo.vocabularyRepository.deleteVocabulary(keptSentenceVocab)
     }
 
     // 2. 开启自动拆词开关后：按需拆出实词并挂接原句语境
@@ -952,18 +952,18 @@ struct LexiContextTests {
       Issue.record("Expected CaptureCoordinator to create or append extracted words when enabled, got \(outcome)")
     }
 
-    #expect(repo.findVocabulary(byKey: "modular layers or dynamic configurations") == nil)
+    #expect(repo.vocabularyRepository.findVocabulary(byKey: "modular layers or dynamic configurations") == nil)
     for (primaryKey, fallbackKey) in [
       ("modular", "modular"),
       ("layer", "layers"),
       ("dynamic", "dynamic"),
       ("configuration", "configurations")
     ] {
-      let vocab = repo.findVocabulary(byKey: primaryKey) ?? repo.findVocabulary(byKey: fallbackKey)
+      let vocab = repo.vocabularyRepository.findVocabulary(byKey: primaryKey) ?? repo.vocabularyRepository.findVocabulary(byKey: fallbackKey)
       #expect(vocab != nil, "Expected extracted word '\(primaryKey)' to be recorded")
       #expect(vocab?.captures.contains { $0.contextSentence == "modular layers or dynamic configurations." } == true)
       if let vocab {
-        repo.deleteVocabulary(vocab)
+        repo.vocabularyRepository.deleteVocabulary(vocab)
       }
     }
   }
@@ -973,27 +973,27 @@ struct LexiContextTests {
   func batchExtractUnmatchedPhrasesAndMatchLexicon() async {
     let repo = LearningRepository.shared
 
-    let phraseA = repo.addManualVocabulary(
+    let phraseA = repo.vocabularyRepository.addManualVocabulary(
       word: "persistent storage",
       surfaceForm: "persistent storage",
       contextSentence: "persistent storage",
       sourceAppName: "Google Chrome",
       sourceAppBundleId: "com.google.Chrome"
     )
-    let phraseB = repo.addManualVocabulary(
+    let phraseB = repo.vocabularyRepository.addManualVocabulary(
       word: "graphics rendering",
       surfaceForm: "graphics rendering",
       contextSentence: "graphics rendering",
       sourceAppName: "Google Chrome",
       sourceAppBundleId: "com.google.Chrome"
     )
-    let singleUnmatched = repo.addManualVocabulary(
+    let singleUnmatched = repo.vocabularyRepository.addManualVocabulary(
       word: "unmatchedsinglewordxyz",
       surfaceForm: "unmatchedsinglewordxyz",
       contextSentence: "A single unmatched word should not be touched."
     )
 
-    let detected = repo.fetchUnmatchedMultiWordVocabularies(from: [phraseA, phraseB, singleUnmatched])
+    let detected = repo.vocabularyRepository.fetchUnmatchedMultiWordVocabularies(from: [phraseA, phraseB, singleUnmatched])
     #expect(detected.count == 2)
     #expect(!detected.contains { $0.id == singleUnmatched.id })
 
@@ -1002,9 +1002,9 @@ struct LexiContextTests {
     #expect(result.deletedOriginalCount == 2)
     #expect(result.extractedWordCount >= 4)
 
-    #expect(repo.findVocabulary(byKey: "persistent storage") == nil)
-    #expect(repo.findVocabulary(byKey: "graphics rendering") == nil)
-    #expect(repo.findVocabulary(byKey: "unmatchedsinglewordxyz") != nil)
+    #expect(repo.vocabularyRepository.findVocabulary(byKey: "persistent storage") == nil)
+    #expect(repo.vocabularyRepository.findVocabulary(byKey: "graphics rendering") == nil)
+    #expect(repo.vocabularyRepository.findVocabulary(byKey: "unmatchedsinglewordxyz") != nil)
 
     for (primary, fallback, expectedSentence) in [
       ("persistent", "persistent", "persistent storage"),
@@ -1012,15 +1012,15 @@ struct LexiContextTests {
       ("graphic", "graphics", "graphics rendering"),
       ("render", "rendering", "graphics rendering")
     ] {
-      let vocab = repo.findVocabulary(byKey: primary) ?? repo.findVocabulary(byKey: fallback)
+      let vocab = repo.vocabularyRepository.findVocabulary(byKey: primary) ?? repo.vocabularyRepository.findVocabulary(byKey: fallback)
       #expect(vocab != nil, "Expected batch-extracted word '\(primary)'/'\(fallback)' to exist")
       #expect(vocab?.captures.contains { $0.contextSentence == expectedSentence } == true)
       if let vocab {
-        repo.deleteVocabulary(vocab)
+        repo.vocabularyRepository.deleteVocabulary(vocab)
       }
     }
 
-    repo.deleteVocabulary(singleUnmatched)
+    repo.vocabularyRepository.deleteVocabulary(singleUnmatched)
   }
 
   // MARK: - Phase 2: SwiftData Versioned Schema & Safe Recovery Tests
@@ -1614,7 +1614,7 @@ struct LexiContextTests {
     )
 
     let task = Task { @MainActor in
-      try await repository.enrichVocabularyWithAI(vocab)
+      try await repository.aiEnrichmentService.enrichVocabularyWithAI(vocab)
     }
     for await _ in startedStream { break }
     vocab.meaning = "用户最新编辑"
@@ -1915,7 +1915,7 @@ struct LexiContextTests {
     let reviewStart = repository.reviewVersion
     let lexiconStart = repository.lexiconVersion
 
-    let word = repository.addManualVocabulary(
+    let word = repository.vocabularyRepository.addManualVocabulary(
       word: "domain_probe", contextSentence: "A domain probe sentence."
     )
     #expect(repository.vocabularyVersion == vocabularyStart + 1)

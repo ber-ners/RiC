@@ -71,7 +71,7 @@ struct ManualLexiconBindSheet: View {
               .controlSize(.small)
 
               Button("Bind") {
-                repository.bindLexiconEntry(item.entry, sourceName: item.sourceName, to: vocabulary)
+                repository.vocabularyRepository.bindLexiconEntry(item.entry, sourceName: item.sourceName, to: vocabulary)
                 dismiss()
               }
               .buttonStyle(.borderedProminent)
@@ -105,7 +105,7 @@ struct ManualLexiconBindSheet: View {
       results = []
       return
     }
-    let sources = repository.enabledLexiconDescriptors()
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
     searchTask = Task {
       let matcher = LexiconMatcher(store: Storage.shared.lexiconStore)
       let found = (try? await matcher.search(query: trimmed, sources: sources, limit: 25)) ?? []

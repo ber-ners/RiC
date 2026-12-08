@@ -6,18 +6,6 @@ nonisolated public struct ClozePrompt: Sendable, Equatable {
   public let suffix: String
   public let hasContextSentence: Bool
 
-  public var maskedSentence: String {
-    guard hasContextSentence else { return "" }
-    let blank = String(repeating: "_", count: max(4, min(12, target.count)))
-    return "\(prefix)\(blank)\(suffix)"
-  }
-
-  public var firstLetterHint: String {
-    guard let first = target.first else { return "" }
-    if target.count <= 2 { return String(first) }
-    return "\(first)" + String(repeating: "•", count: max(1, target.count - 1))
-  }
-
   public init(prefix: String, target: String, suffix: String, hasContextSentence: Bool) {
     self.prefix = prefix
     self.target = target

@@ -191,7 +191,7 @@ final class CaptureCoordinator {
     }
 
     let repository = LearningRepository.shared
-    let sources = repository.enabledLexiconDescriptors()
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
     let matcher = LexiconMatcher(store: Storage.shared.lexiconStore)
     let matchResult = try? await matcher.match(
       surfaceForm: candidate.surfaceForm,
@@ -229,7 +229,7 @@ final class CaptureCoordinator {
 
         // Stage lookups above so the shared SwiftData context never suspends mid-write.
         let outcomes = batch.map {
-          repository.recordCapturedCandidate($0.candidate, matchResult: $0.match, deferSave: true)
+          repository.vocabularyRepository.recordCapturedCandidate($0.candidate, matchResult: $0.match, deferSave: true)
         }
         guard repository.saveContext() else { return .skipped(.persistenceFailed) }
         let recordedWords = outcomes.compactMap { outcome -> String? in
@@ -240,8 +240,8 @@ final class CaptureCoordinator {
         }
         for (entry, outcome) in zip(batch, outcomes) {
           if case .created = outcome, entry.match == nil,
-             let vocabulary = repository.findVocabulary(byKey: entry.candidate.lemma ?? entry.candidate.normalizedWord) {
-            repository.scheduleAutoAIEnrichmentIfEnabled(for: vocabulary)
+             let vocabulary = repository.vocabularyRepository.findVocabulary(byKey: entry.candidate.lemma ?? entry.candidate.normalizedWord) {
+            repository.aiEnrichmentService.scheduleAutoAIEnrichmentIfEnabled(for: vocabulary)
           }
         }
         _ = await checkDuplicate(candidate, record: true)
@@ -259,7 +259,7 @@ final class CaptureCoordinator {
 
     if lexiconOnly && matchResult == nil { return .skipped(.notInLexiconPolicy) }
     guard !isPaused else { return .skipped(.capturePaused) }
-    let outcome = repository.recordCapturedCandidate(candidate, matchResult: matchResult)
+    let outcome = repository.vocabularyRepository.recordCapturedCandidate(candidate, matchResult: matchResult)
 
     switch outcome {
     case .created(let word, let lexiconName):

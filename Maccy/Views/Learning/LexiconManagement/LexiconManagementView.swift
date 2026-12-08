@@ -52,8 +52,8 @@ struct LexiconManagementView: View {
   }
 
   func reloadLexiconData() {
-    sources = repository.fetchLexiconSources()
-    unmatchedVocabularyCount = repository.countUnmatchedVocabulary()
+    sources = repository.lexiconSourceRepository.fetchLexiconSources()
+    unmatchedVocabularyCount = repository.vocabularyRepository.countUnmatchedVocabulary()
   }
 
   var uninstalledBuiltins: [BuiltinLexiconInfo] {
@@ -377,20 +377,20 @@ struct LexiconManagementView: View {
             isDailyWordbook: isDaily,
             isBusy: loadingBuiltinId == source.id || isImporting,
             onToggle: {
-              repository.toggleLexiconSource(source)
+              repository.lexiconSourceRepository.toggleLexiconSource(source)
             },
             onSetDailyWordbook: {
-              repository.setActiveWordbook(source)
+              repository.wordbookService.setActiveWordbook(source)
             },
             onStartWordbook: onStartWordbook,
             onMovePrevious: {
               withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
-                repository.moveLexiconPriority(source, delta: -1)
+                repository.lexiconSourceRepository.moveLexiconPriority(source, delta: -1)
               }
             },
             onMoveNext: {
               withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
-                repository.moveLexiconPriority(source, delta: 1)
+                repository.lexiconSourceRepository.moveLexiconPriority(source, delta: 1)
               }
             },
             onRequestDelete: {
@@ -447,7 +447,7 @@ struct LexiconManagementView: View {
         toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex
       )
     }
-    repository.reorderLexiconSources(sources)
+    repository.lexiconSourceRepository.reorderLexiconSources(sources)
   }
 
   func reorderUninstalledCard(draggedId: UUID, targetId: UUID) {

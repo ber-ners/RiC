@@ -184,7 +184,7 @@ struct StatisticsDashboardView: View {
       let day = sourceInsightsDate
       let key = sourceInsightsCacheKey
       do {
-        let updated = try await repository.computeSourceAndTagInsights(for: day, calendar: calendar)
+        let updated = try await repository.statisticsService.computeSourceAndTagInsights(for: day, calendar: calendar)
         guard !Task.isCancelled, key == sourceInsightsCacheKey else { return }
         withAnimation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion)) {
           cachedSourceInsights = updated

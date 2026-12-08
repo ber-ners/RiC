@@ -191,14 +191,19 @@ enum LearningTheme {
     }
   }
 
-  /// 左侧导航栏选中项的左侧竖向指示条颜色。
-  static func sidebarAccentBar(for style: LearningVisualStyle) -> Color {
+  /// 主题主强调色：两套粉色皮肤共用，阅读皮肤使用深玉绿。
+  static func primaryAccent(for style: LearningVisualStyle) -> Color {
     switch style {
     case .darkPink, .auroraPinkGlass:
       return darkAccent
     case .integratedReading:
       return deepJade
     }
+  }
+
+  /// 左侧导航栏选中项的左侧竖向指示条颜色。
+  static func sidebarAccentBar(for style: LearningVisualStyle) -> Color {
+    primaryAccent(for: style)
   }
 
   /// 左侧导航栏选中项背景色。
@@ -215,12 +220,7 @@ enum LearningTheme {
 
   /// 左侧导航栏选中项文字与图标前景色。
   static func sidebarSelectedForeground(for style: LearningVisualStyle) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
-      return darkAccent
-    case .integratedReading:
-      return deepJade
-    }
+    primaryAccent(for: style)
   }
 
   /// 左侧导航栏底部状态条背景色。
@@ -273,12 +273,7 @@ enum LearningTheme {
 
   /// 内容区块标题强调色（如「核心释义」「单词提取与逐词解释」「语境例句」）。
   static func sectionAccent(for style: LearningVisualStyle) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
-      return darkAccent
-    case .integratedReading:
-      return deepJade
-    }
+    primaryAccent(for: style)
   }
 
   /// 强调色徽章 / 按钮填充色（如「AI 逐词精讲」「已收录」「+ 收录」）。
@@ -295,12 +290,7 @@ enum LearningTheme {
 
   /// 强调色徽章 / 按钮前景色。
   static func accentBadgeForeground(for style: LearningVisualStyle) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
-      return darkAccent
-    case .integratedReading:
-      return deepJade
-    }
+    primaryAccent(for: style)
   }
 
   /// 强调色徽章 / 按钮描边色。
@@ -442,59 +432,15 @@ enum LearningTheme {
     Color(nsColor: .controlBackgroundColor)
   }
 
-  static var secondarySurfaceBackground: Color {
-    Color(nsColor: .windowBackgroundColor).opacity(0.6)
-  }
-
   static var hairlineBorder: Color {
     Color.primary.opacity(0.08)
-  }
-
-  static var subtleBorder: Color {
-    Color.primary.opacity(0.14)
-  }
-
-  static var hoverFill: Color {
-    Color.primary.opacity(0.05)
   }
 
   static var selectedFill: Color {
     Color.accentColor.opacity(0.12)
   }
 
-  static var mutedText: Color {
-    Color.secondary
-  }
-
-  // MARK: Adaptive Surfaces (Compat Layer for Existing Views)
-
-  static func outerAmbientGradient(for colorScheme: ColorScheme) -> LinearGradient {
-    if colorScheme == .dark {
-      return LinearGradient(
-        colors: [
-          darkCanvas,
-          darkCanvas
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-      )
-    } else {
-      return LinearGradient(
-        colors: [
-          Color(red: 0.97, green: 0.98, blue: 0.99),
-          Color(red: 0.97, green: 0.98, blue: 0.99)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-      )
-    }
-  }
-
-  static func insetCanvasFill(for colorScheme: ColorScheme) -> Color {
-    colorScheme == .dark
-      ? darkCanvas
-      : Color.white
-  }
+  // MARK: Adaptive Surfaces
 
   static func glassCardFill(for colorScheme: ColorScheme) -> Color {
     colorScheme == .dark
@@ -552,11 +498,6 @@ enum LearningTheme {
     colorScheme == .dark
       ? Color(white: 0.08)
       : Color.white
-  }
-
-  /// 热力图色阶（0...4），默认兼容浅色调用。
-  static func heatmapColor(level: Int) -> Color {
-    heatmapColor(level: level, colorScheme: .light)
   }
 
   /// 浅深双态自适应热力图色阶（0...4）。

@@ -165,7 +165,7 @@ struct MainLearningWindowView: View {
 
   @discardableResult
   private func refreshDueCount() -> DailyReviewPlan {
-    let plan = repository.dailyReviewPlan(
+    let plan = repository.reviewService.dailyReviewPlan(
       dailyNewLimit: dailyNewLimit,
       dailyReviewLimit: dailyReviewLimit
     )

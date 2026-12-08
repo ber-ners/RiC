@@ -171,24 +171,11 @@ struct DialogueWordExtractorSheet: View {
           )
         } else {
           List(items) { item in
-            let isSelected = selectedIds.contains(item.id)
             let speakToken = "dialogue-word:\(item.id)"
             let isPlaying = speech.isPlaying(token: speakToken)
 
             HStack(alignment: .top, spacing: 10) {
-              Button {
-                if isSelected {
-                  selectedIds.remove(item.id)
-                } else {
-                  selectedIds.insert(item.id)
-                }
-              } label: {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                  .font(.system(size: 16))
-                  .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-                  .padding(.top, 2)
-              }
-              .buttonStyle(.plain)
+              CandidateSelectionToggle(id: item.id, selection: $selectedIds, topPadding: 2)
 
               VStack(alignment: .leading, spacing: 5) {
                 WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 4) {
@@ -242,13 +229,7 @@ struct DialogueWordExtractorSheet: View {
               }
               .frame(maxWidth: .infinity, alignment: .leading)
               .contentShape(Rectangle())
-              .onTapGesture {
-                if isSelected {
-                  selectedIds.remove(item.id)
-                } else {
-                  selectedIds.insert(item.id)
-                }
-              }
+              .onTapGesture { selectedIds.toggleMember(item.id) }
 
               Button {
                 speech.toggleSpeak(
@@ -268,13 +249,7 @@ struct DialogueWordExtractorSheet: View {
             }
             .padding(.vertical, 6)
           }
-          .listStyle(.inset)
-          .scrollIndicators(.hidden)
-          .clipShape(RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous))
-          .overlay(
-            RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-              .strokeBorder(LearningTheme.hairlineBorder, lineWidth: 1)
-          )
+          .insetCardList()
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -335,8 +310,8 @@ struct DialogueWordExtractorSheet: View {
 
     let filterCode = Defaults[.filterCodeTokens]
     let candidates = CaptureFilterPipeline.extractDialogueWords(from: trimmed, filterCodeTokens: filterCode)
-    let sources = repository.enabledLexiconDescriptors()
-    let existingKeys = Set(repository.fetchAllVocabularies().map(\.word))
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
+    let existingKeys = Set(repository.vocabularyRepository.fetchAllVocabularies().map(\.word))
 
     isExtractingLocal = true
     localExtractTask = Task {
@@ -417,14 +392,14 @@ struct DialogueWordExtractorSheet: View {
 
     aiTask = Task {
       do {
-        let result = try await repository.extractAndExplainDialogueWithAI(
+        let result = try await repository.aiEnrichmentService.extractAndExplainDialogueWithAI(
           text: trimmed,
           targetWords: candidateWords
         )
         guard !Task.isCancelled else { return }
 
-        let sources = await MainActor.run { repository.enabledLexiconDescriptors() }
-        let existingKeys = await MainActor.run { Set(repository.fetchAllVocabularies().map(\.word)) }
+        let sources = await MainActor.run { repository.lexiconSourceRepository.enabledLexiconDescriptors() }
+        let existingKeys = await MainActor.run { Set(repository.vocabularyRepository.fetchAllVocabularies().map(\.word)) }
         let matcher = LexiconMatcher(store: Storage.shared.lexiconStore)
 
         var mergedByKey: [String: DialogueExtractedWordRowItem] = Dictionary(
@@ -501,7 +476,7 @@ struct DialogueWordExtractorSheet: View {
 
     var firstId: UUID?
     for item in picked {
-      let vocab = repository.saveExtractedWordWithExplanation(
+      let vocab = repository.aiEnrichmentService.saveExtractedWordWithExplanation(
         word: item.word,
         surfaceForm: item.surfaceForm,
         contextSentence: item.contextSentence,

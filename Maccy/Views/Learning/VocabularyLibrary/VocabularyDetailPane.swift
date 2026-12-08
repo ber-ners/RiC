@@ -343,7 +343,7 @@ struct VocabularyDetailPane: View {
                    vocabulary.resolvedMatchStatus == .unmatched,
                    (vocabulary.meaning?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) {
                   isAutoOfflineTranslation = false
-                  repository.applyFallbackMeaning(translated, sourceName: NSLocalizedString("System Offline Translation", comment: ""), to: vocabulary)
+                  repository.vocabularyRepository.applyFallbackMeaning(translated, sourceName: NSLocalizedString("System Offline Translation", comment: ""), to: vocabulary)
                   meaningDraft = vocabulary.meaning ?? translated
                 } else {
                   isAutoOfflineTranslation = false

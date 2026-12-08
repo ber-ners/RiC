@@ -68,7 +68,7 @@ struct ReviewSessionView: View {
   }
 
   var hasActiveWordbook: Bool {
-    activeWordbookId != nil && repository.activeWordbookSource() != nil
+    activeWordbookId != nil && repository.wordbookService.activeWordbookSource() != nil
   }
 
   var currentItem: ReviewQueueItem? {
@@ -122,7 +122,7 @@ struct ReviewSessionView: View {
 
   func commitCustomLimit() {
     guard let value = customLimitValue else { return }
-    repository.updateDailyWordbookLimit(value)
+    repository.wordbookService.updateDailyWordbookLimit(value)
   }
 
   var body: some View {
@@ -163,7 +163,7 @@ struct ReviewSessionView: View {
       // 词库版本可能在切卡期间连续变化；延后全表聚合，避免与卡片动画争抢主线程。
       try? await Task.sleep(for: .milliseconds(180))
       guard !Task.isCancelled else { return }
-      let progress = await repository.wordbookProgress(for: uuid)
+      let progress = await repository.wordbookService.wordbookProgress(for: uuid)
       guard !Task.isCancelled else { return }
       activeProgress = progress
     }
@@ -208,7 +208,7 @@ struct ReviewSessionView: View {
 
   var topControlBar: some View {
     VStack(spacing: 12) {
-      if scope == .wordbook, let book = repository.activeWordbookSource() {
+      if scope == .wordbook, let book = repository.wordbookService.activeWordbookSource() {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
           Label("Daily Wordbook", systemImage: "book.closed.fill")
             .font(.caption.weight(.semibold))
@@ -325,7 +325,7 @@ struct ReviewSessionView: View {
         HStack(spacing: 8) {
           ForEach([20, 35, 50, 100], id: \.self) { limit in
             Button("\(limit)") {
-              repository.updateDailyWordbookLimit(limit)
+              repository.wordbookService.updateDailyWordbookLimit(limit)
             }
             .buttonStyle(LearningGlassPillButtonStyle(tint: limit == dailyWordbookWordLimit ? LearningTheme.accent : nil))
           }
@@ -360,7 +360,7 @@ struct ReviewSessionView: View {
 
       Button(role: .destructive) {
         showWordbookSettings = false
-        repository.setActiveWordbook(nil)
+        repository.wordbookService.setActiveWordbook(nil)
       } label: {
         Text("Cancel Daily Wordbook")
           .frame(maxWidth: .infinity)

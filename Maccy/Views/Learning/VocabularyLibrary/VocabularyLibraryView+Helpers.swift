@@ -23,7 +23,7 @@ extension VocabularyLibraryView {
         onRequestExtractWords: { extractTargetVocabulary = vocab },
         onDelete: {
           selectedVocabularyId = nil
-          repository.deleteVocabulary(vocab)
+          repository.vocabularyRepository.deleteVocabulary(vocab)
         }
       )
       // 不按 vocab.id 重建整棵详情子树；切换条目走原地更新，避免加载器与缓存抖动。
@@ -53,8 +53,8 @@ extension VocabularyLibraryView {
       return
     }
     if case .day(let selectedDay) = dateScope,
-       !repository.isVocabulary(target, activeOn: selectedDay, calendar: calendar) {
-      let latestDate = repository.latestActivityDate(for: target, on: nil, calendar: calendar)
+       !repository.vocabularyRepository.isVocabulary(target, activeOn: selectedDay, calendar: calendar) {
+      let latestDate = repository.vocabularyRepository.latestActivityDate(for: target, on: nil, calendar: calendar)
       dateScope = .day(calendar.startOfDay(for: latestDate))
     }
     if selectedFilter != .all {

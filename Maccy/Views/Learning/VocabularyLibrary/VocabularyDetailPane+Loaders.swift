@@ -14,16 +14,6 @@ extension VocabularyDetailPane {
     return cachedDictLines.prefix(2).joined(separator: "\n")
   }
 
-  var combinedPhraseBreakdownMeaning: String? {
-    let items = phraseBreakdowns.compactMap { item -> String? in
-      guard let m = item.meaning?.trimmingCharacters(in: .whitespacesAndNewlines), !m.isEmpty else { return nil }
-      let compact = m.replacingOccurrences(of: "\n", with: "；")
-      return "\(item.displayWord)：\(compact)"
-    }
-    guard !items.isEmpty else { return nil }
-    return items.joined(separator: "\n")
-  }
-
   func triggerAIEnrichment() {
     aiEnrichTask?.cancel()
     let targetVocabId = vocabulary.id
@@ -32,7 +22,7 @@ extension VocabularyDetailPane {
 
     aiEnrichTask = Task {
       do {
-        let result = try await repository.enrichVocabularyWithAI(vocabulary)
+        let result = try await repository.aiEnrichmentService.enrichVocabularyWithAI(vocabulary)
         guard !Task.isCancelled else { return }
         await MainActor.run {
           guard syncedVocabularyId == targetVocabId else { return }
@@ -66,7 +56,7 @@ extension VocabularyDetailPane {
     let isTargetMultiWord = isMultiWord
     let isTargetSentence = isSentence
     let contextSentence = vocabulary.primaryCapture?.contextSentence ?? targetWord
-    let sources = repository.enabledLexiconDescriptors().filter(\.isEnabled)
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors().filter(\.isEnabled)
     let filterCode = Defaults[.filterCodeTokens]
     let allowLocalDict = Defaults[.localDictionaryFallbackEnabled]
 

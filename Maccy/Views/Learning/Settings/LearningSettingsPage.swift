@@ -56,7 +56,7 @@ struct LearningSettingsPage: View {
   // MARK: - A. 学习来源
 
   private var learningSourcesSection: some View {
-    let books = repository.fetchLexiconSources()
+    let books = repository.lexiconSourceRepository.fetchLexiconSources()
     let selectedBookID = books.first { $0.id.uuidString == activeWordbookId }?.id
 
     return SettingsSectionCard(
@@ -80,7 +80,7 @@ struct LearningSettingsPage: View {
         ) {
           Picker("Current Wordbook", selection: Binding(
             get: { selectedBookID },
-            set: { id in repository.setActiveWordbook(books.first { $0.id == id }) }
+            set: { id in repository.wordbookService.setActiveWordbook(books.first { $0.id == id }) }
           )) {
             Text("No Wordbook Selected").tag(nil as UUID?)
             ForEach(books) { book in
@@ -104,7 +104,7 @@ struct LearningSettingsPage: View {
   // MARK: - B. 今日学习计划
 
   private var dailyPlanSection: some View {
-    let books = repository.fetchLexiconSources()
+    let books = repository.lexiconSourceRepository.fetchLexiconSources()
     let hasSelectedBook = learningSourceWordbookEnabled
       && books.contains { $0.id.uuidString == activeWordbookId }
     let usage = dailyReviewPlan?.usage ?? repository.dailyReviewUsage()
@@ -123,7 +123,7 @@ struct LearningSettingsPage: View {
         title: NSLocalizedString("Daily New Word Limit", comment: ""),
         value: Binding(
           get: { dailyWordbookWordLimit },
-          set: { repository.updateDailyWordbookLimit($0) }
+          set: { repository.wordbookService.updateDailyWordbookLimit($0) }
         ),
         range: 5...200,
         step: 5,

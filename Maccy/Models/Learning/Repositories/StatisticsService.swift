@@ -27,13 +27,6 @@ final class StatisticsService {
     self.context = context
   }
 
-  /// 统计视图关闭后释放投影缓存；这些数组可能包含数万条记录，不应在菜单栏模式下常驻。
-  func clearCaches() {
-    cachedVocabulary = nil
-    cachedCaptures = nil
-    cachedReviews = nil
-  }
-
   func menuCounts(now: Date = .now) -> MenuCounts {
     let today = Calendar.current.startOfDay(for: now)
     let captures = FetchDescriptor<Capture>(predicate: #Predicate { $0.capturedAt >= today })

@@ -57,9 +57,9 @@ struct MenuBarPopoverView: View {
     reloadTask = Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(50))
       guard !Task.isCancelled else { return }
-      stats = repository.menuCounts()
-      recentCaptures = repository.fetchRecentCaptures(limit: 8)
-      hasEnabledLexicons = repository.fetchLexiconSources().contains(where: \.isEnabled)
+      stats = repository.statisticsService.menuCounts()
+      recentCaptures = repository.vocabularyRepository.fetchRecentCaptures(limit: 8)
+      hasEnabledLexicons = repository.lexiconSourceRepository.fetchLexiconSources().contains(where: \.isEnabled)
       reloadTask = nil
     }
   }
@@ -448,7 +448,7 @@ struct MenuBarPopoverView: View {
     isLookingUp = !trimmed.isEmpty
     guard !trimmed.isEmpty else { return }
 
-    let sources = repository.enabledLexiconDescriptors()
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
     lookupTask = Task {
       try? await Task.sleep(for: .milliseconds(180))
       guard !Task.isCancelled else { return }
@@ -466,7 +466,7 @@ struct MenuBarPopoverView: View {
 
   private func addFromLookup(_ entry: LexiconEntry, sourceName: String) {
     let match = LexiconMatchResult(entry: entry, sourceName: sourceName, strategy: .exactSurface)
-    _ = repository.addManualVocabulary(
+    _ = repository.vocabularyRepository.addManualVocabulary(
       word: entry.word,
       surfaceForm: lookupQuery.trimmingCharacters(in: .whitespacesAndNewlines),
       contextSentence: optionalSentence,
@@ -489,7 +489,7 @@ struct MenuBarPopoverView: View {
       return
     }
 
-    let sources = repository.enabledLexiconDescriptors()
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
     let sentence = optionalSentence
 
     let extractWords = Defaults[.autoExtractWordsFromPhrases]
@@ -512,7 +512,7 @@ struct MenuBarPopoverView: View {
             matches.append(match)
           }
           let saved = zip(extracted, matches).map { candidate, match in
-            repository.addManualVocabulary(
+            repository.vocabularyRepository.addManualVocabulary(
               word: match?.entry.word ?? candidate.lemma ?? candidate.surfaceForm,
               surfaceForm: candidate.surfaceForm,
               contextSentence: sentence.isEmpty ? candidate.contextSentence : sentence,
@@ -523,7 +523,7 @@ struct MenuBarPopoverView: View {
           }
           guard repository.saveContext() else { return }
           for (vocabulary, match) in zip(saved, matches) where match == nil {
-            repository.scheduleAutoAIEnrichmentIfEnabled(for: vocabulary)
+            repository.aiEnrichmentService.scheduleAutoAIEnrichmentIfEnabled(for: vocabulary)
           }
           let preview = saved.prefix(3).map(\.displayWord).joined(separator: ", ")
           let more = saved.count > 3 ? NSLocalizedString(" etc.", comment: "") : ""
@@ -538,7 +538,7 @@ struct MenuBarPopoverView: View {
         contextSentence: sentence.isEmpty ? nil : sentence,
         sources: sources
       )
-      let vocabulary = repository.addManualVocabulary(
+      let vocabulary = repository.vocabularyRepository.addManualVocabulary(
         word: trimmed,
         surfaceForm: trimmed,
         contextSentence: sentence,
