@@ -38,7 +38,7 @@ This repository contains two independent macOS menu bar apps. You can launch eit
 | **RiC** | Captures English vocabulary in context, looks up definitions in local lexicons, and schedules reviews. | `⌘⇧L` captures selected text. `⌘⇧E` opens the learning window. |
 | **Original Maccy 2.8.0** | Manages clipboard history, including search, pinning, and Paste Stack. | `⌘⇧C` opens clipboard history. |
 
-Maccy records clipboard history; RiC does not poll the clipboard — it captures only when you select English text and press `⌘⇧L`. RiC may briefly read the clipboard only as a fallback when Accessibility cannot expose the selection, then restores the previous clipboard. They store their records and settings separately. To temporarily stop RiC from capturing, Option-click its menu bar icon; Maccy can continue recording clipboard history.
+Both apps can read the macOS clipboard. When you copy an English phrase, Maccy can add it to clipboard history, and RiC can save it to your vocabulary library if **Clipboard Monitoring** is enabled and it matches your capture rules (or when you select text and press `⌘⇧L`). They store their records and settings separately. To temporarily stop RiC from capturing, Option-click its menu bar icon; Maccy can continue recording clipboard history.
 
 ---
 
@@ -50,7 +50,7 @@ Maccy records clipboard history; RiC does not poll the clipboard — it captures
 
 1. **Download or build** — grab the latest `.dmg` / `.zip` from [GitHub Releases](https://github.com/ber-ners/LexiContext/releases/latest), or build RiC from Xcode (see [Build from source](#build-from-source)). Release archives include `SHA256SUMS.txt`; run `shasum -a 256 -c SHA256SUMS.txt` in the download folder to verify them.
 2. **Install a lexicon** — click the menu bar icon or press `⌘⇧E` to open the learning window, go to **Lexicons** (词库管理), and enable a bundled ECDICT lexicon or import your own.
-3. **Capture as you read** — select English text in any app and press `⌘⇧L` (requires **System Settings → Privacy & Security → Accessibility**). RiC does not capture plain copies.
+3. **Capture as you read** — select English text in any app and press `⌘⇧L` (requires **System Settings → Privacy & Security → Accessibility**), or copy with `⌘C` when **Clipboard Monitoring** is enabled to capture clipboard text matching your filters.
 4. **Look up & review** — open the menu bar popover for instant offline lookup, inspect saved context in **Vocabulary** (词汇库), or practice due cards in **Review** (原句复习). Option-click (`⌥`-click) the menu bar icon to pause or resume capture.
 
 RiC keeps captured phrases and sentences intact by default. Preferences use a fixed, vertically centered icon rail with four tabs — **Settings**, **Capture**, **Lexicons** and **Review Plan** (设置 / 捕获 / 词库 / 复习计划) — and each page scrolls independently. Use **Settings** for shortcuts, appearance and updates, and **Capture** for automatic word extraction, collection rules, app allowlists/blocklists, custom regular expressions, built-in content filters and sensitive clipboard-type exemptions.
@@ -138,7 +138,7 @@ Switch seamlessly at the bottom of the sidebar between **Aurora Pink Glass** (`�
 
 - **Local by default.** Capture, lexicon matching, and FSRS review work without an account or API key. RiC stores learning records in `Learning.sqlite` and the lexicon index in `Lexicon.sqlite` under `~/Library/Application Support/LexiContext/`.
 - **Optional DeepSeek integration.** Automatic enrichment is off by default. When you trigger AI enrichment or word extraction, only the relevant text and supplied context are sent to your configured endpoint. If you enable automatic enrichment, newly captured words without a local dictionary match and their available source sentences may also be sent automatically. API keys are stored in the **macOS Keychain** (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), with automatic migration from legacy local key files on first launch.
-- **Clipboard handling.** RiC does not poll the clipboard. When macOS cannot expose selected text directly via Accessibility, RiC can simulate a copy and restore the previous clipboard. It skips this fallback if the clipboard cannot be saved or exceeds 64 MiB, and verifies that no intervening clipboard changes occurred before restoring.
+- **Clipboard handling.** When **Clipboard Monitoring** is enabled, RiC polls the clipboard for new plain-text copies matching your capture rules without storing clipboard history. When macOS cannot expose selected text directly via Accessibility during `⌘⇧L`, RiC can also simulate a copy and restore the previous clipboard. It skips this fallback if the clipboard cannot be saved or exceeds 64 MiB, and verifies that no intervening clipboard changes occurred before restoring.
 
 ---
 

@@ -2027,6 +2027,161 @@ struct LexiContextTests {
     #expect(Set(scoped.map(\.word)) == ["proj0", "proj1", "proj2"])
   }
 
+  @Test("被动捕获关闭时暂停轮询并在重新开启时恢复")
+  @MainActor
+  func passiveCapturePollingPauseAndResume() {
+    let pasteboard = NSPasteboard.withUniqueName()
+    defer { pasteboard.releaseGlobally() }
+    let clipboard = Clipboard(pasteboard: pasteboard)
+    defer { clipboard.stop() }
+    clipboard.syncPolling(enabled: true)
+    #expect(clipboard.isPollingActive)
+    clipboard.syncPolling(enabled: false)
+    #expect(!clipboard.isPollingActive)
+    clipboard.syncPolling(enabled: true)
+    #expect(clipboard.isPollingActive)
+  }
+
+  @Test("被动捕获监听复制、隔离内部回退且不误吞正常复制")
+  @MainActor
+  func passiveCaptureIsolatesFallbackWithoutSwallowingGenuineCopies() throws {
+    let pasteboard = NSPasteboard.withUniqueName()
+    defer { pasteboard.releaseGlobally() }
+
+    let prevIgnoreEvents = Defaults[.ignoreEvents]
+    let prevPassive = Defaults[.passiveClipboardCaptureEnabled]
+    let prevSensitive = Defaults[.filterSensitiveInfo]
+    let prevWhitelist = Defaults[.ignoreAllAppsExceptListed]
+    let prevIgnoredApps = Defaults[.ignoredApps]
+    Defaults[.ignoreEvents] = false
+    Defaults[.passiveClipboardCaptureEnabled] = true
+    Defaults[.filterSensitiveInfo] = true
+    Defaults[.ignoreAllAppsExceptListed] = false
+    Defaults[.ignoredApps] = []
+    defer {
+      Defaults[.ignoreEvents] = prevIgnoreEvents
+      Defaults[.passiveClipboardCaptureEnabled] = prevPassive
+      Defaults[.filterSensitiveInfo] = prevSensitive
+      Defaults[.ignoreAllAppsExceptListed] = prevWhitelist
+      Defaults[.ignoredApps] = prevIgnoredApps
+    }
+
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let activeApp = ClipboardSourceApp(bundleId: "com.apple.Safari", name: "Safari", pid: 101)
+    let clipboard = Clipboard(
+      pasteboard: pasteboard,
+      sourceAppProvider: { activeApp },
+      nowProvider: { now }
+    )
+    var events: [ClipboardTextEvent] = []
+    clipboard.onNewCopy { events.append($0) }
+
+    // 1. 普通复制会被捕获并归因到前台应用
+    pasteboard.clearContents()
+    try #require(pasteboard.setString("serendipity", forType: .string))
+    clipboard.checkForChangesInPasteboard()
+    #expect(events.map(\.text) == ["serendipity"])
+    #expect(events.first?.sourceAppBundleId == "com.apple.Safari")
+
+    // 2. 内部 ⌘C 回退期间写入与恢复过程不会泄漏给被动捕获；恢复后立即新复制不会被吞掉
+    clipboard.isInternalCaptureInProgress = true
+    pasteboard.clearContents()
+    try #require(pasteboard.setString("internal-fallback", forType: .string))
+    clipboard.checkForChangesInPasteboard()
+    pasteboard.clearContents()
+    try #require(pasteboard.setString("restored-snapshot", forType: .string))
+    clipboard.syncChangeCount(to: pasteboard.changeCount)
+    clipboard.isInternalCaptureInProgress = false
+    clipboard.checkForChangesInPasteboard()
+    #expect(events.count == 1)
+
+    pasteboard.clearContents()
+    try #require(pasteboard.setString("ephemeral", forType: .string))
+    clipboard.checkForChangesInPasteboard()
+    #expect(events.map(\.text) == ["serendipity", "ephemeral"])
+
+    // 3. 若 ⌘C 回退超时且未产生任何写入，随后用户的真实复制不会被误抑制
+    clipboard.isInternalCaptureInProgress = true
+    clipboard.checkForChangesInPasteboard()
+    clipboard.isInternalCaptureInProgress = false
+    pasteboard.clearContents()
+    try #require(pasteboard.setString("genuine user copy", forType: .string))
+    clipboard.checkForChangesInPasteboard()
+    #expect(events.map(\.text) == ["serendipity", "ephemeral", "genuine user copy"])
+  }
+
+  @Test("轮询前切换前台应用会冲刷未排除应用的复制并丢弃涉及排除应用的跨切换写入")
+  @MainActor
+  func passiveCaptureFlushesAllowedSwitchAndDiscardsExcludedSwitch() throws {
+    let pasteboard = NSPasteboard.withUniqueName()
+    defer { pasteboard.releaseGlobally() }
+
+    let prevIgnoreEvents = Defaults[.ignoreEvents]
+    let prevPassive = Defaults[.passiveClipboardCaptureEnabled]
+    let prevWhitelist = Defaults[.ignoreAllAppsExceptListed]
+    let prevIgnoredApps = Defaults[.ignoredApps]
+    Defaults[.ignoreEvents] = false
+    Defaults[.passiveClipboardCaptureEnabled] = true
+    Defaults[.ignoreAllAppsExceptListed] = false
+    Defaults[.ignoredApps] = ["com.apple.Notes"]
+    defer {
+      Defaults[.ignoreEvents] = prevIgnoreEvents
+      Defaults[.passiveClipboardCaptureEnabled] = prevPassive
+      Defaults[.ignoreAllAppsExceptListed] = prevWhitelist
+      Defaults[.ignoredApps] = prevIgnoredApps
+    }
+
+    var currentApp = ClipboardSourceApp(bundleId: "com.apple.Safari", name: "Safari", pid: 201)
+    let clipboard = Clipboard(
+      pasteboard: pasteboard,
+      sourceAppProvider: { currentApp }
+    )
+    var events: [ClipboardTextEvent] = []
+    clipboard.onNewCopy { events.append($0) }
+
+    // 1. 前后应用都未被排除时，快速切换前冲刷并归因到 Safari
+    pasteboard.clearContents()
+    try #require(pasteboard.setString("ubiquitous", forType: .string))
+    currentApp = ClipboardSourceApp(bundleId: "com.apple.TextEdit", name: "TextEdit", pid: 202)
+    clipboard.handleApplicationSwitch()
+    #expect(events.count == 1)
+    #expect(events.first?.text == "ubiquitous")
+    #expect(events.first?.sourceAppBundleId == "com.apple.Safari")
+    #expect(events.first?.sourceAppPID == 201)
+
+    // 2. 切入已排除应用 Notes 且在切换通知滞后期间写入，绝不能借上一应用 TextEdit 身份放行
+    pasteboard.clearContents()
+    try #require(pasteboard.setString("copy from excluded Notes", forType: .string))
+    currentApp = ClipboardSourceApp(bundleId: "com.apple.Notes", name: "Notes", pid: 203)
+    clipboard.checkForChangesInPasteboard()
+    #expect(events.count == 1)
+  }
+
+  @Test("关闭剪贴板监听后已入队的被动事件也会被跳过")
+  @MainActor
+  func captureCoordinatorSkipsPassiveEventWhenMonitoringDisabled() async {
+    let prevIgnoreEvents = Defaults[.ignoreEvents]
+    let prevPassive = Defaults[.passiveClipboardCaptureEnabled]
+    Defaults[.ignoreEvents] = false
+    Defaults[.passiveClipboardCaptureEnabled] = false
+    defer {
+      Defaults[.ignoreEvents] = prevIgnoreEvents
+      Defaults[.passiveClipboardCaptureEnabled] = prevPassive
+    }
+
+    let event = RawCaptureEvent(
+      rawText: "resilience",
+      contextSentence: nil,
+      contextStatus: .wordOnly,
+      captureMode: .passiveClipboard,
+      sourceAppBundleId: "com.apple.Safari",
+      sourceAppName: "Safari",
+      capturedAt: .now
+    )
+    let outcome = await CaptureCoordinator.shared.processRawEvent(event, sourcePID: nil)
+    #expect(outcome == .skipped(.capturePaused))
+  }
+
 }
 
 @MainActor

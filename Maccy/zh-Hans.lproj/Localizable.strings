@@ -5,6 +5,7 @@
 "%.1f months" = "%.1f 个月";
 "%.1f sec" = "%.1f 秒";
 "%.1f years" = "%.1f 年";
+"%.1fs · %@ filters" = "%.1f 秒 · %@ 项过滤";
 "%.1f 个月" = "%.1f 个月";
 "%.1f 年" = "%.1f 年";
 "%@ (host: %@; check that the endpoint URL is complete, or check your proxy/VPN TLS settings)" = "%@（主机：%@；请检查接口地址是否完整，或检查代理/VPN 的 TLS 节点）";
@@ -222,6 +223,8 @@
 "Click to test whether the current key and endpoint are reachable." = "点击测试当前 Key 与接口地址是否可正常连通。";
 "Click “Set as Wordbook” below to choose which book supplies your daily new words." = "在下方点「设为词书」，选择你每天想从哪本书学新词。";
 "Clipboard" = "剪贴板";
+"Clipboard Monitoring" = "剪贴板监听";
+"Clipboard Poll Interval" = "剪贴板轮询间隔";
 "Close" = "关闭";
 "Cloze Typing" = "原句拼写";
 "Co-occurred in Yesterday's Sentence" = "昨句共现";

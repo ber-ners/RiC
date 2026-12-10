@@ -11,6 +11,7 @@ struct CaptureSettingsPage: View {
   // A. 捕获方式
   @Default(.ignoreEvents) private var ignoreEvents
   @Default(.activeSelectionCaptureEnabled) private var activeSelectionCaptureEnabled
+  @Default(.passiveClipboardCaptureEnabled) private var passiveClipboardCaptureEnabled
 
   // B. 收录规则
   @Default(.captureIntakeMode) private var captureIntakeMode
@@ -32,6 +33,7 @@ struct CaptureSettingsPage: View {
   @Default(.customRegexRules) private var customRegexRules
 
   // E. 高级选项
+  @Default(.clipboardCheckInterval) private var clipboardCheckInterval
   @Default(.ignoredPasteboardTypes) private var ignoredPasteboardTypes
 
   @State private var isAccessibilityTrusted = Accessibility.isTrusted
@@ -130,6 +132,14 @@ struct CaptureSettingsPage: View {
         }
         .padding(.bottom, 6)
       }
+
+      SettingsRowDivider()
+
+      SettingsToggleRow(
+        title: NSLocalizedString("Clipboard Monitoring", comment: ""),
+        isOn: $passiveClipboardCaptureEnabled,
+        isDisabled: ignoreEvents
+      )
     }
   }
 
@@ -548,7 +558,22 @@ struct CaptureSettingsPage: View {
     SettingsSectionCard(NSLocalizedString("Advanced Options", comment: "")) {
       DisclosureGroup(isExpanded: $isAdvancedExpanded) {
         VStack(alignment: .leading, spacing: 12) {
-          // 1. 敏感剪贴板类型（UTI）豁免
+          // 1. 剪贴板轮询间隔
+          VStack(alignment: .leading, spacing: 6) {
+            HStack {
+              Text("Clipboard Poll Interval")
+                .font(.system(size: 13, weight: .medium))
+              Spacer()
+              Text(String(format: NSLocalizedString("%.1f sec", comment: ""), clipboardCheckInterval))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
+            Slider(value: $clipboardCheckInterval, in: 0.2...2.0, step: 0.1)
+          }
+
+          SettingsRowDivider()
+
+          // 2. 敏感剪贴板类型（UTI）豁免
           VStack(alignment: .leading, spacing: 8) {
             HStack {
               Text("Sensitive Clipboard Types (UTI) Exemptions")
@@ -595,7 +620,7 @@ struct CaptureSettingsPage: View {
 
           SettingsRowDivider()
 
-          // 2. 捕获与过滤管线诊断
+          // 3. 捕获与过滤管线诊断
           VStack(alignment: .leading, spacing: 6) {
             Text("Capture Filter Pipeline Diagnostics")
               .font(.system(size: 13, weight: .medium))
@@ -615,7 +640,7 @@ struct CaptureSettingsPage: View {
             .font(.callout)
             .foregroundStyle(.secondary)
           Spacer()
-          SubtleTagPill(String(format: "%@ clipboard type filters", String(describing: ignoredPasteboardTypes.count)))
+          SubtleTagPill(String(format: NSLocalizedString("%.1fs · %@ filters", comment: ""), clipboardCheckInterval, String(describing: ignoredPasteboardTypes.count)))
         }
         .padding(.vertical, 4)
       }

@@ -5,6 +5,7 @@
 "%.1f months" = "%.1f months";
 "%.1f sec" = "%.1f sec";
 "%.1f years" = "%.1f years";
+"%.1fs · %@ filters" = "%.1fs · %@ filters";
 "%.1f 个月" = "%.1f months";
 "%.1f 年" = "%.1f years";
 "%@ (host: %@; check that the endpoint URL is complete, or check your proxy/VPN TLS settings)" = "%@ (host: %@; check that the endpoint URL is complete, or check your proxy/VPN TLS settings)";
@@ -222,6 +223,8 @@
 "Click to test whether the current key and endpoint are reachable." = "Click to test whether the current key and endpoint are reachable.";
 "Click “Set as Wordbook” below to choose which book supplies your daily new words." = "Click “Set as Wordbook” below to choose which book supplies your daily new words.";
 "Clipboard" = "Clipboard";
+"Clipboard Monitoring" = "Clipboard Monitoring";
+"Clipboard Poll Interval" = "Clipboard Poll Interval";
 "Close" = "Close";
 "Cloze Typing" = "Cloze Typing";
 "Co-occurred in Yesterday's Sentence" = "Co-occurred in Yesterday's Sentence";

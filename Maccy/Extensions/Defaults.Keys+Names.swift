@@ -32,8 +32,11 @@ nonisolated extension Defaults.Keys {
 #endif
 
   // MARK: - 捕获方式、应用范围与过滤配置
+  static let clipboardCheckInterval = Key<Double>("clipboardCheckInterval", default: 0.5, suite: preferencesSuite)
   static let ignoreEvents = Key<Bool>("ignoreEvents", default: false, suite: preferencesSuite)
+  static let ignoreOnlyNextEvent = Key<Bool>("ignoreOnlyNextEvent", default: false, suite: preferencesSuite)
   static let activeSelectionCaptureEnabled = Key<Bool>("activeSelectionCaptureEnabled", default: true, suite: preferencesSuite)
+  static let passiveClipboardCaptureEnabled = Key<Bool>("passiveClipboardCaptureEnabled", default: true, suite: preferencesSuite)
   static let ignoreAllAppsExceptListed = Key<Bool>("ignoreAllAppsExceptListed", default: false, suite: preferencesSuite)
   /// 黑名单应用列表（兼容旧版 `ignoredApps` 存储键）
   static let ignoredApps = Key<[String]>("ignoredApps", default: [], suite: preferencesSuite)

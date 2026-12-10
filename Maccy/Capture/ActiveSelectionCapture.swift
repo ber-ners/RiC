@@ -97,15 +97,23 @@ final class ActiveSelectionCapture {
           NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID else {
       throw ActiveCaptureError.clipboardCannotBePreserved
     }
+    clipboard.isInternalCaptureInProgress = true
+    defer { clipboard.isInternalCaptureInProgress = false }
+
     clipboard.simulateCopyKeystroke()
 
     var capturedText: String?
-    for _ in 0..<13 {
+    for _ in 0..<30 {
       try await Task.sleep(for: .milliseconds(20))
       let currentChangeCount = pasteboard.changeCount
       guard currentChangeCount != originalSnapshot.changeCount else { continue }
-      guard currentChangeCount == originalSnapshot.changeCount + 1,
-            NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID else {
+      guard currentChangeCount == originalSnapshot.changeCount + 1 else {
+        throw ActiveCaptureError.clipboardCannotBePreserved
+      }
+      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == sourcePID else {
+        if originalSnapshot.restore(to: pasteboard, ifUnchangedSince: currentChangeCount) {
+          clipboard.syncChangeCount(to: pasteboard.changeCount)
+        }
         throw ActiveCaptureError.clipboardCannotBePreserved
       }
       if !clipboard.shouldIgnore(types: Set(pasteboard.types ?? [])),
@@ -117,6 +125,8 @@ final class ActiveSelectionCapture {
       guard originalSnapshot.restore(to: pasteboard, ifUnchangedSince: currentChangeCount) else {
         throw ActiveCaptureError.clipboardCannotBePreserved
       }
+      clipboard.syncChangeCount(to: pasteboard.changeCount)
+      clipboard.isInternalCaptureInProgress = false
       break
     }
 
