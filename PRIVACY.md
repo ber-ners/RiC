@@ -9,8 +9,8 @@ RiC 是一款本地优先的 macOS 菜单栏应用。本文逐项说明它读取
 | Data / 数据 | Source / 来源 | Storage / 存储位置 | Leaves device? / 是否外发 |
 | --- | --- | --- | --- |
 | Selected text and surrounding sentence / 选中的文本与所在原句 | macOS Accessibility (read-only) / 辅助功能（只读） | `Learning.sqlite` | Only if AI enrichment is triggered or enabled / 仅在触发或开启 AI 释义时 |
-| Clipboard content / 剪贴板内容 | Transiently read only in the selection-capture `⌘C` fallback / 仅在划词捕获的 `⌘C` 降级路径中临时读取 | Not kept as clipboard history; the selected text is saved as a capture / 不作为剪贴板历史保存；选中的文本会作为收录项保存 | No / 否 |
-| Source app name / 来源应用名称 | Accessibility focused-element PID / 辅助功能焦点元素 | `Learning.sqlite` | Only with the enrichment request / 仅随释义请求 |
+| Clipboard text you copy / 你复制的剪贴板文本 | `NSPasteboard` polling (`Clipboard Monitoring`, enabled by default), plus transient read in `⌘⇧L` `⌘C` fallback / 剪贴板轮询（开启「剪贴板监听」时，默认开启），以及 `⌘⇧L` `⌘C` 降级路径的临时读取 | Not kept as clipboard history; matched English text is saved as a capture in `Learning.sqlite` / 不作为剪贴板历史保存；命中的英文文本作为收录项保存在 `Learning.sqlite` | Only if AI enrichment is triggered or enabled / 仅在触发或开启 AI 释义时 |
+| Source app name / 来源应用名称 | Accessibility focused-element PID (`⌘⇧L`) or sampled foreground app (`NSWorkspace.shared.frontmostApplication`, including on app switch) for clipboard polling / 辅助功能焦点元素 PID（`⌘⇧L`）或剪贴板轮询采样到的前台应用（含应用切换边界冲刷，`NSWorkspace.shared.frontmostApplication`） | `Learning.sqlite` | Only with the enrichment request / 仅随释义请求 |
 | Lexicon entries, definitions, phonetics / 词条、释义、音标 | Bundled ECDICT or files you import / 内置 ECDICT 或你导入的文件 | `Lexicon.sqlite` | No / 否 |
 | FSRS state, review history, study time / FSRS 状态、复习记录、学习时长 | Generated locally / 本地生成 | `Learning.sqlite` | No / 否 |
 | DeepSeek API key / API 密钥 | Entered by you in Settings / 你在设置中输入 | macOS Keychain | Only as an `Authorization` header to your configured endpoint / 仅作为请求头发往你配置的接口 |
@@ -20,23 +20,27 @@ RiC 是一款本地优先的 macOS 菜单栏应用。本文逐项说明它读取
 > The interface layout preference (standard vs. compact) has been removed; RiC now always uses the standard layout. It was a local `UserDefaults` setting only — no data flow or permission changed.
 > 界面布局偏好（标准 / 紧凑）已移除，RiC 现固定使用标准布局。该设置原本仅保存在本地 `UserDefaults`，不涉及任何数据流或权限变化。
 
-## 1. No passive clipboard monitoring / 不做被动剪贴板监听
+## 1. Clipboard listening / 剪贴板监听
 
-- RiC does **not** poll the pasteboard and does not capture text just because you copied it. Capture only starts when you select text and press `⌘⇧L`.
-  RiC **不会**轮询剪贴板，也不会因为你复制了文本就自动收录。只有选中文本并按下 `⌘⇧L` 才会触发捕获。
-- The clipboard is touched only in the fallback described in section 2, where RiC temporarily copies the selection and restores the previous clipboard snapshot. No clipboard history is stored.
-  剪贴板仅在下一节的降级路径中被临时读写：RiC 临时复制选区并原样还原之前的剪贴板内容，不保存任何剪贴板历史。
+- **Trigger:** **Clipboard Monitoring** (`passiveClipboardCaptureEnabled`) is **enabled by default** and can be toggled off at any time in **Settings → Capture**. When enabled, RiC polls the system pasteboard `changeCount` (at the configurable `clipboardCheckInterval`, default `0.5s`) and processes new plain-text copies. Internal fallback copies from `⌘⇧L` (guarded during the `⌘C` fallback and snapshot restore) and copies attributed to RiC itself are excluded to avoid loops.
+  **触发条件：** **剪贴板监听**（`passiveClipboardCaptureEnabled`）**默认开启**，可随时在「设置 → 捕获」关闭。开启后，RiC 按可配置的轮询间隔（`clipboardCheckInterval`，默认 `0.5s`）轮询系统剪贴板的 `changeCount`，只处理新增的纯文本复制；`⌘⇧L` 降级回退期间的内部复制及快照恢复过程、以及归属于 RiC 自身的复制会被排除以防循环。
+- **Attribution approximation:** macOS `NSPasteboard` does not expose which process wrote to the clipboard, so passive clipboard capture attributes each copy to the sampled foreground application (`NSWorkspace.shared.frontmostApplication`; changes spanning an app switch are flushed only when neither app is excluded, and otherwise discarded).
+  **来源应用归因说明：** macOS 的 `NSPasteboard` 本身不标识写入进程，因此被动剪贴板捕获会依据轮询及应用切换边界采样到的前台应用（`NSWorkspace.shared.frontmostApplication`）进行近似归因；跨越应用切换的剪贴板变化仅在前后应用均未被排除时冲刷归因，否则直接丢弃。
+- **Boundaries:** data is filtered by language/word rules, per-app allowlists/blocklists, regular expressions, and the user-configurable sensitive clipboard types (UTI) exemption list (`ignoredPasteboardTypes`, pre-populated with password-manager and transient pasteboard types). Text is bounded to a `1500`-character prefix (`CaptureTextBound.maxCharacters`) before entering the capture pipeline, and no clipboard history, screenshots, files, URLs-only copies, or non-text pasteboard flavors are stored.
+  **边界：** 数据会经过语言/词条规则、应用黑白名单、正则规则以及用户在「设置 → 捕获 → 高级选项」中可自定义的敏感剪贴板类型（UTI）豁免列表（`ignoredPasteboardTypes`，内置密码管理器与临时剪贴板类型）过滤；文本进入捕获管线前会按 `1500` 字符前缀上限裁剪，不保存剪贴板历史、截图、文件、纯链接或非文本类型。
+- **Control:** toggle **Clipboard Monitoring** off in **Settings → Capture**, or Option-click the menu bar icon to pause all capture.
+  **控制：** 可在「设置 → 捕获」随时关闭「剪贴板监听」，或按住 `⌥` 点击菜单栏图标暂停全部捕获。
 
 ## 2. Accessibility selection reading / 辅助功能选区读取
 
-- **Trigger:** only when you select text and invoke `⌘⇧L`. macOS first requires you to grant RiC **System Settings → Privacy & Security → Accessibility**.
-  **触发条件：** 仅在选中文本并按下 `⌘⇧L` 时触发。需先在「系统设置 → 隐私与安全性 → 辅助功能」中授权 RiC。
+- **Trigger:** when you select text and invoke `⌘⇧L`, **and also** as a read-only context probe (`probeContextSentence`) when a passive clipboard copy arrives while macOS **System Settings → Privacy & Security → Accessibility** is authorized (to attach the surrounding sentence and window title). If Accessibility is not authorized, passive clipboard capture still records the copied word without sentence/window context.
+  **触发条件：** 当你选中文本并按下 `⌘⇧L` 时触发；此外，在已授予「系统设置 → 隐私与安全性 → 辅助功能」权限的前提下，被动剪贴板捕获收到复制词条时也会执行一次**只读**上下文探测（`probeContextSentence`），用于补全所在原句与窗口标题。若未授予辅助功能权限，被动剪贴板捕获仍可收录单词本身（不含原句与窗口标题）。
 - **Boundaries:** RiC reads the focused element's selected text, the surrounding sentence (when the app exposes it), and the focused window title to label the source. These reads are **read-only**; RiC does not log keystrokes, record the screen, or modify other apps' content.
   **边界：** RiC 读取焦点元素的选中文本、所在原句（当应用提供时）以及窗口标题用于标注来源。这些访问是**只读**的；不记录键盘输入、不录屏、不修改其他应用内容。
-- **Clipboard fallback:** if Accessibility cannot expose the text, RiC may synthesize `⌘C`, read the new clipboard, and restore the exact previous clipboard snapshot. The fallback is skipped if the previous clipboard cannot be fully preserved or exceeds 64 MiB, and restoration is aborted if another clipboard change happened in between.
-  **剪贴板回退：** 若辅助功能无法读取文本，RiC 可能合成 `⌘C`、读取新剪贴板并原样恢复之前的快照。若无法完整保存旧剪贴板或其超过 64 MiB，则跳过回退；若期间检测到其他剪贴板变化，则放弃恢复。
-- **Control:** Option-click the menu bar icon to pause/resume capture, or disable active selection capture in Settings. Revoking the Accessibility permission stops these reads immediately.
-  **控制：** 按住 `⌥` 点击菜单栏图标可暂停/恢复捕获，也可在设置中关闭划词捕获。撤销辅助功能权限会立即停止此类读取。
+- **Clipboard fallback:** if Accessibility cannot expose the text during `⌘⇧L`, RiC may synthesize `⌘C`, read the new clipboard, and restore the exact previous clipboard snapshot. The fallback is skipped if the previous clipboard cannot be fully preserved or exceeds 64 MiB, and restoration is aborted if another clipboard change happened in between.
+  **剪贴板回退：** 在 `⌘⇧L` 划词时若辅助功能无法读取文本，RiC 可能合成 `⌘C`、读取新剪贴板并原样恢复之前的快照。若无法完整保存旧剪贴板或其超过 64 MiB，则跳过回退；若期间检测到其他剪贴板变化，则放弃恢复。
+- **Control:** Option-click the menu bar icon to pause/resume capture, or disable **Clipboard Monitoring** / **Global Selection Capture** independently in **Settings → Capture**. Revoking Accessibility stops all Accessibility reads immediately.
+  **控制：** 按住 `⌥` 点击菜单栏图标可暂停/恢复捕获，也可在「设置 → 捕获」独立关闭「剪贴板监听」或「全局划词捕获」。撤销辅助功能权限会立即停止一切辅助功能读取。
 
 ## 3. Local databases / 本地数据库
 
@@ -88,8 +92,8 @@ Backups created from **Settings → Review Plan** (`Learning.sqlite.manual-*`, `
 
 ## 7. Your controls / 你的控制权
 
-1. Option-click the menu bar icon to pause capture, or disable selection capture in Settings.
-  按住 `⌥` 点击菜单栏图标暂停捕获，或在设置中关闭划词捕获。
+1. Option-click the menu bar icon to pause capture; disable **Clipboard Monitoring** or **Global Selection Capture** independently in **Settings → Capture**.
+  按住 `⌥` 点击菜单栏图标暂停捕获；也可在「设置 → 捕获」独立关闭「剪贴板监听」或「全局划词捕获」。
 2. Leave the AI fields empty to keep every feature fully offline; turn off automatic enrichment if you only want on-demand requests.
   AI 设置留空即可全离线使用；若只想按需请求，请关闭自动补充释义。
 3. Export your data and create local backups in **Settings → Review Plan**; revoke Accessibility in System Settings at any time.

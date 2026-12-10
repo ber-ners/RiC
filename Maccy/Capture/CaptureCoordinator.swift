@@ -29,6 +29,17 @@ final class CaptureCoordinator {
 
   private init() {}
 
+  func start() {
+    Clipboard.shared.clearHooks()
+    Clipboard.shared.onNewCopy { [weak self] event in
+      guard let self else { return }
+      Task { @MainActor in
+        await self.handlePassiveClipboardEvent(event)
+      }
+    }
+    Clipboard.shared.start()
+  }
+
   func triggerActiveSelectionCapture() {
     guard !isPaused else {
       showTransientFeedback(NSLocalizedString("Capture Paused", comment: ""))
@@ -59,10 +70,27 @@ final class CaptureCoordinator {
     }
   }
 
+  private func handlePassiveClipboardEvent(_ event: ClipboardTextEvent) async {
+    guard !isPaused, Defaults[.passiveClipboardCaptureEnabled] else { return }
+
+    let rawEvent = RawCaptureEvent(
+      rawText: event.text,
+      contextSentence: nil,
+      contextStatus: .wordOnly,
+      captureMode: .passiveClipboard,
+      sourceAppBundleId: event.sourceAppBundleId,
+      sourceAppName: event.sourceAppName,
+      capturedAt: event.capturedAt
+    )
+    _ = await processRawEvent(rawEvent, sourcePID: event.sourceAppPID)
+  }
+
   @discardableResult
   func processRawEvent(_ rawEvent: RawCaptureEvent, sourcePID: pid_t? = nil) async -> CaptureOutcome {
-    guard !isPaused else {
-      pendingRawEvents.removeAll()
+    guard isCaptureAllowed(for: rawEvent.captureMode) else {
+      if isPaused {
+        pendingRawEvents.removeAll()
+      }
       return .skipped(.capturePaused)
     }
     // 入队前截断，避免 8 个超大事件在队列里同时持有整段字符串。
@@ -88,12 +116,21 @@ final class CaptureCoordinator {
             break
           }
           let next = self.pendingRawEvents.removeFirst()
+          guard self.isCaptureAllowed(for: next.event.captureMode) else { continue }
           _ = await self.performCapture(next.event, sourcePID: next.sourcePID)
         }
         self.isProcessing = false
       }
     }
     return result
+  }
+
+  private func isCaptureAllowed(for mode: CaptureMode) -> Bool {
+    guard !isPaused else { return false }
+    if mode == .passiveClipboard {
+      return Defaults[.passiveClipboardCaptureEnabled]
+    }
+    return true
   }
 
   private func boundedForQueue(_ event: RawCaptureEvent) -> RawCaptureEvent {
@@ -152,6 +189,7 @@ final class CaptureCoordinator {
   }
 
   private func performCapture(_ rawEvent: RawCaptureEvent, sourcePID: pid_t?) async -> CaptureOutcome {
+    guard isCaptureAllowed(for: rawEvent.captureMode) else { return .skipped(.capturePaused) }
     let config = currentFilterConfig()
 
     // 先用纯文本预检剔除网址/代码/噪声，避免明显不合格的复制消耗 AX IPC 与超时。
@@ -162,6 +200,7 @@ final class CaptureCoordinator {
     let event: RawCaptureEvent
     if let sourcePID,
        await Self.isWithinLengthLimit(rawEvent.rawText, maxLength: config.maxLength) {
+      guard isCaptureAllowed(for: rawEvent.captureMode) else { return .skipped(.capturePaused) }
       let context = await Accessibility.probeContextSentence(forWord: rawEvent.rawText, sourcePID: sourcePID)
       event = RawCaptureEvent(
         rawText: rawEvent.rawText,
@@ -176,7 +215,9 @@ final class CaptureCoordinator {
     } else {
       event = rawEvent
     }
+    guard isCaptureAllowed(for: rawEvent.captureMode) else { return .skipped(.capturePaused) }
     let filterResult = await Self.filter(event, config: config)
+    guard isCaptureAllowed(for: rawEvent.captureMode) else { return .skipped(.capturePaused) }
 
     guard case .accepted(let candidate) = filterResult else {
       if case .skipped(let reason) = filterResult {
@@ -208,7 +249,7 @@ final class CaptureCoordinator {
         var batch: [(candidate: FilteredCaptureCandidate, match: LexiconMatchResult?)] = []
         var skippedByPolicy = false
         for word in extracted {
-          guard !isPaused else { return .skipped(.capturePaused) }
+          guard isCaptureAllowed(for: event.captureMode) else { return .skipped(.capturePaused) }
           guard !(await checkDuplicate(word, record: false)) else { continue }
           let match = try? await matcher.match(
             surfaceForm: word.surfaceForm,
@@ -225,7 +266,7 @@ final class CaptureCoordinator {
         guard !batch.isEmpty else {
           return skippedByPolicy ? .skipped(.notInLexiconPolicy) : .deduplicated(word: candidate.normalizedWord)
         }
-        guard !isPaused else { return .skipped(.capturePaused) }
+        guard isCaptureAllowed(for: event.captureMode) else { return .skipped(.capturePaused) }
 
         // Stage lookups above so the shared SwiftData context never suspends mid-write.
         let outcomes = batch.map {
@@ -258,7 +299,7 @@ final class CaptureCoordinator {
     }
 
     if lexiconOnly && matchResult == nil { return .skipped(.notInLexiconPolicy) }
-    guard !isPaused else { return .skipped(.capturePaused) }
+    guard isCaptureAllowed(for: event.captureMode) else { return .skipped(.capturePaused) }
     let outcome = repository.vocabularyRepository.recordCapturedCandidate(candidate, matchResult: matchResult)
 
     switch outcome {

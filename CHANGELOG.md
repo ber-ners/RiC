@@ -6,6 +6,8 @@ RiC 的所有重要变更都记录于此。格式参考 [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-11
+
 ### Added
 
 - `scripts/create-macos-signing-cert.sh` generates the self-signed `RiC Code Signing` certificate once on a local Mac, verifies it can sign, and exports the `.p12`, an auto-generated password file (`openssl rand -hex 16`), its single-line base64 and the GitHub Secrets commands. It contains no embedded private key or password, refuses to write inside the repository or overwrite an existing certificate, and keeps all artifacts outside the worktree.
@@ -17,6 +19,8 @@ RiC 的所有重要变更都记录于此。格式参考 [Keep a Changelog](https
 
 ### Changed
 
+- Restored passive clipboard monitoring (`Clipboard Monitoring` toggle in Settings → Capture, `passiveClipboardCaptureEnabled`, `clipboardCheckInterval` poll-interval slider in Advanced Options, and `Clipboard` polling/re-entrancy guards) alongside `⌘⇧L` active selection capture, so plain `⌘C` copies of English words/phrases are captured automatically again when enabled. Updated `PRIVACY.md`, `SECURITY.md`, `README.md`, and `README.zh-CN.md`.
+  恢复被动剪贴板监听功能（在「设置 → 捕获」恢复「剪贴板监听」开关、`passiveClipboardCaptureEnabled`、高级选项中的 `clipboardCheckInterval` 轮询间隔滑块以及 `Clipboard` 轮询与防重入保护），与 `⌘⇧L` 主动划词并行工作；开启时普通 `⌘C` 复制英文词句会再次自动捕获。同步更新 `PRIVACY.md`、`SECURITY.md`、`README.md` 与 `README.zh-CN.md`。
 - `workflow_dispatch` uses `allow_adhoc` (default `false`) instead of `require_signed`: tag pushes and default dispatches now fail when no valid certificate is available, and ad-hoc signing requires an explicit opt-in. `SECURITY.md` documents the three signing modes and the local certificate flow.
   `workflow_dispatch` 以默认关闭的 `allow_adhoc` 取代 `require_signed`：tag push 与默认手动触发在找不到有效证书时直接失败，ad-hoc 签名必须显式开启。`SECURITY.md` 已补充三种签名模式与本地证书生成流程。
 
