@@ -132,7 +132,7 @@ enum CLIHelp {
           "Batch output data: {dryRun, requested, processed, succeeded, failed, results:[{index, command, ok, exitCode, data|error}]}.",
           "Read and write items share one store session; write items are serialized behind the CLI write lock.",
           "Top-level exit code is 0 if every processed item succeeded, otherwise the first failing item's exit code.",
-          "With --dry-run, mutating items must support dry-run; destructive items require yes:true in their own options unless dry-run. Non-mutating commands (e.g. export) still run and may write --output files."
+          "With --dry-run, mutating items must support dry-run; destructive items require yes:true in their own options unless dry-run. Export also honors --dry-run and skips writing --output files."
         ]
       ),
       commands: commands

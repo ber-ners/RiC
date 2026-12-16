@@ -693,11 +693,11 @@ public enum RiCCommandRunner {
         }
       }
 
-      if globalDryRun && spec.mutating {
-        guard spec.supportsDryRun else {
+      if globalDryRun {
+        guard !spec.mutating || spec.supportsDryRun else {
           throw RiCCLIError.invalidArgument("Command `\(spec.name)` does not support --dry-run and cannot run under batch --dry-run.")
         }
-        if !tokens.contains("--dry-run") {
+        if spec.supportsDryRun && !tokens.contains("--dry-run") {
           tokens.append("--dry-run")
         }
       }

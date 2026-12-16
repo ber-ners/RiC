@@ -307,6 +307,40 @@ public enum RiCStoreInspector {
       lexiconEntryCount = readScalarCount(at: lexiconURL, sql: "SELECT COUNT(*) FROM lexicon_entries;")
     }
 
+    let directoryExists = fm.fileExists(atPath: dataDirectory.path, isDirectory: nil)
+    let directoryWritable = directoryExists && fm.isWritableFile(atPath: dataDirectory.path)
+    let lockURL = dataDirectory.appending(path: ".ric-write.lock")
+    let lockExists = fm.fileExists(atPath: lockURL.path)
+    let lockHeld = lockExists ? isWriteLockHeld(at: lockURL) : false
+    let pendingTransitions = lexiconValid
+      ? readScalarCount(at: lexiconURL, sql: "SELECT COUNT(*) FROM lexicon_transitions;")
+      : nil
+
+    var warnings: [String] = []
+    if !directoryExists {
+      warnings.append("Data directory does not exist; run `ric init` or launch RiC once.")
+    } else if !directoryWritable {
+      warnings.append("Data directory is not writable; write commands will fail.")
+    }
+    if !learningValid, let learningProblem {
+      warnings.append("Learning.sqlite: \(learningProblem)")
+    }
+    if !lexiconValid, let lexiconProblem {
+      warnings.append("Lexicon.sqlite: \(lexiconProblem)")
+    }
+    if lockHeld {
+      warnings.append("Another ric writer currently holds the CLI write lock.")
+    }
+    if let pendingTransitions, pendingTransitions > 0 {
+      warnings.append("\(pendingTransitions) pending lexicon transition(s); the next write reconciles them.")
+    }
+    if directoryExists, let entries = try? fm.contentsOfDirectory(atPath: dataDirectory.path) {
+      let staleStaging = entries.filter { $0.hasPrefix(".ric-backup-") }.count
+      if staleStaging > 0 {
+        warnings.append("\(staleStaging) leftover backup staging director\(staleStaging == 1 ? "y" : "ies") found in the data directory.")
+      }
+    }
+
     return RiCStoreInspection(
       dataDirectory: dataDirectory.path,
       learningDatabasePath: learningURL.path,
@@ -328,8 +362,26 @@ public enum RiCStoreInspector {
       reviewLogCount: reviewLogCount,
       lexiconSourceCount: lexiconSourceCount,
       studySessionCount: studySessionCount,
-      lexiconEntryCount: lexiconEntryCount
+      lexiconEntryCount: lexiconEntryCount,
+      dataDirectoryExists: directoryExists,
+      dataDirectoryWritable: directoryWritable,
+      writeLockPath: lockURL.path,
+      writeLockExists: lockExists,
+      writeLockHeld: lockHeld,
+      pendingLexiconTransitions: pendingTransitions,
+      warnings: warnings
     )
+  }
+
+  private static func isWriteLockHeld(at url: URL) -> Bool {
+    let descriptor = open(url.path, O_RDONLY)
+    guard descriptor >= 0 else { return false }
+    defer { close(descriptor) }
+    if flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
+      _ = flock(descriptor, LOCK_UN)
+      return false
+    }
+    return errno == EWOULDBLOCK || errno == EAGAIN
   }
 
   private static func readLearningCounts(at url: URL) -> (vocabulary: Int?, capture: Int?, reviewLog: Int?, lexiconSource: Int?, studySession: Int?) {
@@ -366,7 +418,14 @@ public enum RiCStoreInspector {
       return nil
     }
     defer { sqlite3_close(db) }
-    return readCount(db, table: "lexicon_entries")
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+      sqlite3_finalize(stmt)
+      return nil
+    }
+    defer { sqlite3_finalize(stmt) }
+    guard sqlite3_step(stmt) == SQLITE_ROW else { return nil }
+    return Int(sqlite3_column_int64(stmt, 0))
   }
 }
 

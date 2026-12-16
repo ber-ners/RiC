@@ -91,6 +91,21 @@ struct RiCCLITests {
     let doctor = await runCLI(["doctor"], dataDirectory: dataDirectory)
     #expect(dataObject(doctor.json)["valid"] as? Bool == true)
     #expect(dataObject(doctor.json)["vocabularyCount"] as? Int == 0)
+    #expect(dataObject(doctor.json)["dataDirectoryExists"] as? Bool == true)
+    #expect(dataObject(doctor.json)["dataDirectoryWritable"] as? Bool == true)
+    #expect(dataObject(doctor.json)["writeLockHeld"] as? Bool == false)
+    #expect(dataObject(doctor.json)["pendingLexiconTransitions"] as? Int == 0)
+    #expect((dataObject(doctor.json)["warnings"] as? [String])?.isEmpty == true)
+
+    let lockURL = dataDirectory.appending(path: ".ric-write.lock")
+    var heldLock: RiCFileLock? = try RiCFileLock(url: lockURL, timeout: 0.2)
+    let lockedDoctor = await runCLI(["doctor"], dataDirectory: dataDirectory)
+    let lockedData = dataObject(lockedDoctor.json)
+    #expect(lockedData["writeLockHeld"] as? Bool == true)
+    #expect((lockedData["warnings"] as? [String])?.contains { $0.contains("write lock") } == true)
+    heldLock = nil
+    let unlockedDoctor = await runCLI(["doctor"], dataDirectory: dataDirectory)
+    #expect(dataObject(unlockedDoctor.json)["writeLockHeld"] as? Bool == false)
   }
 
   @Test func schemaAndHelpSelfDiscoveryAreMachineReadable() async throws {
@@ -471,6 +486,15 @@ struct RiCCLITests {
     #expect(directoryExport.exitCode == 2)
     #expect(errorCode(directoryExport.json) == "INVALID_ARGUMENT")
 
+    let dryRunOutputURL = root.appending(path: "dry-run-export.md")
+    let dryRunExport = await runCLI(
+      ["export", "--format", "markdown", "--output", dryRunOutputURL.path, "--dry-run"],
+      dataDirectory: dataDirectory
+    )
+    #expect(dryRunExport.exitCode == 0)
+    #expect(dataObject(dryRunExport.json)["dryRun"] as? Bool == true)
+    #expect(!FileManager.default.fileExists(atPath: dryRunOutputURL.path))
+
     let backup = await runCLI(["backup", "create"], dataDirectory: dataDirectory)
     #expect(backup.exitCode == 0)
     let backupData = dataObject(backup.json)
@@ -553,6 +577,16 @@ struct RiCCLITests {
     let combinedDryRun = await runCLI(["batch", "--dry-run"], dataDirectory: dataDirectory, input: Data(combinedDryRunInput.utf8))
     #expect(combinedDryRun.exitCode == 0)
     #expect(dataObject(combinedDryRun.json)["dryRun"] as? Bool == true)
+
+    let batchDryExportURL = dataDirectory.appending(path: "batch-dry-export.md")
+    let batchDryExportInput = """
+    [{"command":"export","options":{"format":"markdown","output":"\(batchDryExportURL.path)"}}]
+    """
+    let batchDryExport = await runCLI(["batch", "--dry-run"], dataDirectory: dataDirectory, input: Data(batchDryExportInput.utf8))
+    #expect(batchDryExport.exitCode == 0)
+    let batchDryExportResult = ((dataObject(batchDryExport.json)["results"] as? [[String: Any]])?.first ?? [:])
+    #expect((batchDryExportResult["data"] as? [String: Any])?["dryRun"] as? Bool == true)
+    #expect(!FileManager.default.fileExists(atPath: batchDryExportURL.path))
 
     let empty = await runCLI(["batch"], dataDirectory: dataDirectory, input: Data("[]".utf8))
     #expect(empty.exitCode == 2)

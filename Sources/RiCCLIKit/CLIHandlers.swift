@@ -29,6 +29,7 @@ struct ExportResultPayload: Encodable {
   let outputPath: String?
   let byteCount: Int
   let content: String?
+  let dryRun: Bool?
 }
 
 private final class RiCResourceBundleFinder {}
@@ -521,6 +522,7 @@ enum CLICommandHandlers {
     // Export
     case "export":
       let formatRaw = parsed.optionalString("format") ?? "json"
+      let dryRun = parsed.bool("dry-run")
       let format: RiCExportFormat
       switch formatRaw {
       case "json": format = .json
@@ -549,6 +551,16 @@ enum CLICommandHandlers {
         guard let content = String(data: payload.content, encoding: .utf8) else {
           throw RiCCLIError(code: "INTERNAL_ERROR", message: "Export content was not valid UTF-8.", exitCode: CLIExitCode.internalError)
         }
+        if dryRun {
+          return try CLIJSON.object(ExportResultPayload(
+            format: payload.format,
+            entryCount: payload.entryCount,
+            outputPath: outputURL.path,
+            byteCount: payload.content.count,
+            content: nil,
+            dryRun: true
+          ))
+        }
         do {
           try payload.content.write(to: outputURL, options: .atomic)
           _ = content
@@ -560,7 +572,8 @@ enum CLICommandHandlers {
           entryCount: payload.entryCount,
           outputPath: outputURL.path,
           byteCount: payload.content.count,
-          content: nil
+          content: nil,
+          dryRun: nil
         ))
       }
       guard let content = String(data: payload.content, encoding: .utf8) else {
@@ -571,7 +584,8 @@ enum CLICommandHandlers {
         entryCount: payload.entryCount,
         outputPath: nil,
         byteCount: payload.content.count,
-        content: content
+        content: content,
+        dryRun: dryRun ? true : nil
       ))
 
     default:

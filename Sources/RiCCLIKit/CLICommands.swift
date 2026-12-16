@@ -64,7 +64,7 @@ enum CLICommandRegistry {
       notes: [
         "Item shape: {\"command\":\"vocab.capture\",\"args\":[...]} or {\"command\":\"vocab.capture\",\"positional\":[...],\"options\":{\"context\":\"...\"}}.",
         "Nested batch/init/schema/version/help commands are rejected. Destructive items must carry yes:true in their own options unless dry-run.",
-        "Global --dry-run cannot target a mutating command that has no dry-run support."
+        "Global --dry-run forces dry-run on every mutating item and on export; mutating commands without dry-run support are rejected."
       ]
     ),
 
@@ -441,13 +441,16 @@ enum CLICommandRegistry {
     CLICommandSpec(
       name: "export",
       summary: "Export vocabulary and study data as JSON, CSV, Anki TSV, or Markdown.",
-      description: "Serializes learning data using the app's exporters (Anki TSV and Markdown) plus JSON and CSV. Writes to --output when supplied; otherwise returns the content string in data.content.",
-      usage: "ric export [--format json|csv|anki|markdown] [--output <path>]",
+      description: "Serializes learning data using the app's exporters (Anki TSV and Markdown) plus JSON and CSV. Writes to --output when supplied; otherwise returns the content string in data.content. Supports --dry-run to validate and preview without writing.",
+      usage: "ric export [--format json|csv|anki|markdown] [--output <path>] [--dry-run]",
+      supportsDryRun: true,
       options: [
         CLIOptionSpec("format", kind: .enumeration(["json", "csv", "anki", "markdown"]), help: "Export format (default json).", valueName: "format", defaultValue: "json"),
-        CLIOptionSpec("output", kind: .string, help: "Write exported content atomically to this file path instead of embedding it.", valueName: "path")
+        CLIOptionSpec("output", kind: .string, help: "Write exported content atomically to this file path instead of embedding it.", valueName: "path"),
+        CLIOptionSpec("dry-run", kind: .boolean, help: "Validate options and preview metadata without writing --output.")
       ],
-      examples: ["ric export --format markdown --output ./vocab.md", "ric export --format anki --fields content"]
+      examples: ["ric export --format markdown --output ./vocab.md", "ric export --format anki --fields content"],
+      notes: ["With --dry-run and --output, validates the target path and returns metadata (dryRun:true) without creating or overwriting the file."]
     )
   ]
 

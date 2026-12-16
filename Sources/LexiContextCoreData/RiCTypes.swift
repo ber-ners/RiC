@@ -165,6 +165,13 @@ public struct RiCStoreInspection: Encodable, Sendable, Equatable {
   public let lexiconSourceCount: Int?
   public let studySessionCount: Int?
   public let lexiconEntryCount: Int?
+  public let dataDirectoryExists: Bool
+  public let dataDirectoryWritable: Bool
+  public let writeLockPath: String
+  public let writeLockExists: Bool
+  public let writeLockHeld: Bool
+  public let pendingLexiconTransitions: Int?
+  public let warnings: [String]
 }
 
 public struct RiCInitResult: Encodable, Sendable, Equatable {

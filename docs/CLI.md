@@ -132,7 +132,7 @@ Creates `Learning.sqlite` and `Lexicon.sqlite` if missing, validates existing on
 
 ### `ric doctor` (alias `ric status`)
 
-Read-only health report: paths, existence, validity, schema versions, problem codes/messages, and row counts (`vocabularyCount`, `captureCount`, `reviewLogCount`, `lexiconSourceCount`, `studySessionCount`, `lexiconEntryCount`). Always exits 0 when the inspection itself succeeds; check `data.valid`, `data.initialized`, and problem fields.
+Read-only health report: paths, existence, validity, schema versions, problem codes/messages, row counts (`vocabularyCount`, `captureCount`, `reviewLogCount`, `lexiconSourceCount`, `studySessionCount`, `lexiconEntryCount`), data-directory status (`dataDirectoryExists`, `dataDirectoryWritable`), write-lock status (`writeLockPath`, `writeLockExists`, `writeLockHeld`), `pendingLexiconTransitions`, and actionable `warnings` (missing/unwritable directory, store problems, held lock, pending transitions, leftover `.ric-backup-*` staging directories). Always exits 0 when the inspection itself succeeds; check `data.valid`, `data.initialized`, problem fields, and `data.warnings`. The lock probe is read-only and immediately releases its probe lock.
 
 ### `ric version`
 
@@ -188,7 +188,7 @@ Run `ric schema <command>` for exact current metadata; this section summarizes b
 | Command | Purpose / key options |
 | --- | --- |
 | `ric stats summary` | App `StatisticsService` snapshot: today counts, due count, totals, rates, `streakAndFocus`, `memoryHealth`, `upcomingDue`, optional `sourceAndTagInsights`. Options: `--trend-days N` (1–730, default 30), `--include-trend`, `--include-heatmap`, `--heatmap-span halfYear\|fullYear`, `--heatmap-metric totalActivity\|reviews\|newWords\|studyMinutes`, `--no-insights`, `--now`. |
-| `ric export` | `--format json\|csv\|anki\|markdown` (default `json`). Anki/Markdown use app exporters; JSON/CSV serialize vocabulary + captures/review logs/study sessions. `--output <path>` writes atomically to an existing parent directory and returns metadata (`outputPath`, `byteCount`, `entryCount`, `format`; `content` is omitted); otherwise returns `content` inline. |
+| `ric export` | `--format json\|csv\|anki\|markdown` (default `json`). Anki/Markdown use app exporters; JSON/CSV serialize vocabulary + captures/review logs/study sessions. `--output <path>` validates the parent directory (and rejects an existing directory target), then writes atomically and returns metadata (`outputPath`, `byteCount`, `entryCount`, `format`; `content` is omitted); otherwise returns `content` inline. `--dry-run` validates options and previews metadata (`dryRun:true`) without creating or overwriting `--output`. |
 | `ric batch` | JSON array or NDJSON from `--file <path\|->` or stdin. `--format auto\|json\|ndjson`, `--dry-run`, `--stop-on-error`. See below. |
 | `ric schema [command]` | Full or single-command schema document. |
 | `ric version` | Version/compatibility payload. |
@@ -209,7 +209,7 @@ Input is a JSON array or NDJSON (one object per non-empty line; auto-detected by
 - Option keys map to long flags; leading dashes are optional. Values may be strings, numbers, booleans, or string arrays. `"dry-run": false` encodes `--dry-run=false`; `dryRun: true` is shorthand for `--dry-run` (both as a top-level item field and inside `options`).
 - All items share one `RiCDatabase` session. If any item will write, the session opens read-write once under the write lock; otherwise it opens read-only.
 - Nested `batch` and `init`, `doctor`, `schema`, `version`, `backup.*`, `help` are rejected per item. Destructive items need their own `yes:true` unless dry-run.
-- Output `data`: `{"dryRun":bool,"requested":N,"processed":N,"succeeded":N,"failed":N,"results":[{"index":0,"command":"vocab.capture","ok":true,"exitCode":0,"data":{...}}]}`. `dryRun` here reflects the top-level `batch --dry-run` flag; per-item dry-runs still report `dryRun:true` inside each item's own `data`. `batch --dry-run` only forces mutating items; non-mutating commands such as `export` still run normally (including writing `--output`). Failures carry `error` instead of `data`. Top-level exit is 0 only if all processed items succeed; otherwise the first failing item's exit code, with an error envelope that still includes `data.results`.
+- Output `data`: `{"dryRun":bool,"requested":N,"processed":N,"succeeded":N,"failed":N,"results":[{"index":0,"command":"vocab.capture","ok":true,"exitCode":0,"data":{...}}]}`. `dryRun` here reflects the top-level `batch --dry-run` flag; per-item dry-runs still report `dryRun:true` inside each item's own `data`. `batch --dry-run` forces dry-run on mutating items and on `export`, so no RiC stores are changed and `export --output` does not write files; mutating commands without dry-run support are rejected. Failures carry `error` instead of `data`. Top-level exit is 0 only if all processed items succeed; otherwise the first failing item's exit code, with an error envelope that still includes `data.results`.
 - `--stop-on-error` halts after the first failure; unprocessed items are omitted from `results`.
 
 ## Concurrency, consistency, and app synchronization
@@ -219,7 +219,7 @@ Input is a JSON array or NDJSON (one object per non-empty line; auto-detected by
 - **Writes:** SwiftData changes save with rollback on failure; lexicon installs/imports/deletes use staged SQLite generations and transition records with reconciliation before writes, mirroring the app.
 - **CLI↔app:** after a successful non-dry-run write (and after `init` creating stores), the CLI posts the local Darwin notification `com.lexicontext.app.dataDidChange` with no userInfo/payload. The app's `AppDelegate` observes it and calls `LearningRepository.shared.handleExternalDataChange()`, which settles pending changes, rolls back stale SwiftData state, and bumps domain data versions so views refresh. The app does not take the CLI lock; for heavy writes prefer running the CLI when the app is idle, and treat `DATABASE_LOCKED`/`WRITE_FAILED` as retryable after checking state.
 - **App not running:** the CLI works standalone against the same SQLite files; the app reads current data on next launch. No background daemon is required.
-- **Dry-run guarantee:** dry-runs open read-only and return `would*` actions; no notification is posted and no files are written. (`export --output` writes only the requested output file, not RiC stores.)
+- **Dry-run guarantee:** dry-runs open read-only and return `would*` actions; no notification is posted and no files are written. `export --dry-run` validates options and previews metadata without writing `--output`.
 
 ## Privacy and security boundaries
 

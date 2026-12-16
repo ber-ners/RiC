@@ -143,7 +143,7 @@ ric backup create
 ```
 
 - `stats summary` uses the app's `StatisticsService` (today’s captures/new words/reviews, due count, totals, match/mastery rate, streak & focus, memory health, upcoming due, optional insights/trend/heatmap).
-- `export` supports `json`, `csv`, `anki` (Anki TSV), and `markdown`. Prefer `--output <path>` for large exports so data stays out of the model context. Exports can contain personal sentences and notes — handle them accordingly.
+- `export` supports `json`, `csv`, `anki` (Anki TSV), and `markdown`. Prefer `--output <path>` for large exports so data stays out of the model context; `--dry-run` validates the path and previews metadata without writing. Exports can contain personal sentences and notes — handle them accordingly.
 - `backup create` uses SQLite's online backup API, verifies the copy with `quick_check` and schema probes, then moves it into place atomically. Backups stay in the local data directory.
 
 ### Batch (efficient multi-step operations)
@@ -169,7 +169,7 @@ Structured item shape:
 ```
 
 - Use either `args` (argv array) **or** `positional` + `options`. Options accept strings, numbers, booleans, or string arrays; `dryRun: true` is shorthand for `--dry-run`; `"dry-run": true` also works.
-- `batch --dry-run` forces every mutating item to dry-run (and rejects mutating commands that lack dry-run support).
+- `batch --dry-run` forces every mutating item and `export` to dry-run (and rejects mutating commands that lack dry-run support); `export --output` does not write files under dry-run.
 - Destructive items still require `yes: true` (or `--yes` in `args`) unless dry-run.
 - `--stop-on-error` stops after the first failure. Top-level exit code is `0` only if all processed items succeeded; otherwise the first failing item's exit code. On partial failure the envelope is `{"ok":false,"data":{...per-item results...},"error":{...}}`.
 - Nested `batch` and lifecycle/management commands (`init`, `doctor`, `schema`, `version`, `backup.*`, `help`) are rejected inside batch.
