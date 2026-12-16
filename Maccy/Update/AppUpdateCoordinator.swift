@@ -185,15 +185,15 @@ final class AppUpdateCoordinator: ObservableObject {
       }
       let downloaded = try await AppUpdateService.downloadInstaller(from: downloadURL)
       defer { try? FileManager.default.removeItem(at: downloaded) }
-      let data = try Data(contentsOf: downloaded, options: .mappedIfSafe)
-      guard ChecksumVerifier.verify(data, matches: expected) else {
+      let isValid = try ChecksumVerifier.verifyFile(at: downloaded, matches: expected)
+      guard isValid else {
         state = .shaMismatch(
           expected: expected,
-          actual: ChecksumVerifier.sha256Hex(data)
+          actual: try ChecksumVerifier.sha256HexOfFile(at: downloaded)
         )
         return
       }
-      downloadedFileURL = try saveToDownloads(data, name: trust.assetName ?? "RiC-update.zip")
+      downloadedFileURL = try saveToDownloads(from: downloaded, name: trust.assetName ?? "RiC-update.zip")
       state = .verified(trust)
     } catch {
       state = .downloadFailed(error.localizedDescription)
@@ -241,16 +241,14 @@ final class AppUpdateCoordinator: ObservableObject {
     NSWorkspace.shared.activateFileViewerSelecting([downloadedFileURL])
   }
 
-  private func saveToDownloads(_ data: Data, name: String) throws -> URL {
+  /// 从临时文件复制/流式落盘到「下载」文件夹，全程不构造大 `Data`。
+  /// 先在同目录写入临时文件再原子改名，避免中途失败留下半成品；保留重名时追加 2,3,... 的行为。
+  private func saveToDownloads(from source: URL, name: String) throws -> URL {
     let fileManager = FileManager.default
     let directory = try fileManager.url(
       for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true
     )
     var destination = directory.appendingPathComponent(name)
-    guard fileManager.fileExists(atPath: destination.path) else {
-      try data.write(to: destination, options: .atomic)
-      return destination
-    }
     let stem = (name as NSString).deletingPathExtension
     let ext = (name as NSString).pathExtension
     var index = 2
@@ -260,7 +258,16 @@ final class AppUpdateCoordinator: ObservableObject {
       )
       index += 1
     }
-    try data.write(to: destination, options: .atomic)
+    let staging = directory.appendingPathComponent(
+      ".\(destination.lastPathComponent).\(UUID().uuidString).tmp"
+    )
+    do {
+      try fileManager.copyItem(at: source, to: staging)
+      try fileManager.moveItem(at: staging, to: destination)
+    } catch {
+      try? fileManager.removeItem(at: staging)
+      throw error
+    }
     return destination
   }
 }

@@ -223,6 +223,39 @@ struct AIEnrichmentTests {
     MockDeepSeekURLProtocol.handler = nil
   }
 
+  @Test func deepSeekBaseURLSchemePolicy() {
+    // https 允许任意主机；明文 http 只允许本地开发地址；其他 scheme 一律拒绝。
+    let remoteCleartext = DeepSeekEnrichmentConfiguration(
+      apiKey: "sk-test", baseURL: "http://api.deepseek.com", model: "deepseek-chat"
+    )
+    #expect(remoteCleartext.chatCompletionsURL == nil, "Remote http endpoint should be rejected")
+
+    let localhost = DeepSeekEnrichmentConfiguration(
+      apiKey: "sk-test", baseURL: "http://localhost:8080/v1", model: "deepseek-chat"
+    )
+    #expect(localhost.chatCompletionsURL?.absoluteString == "http://localhost:8080/v1/chat/completions")
+
+    let loopbackIPv4 = DeepSeekEnrichmentConfiguration(
+      apiKey: "sk-test", baseURL: "http://127.0.0.1:11434/v1", model: "deepseek-chat"
+    )
+    #expect(loopbackIPv4.chatCompletionsURL?.absoluteString == "http://127.0.0.1:11434/v1/chat/completions")
+
+    let loopbackIPv6 = DeepSeekEnrichmentConfiguration(
+      apiKey: "sk-test", baseURL: "http://[::1]:8080/v1", model: "deepseek-chat"
+    )
+    #expect(loopbackIPv6.chatCompletionsURL?.absoluteString == "http://[::1]:8080/v1/chat/completions")
+
+    let remoteHTTPS = DeepSeekEnrichmentConfiguration(
+      apiKey: "sk-test", baseURL: "https://api.deepseek.com", model: "deepseek-chat"
+    )
+    #expect(remoteHTTPS.chatCompletionsURL?.absoluteString == "https://api.deepseek.com/v1/chat/completions")
+
+    let unsupportedScheme = DeepSeekEnrichmentConfiguration(
+      apiKey: "sk-test", baseURL: "ftp://api.deepseek.com", model: "deepseek-chat"
+    )
+    #expect(unsupportedScheme.chatCompletionsURL == nil, "Unsupported scheme should yield nil endpoint")
+  }
+
   @Test func retryAfterAndSharedAttemptBudget() async throws {
     let session = makeMockDeepSeekSession()
     let delays = RetryDelayRecorder()

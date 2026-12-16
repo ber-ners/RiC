@@ -109,6 +109,22 @@ struct AppUpdateServiceTests {
     )
   }
 
+  @Test func streamingFileVerificationMatchesInMemoryDigest() throws {
+    let payload = Data("RiC installer payload for streaming verification".utf8)
+    let expected = ChecksumVerifier.sha256Hex(payload)
+    let tempURL = FileManager.default.temporaryDirectory
+      .appendingPathComponent("RiCStreamingChecksum-\(UUID().uuidString).zip")
+    defer { try? FileManager.default.removeItem(at: tempURL) }
+    try payload.write(to: tempURL)
+
+    #expect(try ChecksumVerifier.sha256HexOfFile(at: tempURL) == expected)
+    #expect(try ChecksumVerifier.verifyFile(at: tempURL, matches: expected.uppercased()))
+    #expect(try ChecksumVerifier.verifyFile(at: tempURL, matches: expected) == true)
+    #expect(try ChecksumVerifier.verifyFile(at: tempURL, matches: String(repeating: "0", count: 64)) == false)
+    // 非法摘要串不读文件也应返回 false。
+    #expect(try ChecksumVerifier.verifyFile(at: tempURL, matches: "abc") == false)
+  }
+
   @Test func strictVersionTagRejectsURLInjection() {
     #expect(UpdateTrustResolver.isSafeVersionTag("v0.3.0"))
     #expect(UpdateTrustResolver.isSafeVersionTag("1.2"))

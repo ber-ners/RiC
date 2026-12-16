@@ -32,6 +32,11 @@ jobs:
         # PBXSourcesBuildPhase 成员关系，并检测仓库中已不存在的陈旧引用。
         run: python3 .github/scripts/check_learningcore_membership.py
 
+      - name: Check localization key parity
+        # 确保 Swift 中的 NSLocalizedString key 在 en / zh-Hans 两个 .strings 中都存在，
+        # 并检测 .strings 文件内的重复 key；项目维护完整的中英本地化对等。
+        run: python3 .github/scripts/check_localization_keys.py
+
       - name: Run LexiContextCore SwiftPM tests
         run: swift test
 

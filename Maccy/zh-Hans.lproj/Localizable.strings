@@ -751,6 +751,7 @@
 "Rule Note (Optional)" = "规则备注（可选）";
 "S %.1f → %.1f days" = "S %.1f → %.1f 天";
 "SHA-256 verification failed; installation aborted." = "SHA-256 校验失败，已拒绝安装。";
+"SHA-256 verification failed (expected %@…, got %@…); installation aborted." = "SHA-256 校验失败（期望 %@…，实际 %@…），已拒绝安装。";
 "SHA-256 mismatch: expected %@…, got %@…. Installation aborted." = "SHA-256 校验失败：期望 %@…，实际 %@…。已拒绝安装。";
 "SHA-256 verified (%@…); installer saved to Downloads." = "SHA-256 校验通过（%@…），安装包已保存到下载文件夹。";
 "SQL execution failed: %@" = "SQL 执行失败: %@";
@@ -788,6 +789,7 @@
 "Set as Daily Wordbook" = "设为每日词书";
 "Set as Primary Example" = "设为主例句";
 "Set as Wordbook" = "设为词书";
+"Settings…" = "设置…";
 "Settings System V2" = "设置系统 V2";
 "Shorter intervals respond faster; the default 0.5 s balances responsiveness with minimal CPU usage." = "间隔越短响应越快；默认 0.5 秒可在响应速度与极低 CPU 占用之间保持平衡。";
 "Show Answer" = "显示答案";

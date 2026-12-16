@@ -751,6 +751,7 @@
 "Rule Note (Optional)" = "Rule Note (Optional)";
 "S %.1f → %.1f days" = "S %.1f → %.1f days";
 "SHA-256 verification failed; installation aborted." = "SHA-256 verification failed; installation aborted.";
+"SHA-256 verification failed (expected %@…, got %@…); installation aborted." = "SHA-256 verification failed (expected %@…, got %@…); installation aborted.";
 "SHA-256 mismatch: expected %@…, got %@…. Installation aborted." = "SHA-256 mismatch: expected %@…, got %@…. Installation aborted.";
 "SHA-256 verified (%@…); installer saved to Downloads." = "SHA-256 verified (%@…); installer saved to Downloads.";
 "SQL execution failed: %@" = "SQL execution failed: %@";
@@ -788,6 +789,7 @@
 "Set as Daily Wordbook" = "Set as Daily Wordbook";
 "Set as Primary Example" = "Set as Primary Example";
 "Set as Wordbook" = "Set as Wordbook";
+"Settings…" = "Settings…";
 "Settings System V2" = "Settings System V2";
 "Shorter intervals respond faster; the default 0.5 s balances responsiveness with minimal CPU usage." = "Shorter intervals respond faster; the default 0.5 s balances responsiveness with minimal CPU usage.";
 "Show Answer" = "Show Answer";

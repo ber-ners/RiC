@@ -268,9 +268,33 @@ nonisolated private struct GitHubAssetPayload: Decodable {
 // MARK: - SHA-256 Verification
 
 nonisolated public enum ChecksumVerifier {
+  /// 流式分块大小（1 MB）；峰值内存与此常量相当，与安装包大小无关。
+  private static let streamingChunkSize = 1024 * 1024
+
   /// 返回 64 位小写十六进制摘要。
   public static func sha256Hex(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+  }
+
+  /// 流式计算文件摘要：按固定大小分块读取并增量更新 hasher，绝不把整个文件加载进内存。
+  /// 文件读取失败时抛出底层错误，不崩溃。
+  public static func sha256HexOfFile(at url: URL) throws -> String {
+    let handle = try FileHandle(forReadingFrom: url)
+    defer { try? handle.close() }
+    var hasher = SHA256()
+    while true {
+      guard let chunk = try handle.read(upToCount: streamingChunkSize), !chunk.isEmpty else {
+        break
+      }
+      hasher.update(data: chunk)
+    }
+    return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+
+  /// 流式校验文件摘要是否有效；读取失败时抛出。`expected` 非法时直接返回 false。
+  public static func verifyFile(at url: URL, matches expected: String) throws -> Bool {
+    guard isValidSHA256Hex(expected) else { return false }
+    return try sha256HexOfFile(at: url) == expected.lowercased()
   }
 
   public static func isValidSHA256Hex(_ value: String) -> Bool {

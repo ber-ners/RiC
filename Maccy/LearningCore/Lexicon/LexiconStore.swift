@@ -668,19 +668,22 @@ public actor LexiconStore {
     // 各批的 id 互不相交，再用 seen 兜底，保持「每个 id 只返回一条」的语义。
     let idChunkSize = 500
     for idChunk in uniqueIDs.chunked(into: idChunkSize) {
-      let placeholders = Array(repeating: "?", count: idChunk.count).joined(separator: ", ")
-      let sql = """
-      SELECT id, source_id, word, normalized_word, lemma, phonetic, pos, meaning, tags, example
-      FROM lexicon_entries WHERE id IN (\(placeholders));
-      """
-      let stmt = try prepareStatement(sql)
-      defer { sqlite3_finalize(stmt) }
-      for (index, id) in idChunk.enumerated() {
-        sqlite3_bind_int64(stmt, Int32(index + 1), id)
-      }
-      while sqlite3_step(stmt) == SQLITE_ROW {
-        guard let entry = readEntry(stmt), seen.insert(entry.id).inserted else { continue }
-        results.append(entry)
+      // 用内层作用域让每批的 defer 在本次迭代结束时即 finalize，避免语句累积到函数返回。
+      do {
+        let placeholders = Array(repeating: "?", count: idChunk.count).joined(separator: ", ")
+        let sql = """
+        SELECT id, source_id, word, normalized_word, lemma, phonetic, pos, meaning, tags, example
+        FROM lexicon_entries WHERE id IN (\(placeholders));
+        """
+        let stmt = try prepareStatement(sql)
+        defer { sqlite3_finalize(stmt) }
+        for (index, id) in idChunk.enumerated() {
+          sqlite3_bind_int64(stmt, Int32(index + 1), id)
+        }
+        while sqlite3_step(stmt) == SQLITE_ROW {
+          guard let entry = readEntry(stmt), seen.insert(entry.id).inserted else { continue }
+          results.append(entry)
+        }
       }
     }
     return results

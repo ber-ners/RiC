@@ -19,9 +19,11 @@ enum AppUpdateInstaller {
     let downloaded = try await AppUpdateService.downloadInstaller(from: downloadURL)
     defer { try? FileManager.default.removeItem(at: downloaded) }
 
-    let data = try Data(contentsOf: downloaded, options: .mappedIfSafe)
-    guard ChecksumVerifier.verify(data, matches: expectedSHA256) else {
-      throw AppUpdateInstallError.checksumMismatch
+    guard try ChecksumVerifier.verifyFile(at: downloaded, matches: expectedSHA256) else {
+      throw AppUpdateInstallError.checksumMismatch(
+        expected: expectedSHA256,
+        actual: try ChecksumVerifier.sha256HexOfFile(at: downloaded)
+      )
     }
 
     let fileManager = FileManager.default
@@ -134,7 +136,7 @@ enum AppUpdateInstaller {
 
 enum AppUpdateInstallError: LocalizedError {
   case notWritable(String)
-  case checksumMismatch
+  case checksumMismatch(expected: String, actual: String)
   case badArchive
   case signatureInvalid
 
@@ -142,8 +144,8 @@ enum AppUpdateInstallError: LocalizedError {
     switch self {
     case .notWritable(let path):
       return String(format: NSLocalizedString("No permission to write to the app folder: %@. Download and replace it manually.", comment: "Update install error"), path)
-    case .checksumMismatch:
-      return NSLocalizedString("SHA-256 verification failed; installation aborted.", comment: "Update install error")
+    case .checksumMismatch(let expected, let actual):
+      return String(format: NSLocalizedString("SHA-256 verification failed (expected %@…, got %@…); installation aborted.", comment: "Update install error"), String(expected.prefix(12)), String(actual.prefix(12)))
     case .badArchive:
       return NSLocalizedString("The installer archive could not be extracted or contains unexpected contents.", comment: "Update install error")
     case .signatureInvalid:
