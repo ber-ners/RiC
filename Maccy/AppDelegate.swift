@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   nonisolated static let isTesting = CommandLine.arguments.contains("enable-testing")
 
   private var statusItem: NSStatusItem!
+  private var externalDataChangeObserver: NSObjectProtocol?
   /// 首次展示菜单栏面板时才构建，避免启动阶段创建 SwiftUI 视图树与学习数据库。
   private var popover: NSPopover?
   private var mainWindow: NSWindow?
@@ -80,10 +81,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       return
     }
     #endif
+    setupExternalDataObserver()
     Notifier.authorize()
     Task { @MainActor in
       await LearningRepository.shared.lexiconSourceRepository.reconcilePendingLexiconOperations()
       AppUpdateCoordinator.shared.scheduleAutomaticCheck()
+    }
+  }
+
+  /// CLI 写入后通过 Darwin 分布式通知触发刷新；通知里只携带领域标记，不携带学习内容。
+  private func setupExternalDataObserver() {
+    externalDataChangeObserver = DistributedNotificationCenter.default().addObserver(
+      forName: Notification.Name("com.lexicontext.app.dataDidChange"),
+      object: nil,
+      queue: .main
+    ) { _ in
+      Task { @MainActor in
+        LearningRepository.shared.handleExternalDataChange()
+      }
     }
   }
 

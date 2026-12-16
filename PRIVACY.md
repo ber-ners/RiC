@@ -16,6 +16,7 @@ RiC 是一款本地优先的 macOS 菜单栏应用。本文逐项说明它读取
 | DeepSeek API key / API 密钥 | Entered by you in Settings / 你在设置中输入 | macOS Keychain | Only as an `Authorization` header to your configured endpoint / 仅作为请求头发往你配置的接口 |
 | User preferences / 用户偏好 | Settings / 设置 | `UserDefaults` (local suite) / 本地偏好域 | No / 否 |
 | Saved words, context and study data returned to a configured MCP client / 向已配置的 MCP 客户端返回收录词、语境与学习数据 | Optional local `ric-mcp` server reads the two SQLite files / 可选的本地 `ric-mcp` 服务读取这两个 SQLite 文件 | Not stored by `ric-mcp`; tool results are returned over stdio only / `ric-mcp` 不保存数据，工具结果仅通过 stdio 返回 | Only if the MCP client sends tool results to a model provider / 仅当 MCP 客户端把工具结果发给模型服务时 |
+| Vocabulary, lexicon, review and statistics data read or written by the optional `ric` CLI / 可选 `ric` CLI 读取或写入的词汇、词库、复习与统计数据 | Commands you or your agent run locally via `ric` (or a `--data-dir`/`RIC_DATA_DIR` override) / 你或你的 Agent 通过 `ric` 本地执行的命令（或 `--data-dir`/`RIC_DATA_DIR` 覆盖目录） | Same `Learning.sqlite` / `Lexicon.sqlite` under `~/Library/Application Support/LexiContext/`; CLI backups (`Learning.sqlite.manual-*`) and exports stay where you write them; `.ric-write.lock` coordinates CLI writes / 仍为 `~/Library/Application Support/LexiContext/` 下的 `Learning.sqlite` / `Lexicon.sqlite`；CLI 备份（`Learning.sqlite.manual-*`）与导出文件保存在你指定的本地位置；`.ric-write.lock` 用于串行化 CLI 写入 | Only if you or your agent runtime sends CLI output to a model provider / 仅当你或你的 Agent 运行环境把 CLI 输出发送给模型服务时 |
 
 > The interface layout preference (standard vs. compact) has been removed; RiC now always uses the standard layout. It was a local `UserDefaults` setting only — no data flow or permission changed.
 > 界面布局偏好（标准 / 紧凑）已移除，RiC 现固定使用标准布局。该设置原本仅保存在本地 `UserDefaults`，不涉及任何数据流或权限变化。
@@ -111,6 +112,19 @@ Backups created from **Settings → Review Plan** (`Learning.sqlite.manual-*`, `
   工具结果可能包含收录原句、来源应用标签、来源窗口标题与复习历史。只有**你的 MCP 客户端将其发送给模型服务**时才会离开本机，这由客户端配置决定，而非 `ric-mcp`。
 - To use it, grant the client file access to `~/Library/Application Support/LexiContext/` (some clients call this "Allow full file access"), then configure the absolute binary path as described in `ric-mcp/README.md`. Remove the client entry to stop access.
   使用时需授予客户端对 `~/Library/Application Support/LexiContext/` 的文件访问权限（部分客户端称为「允许完全文件访问」），并按 `ric-mcp/README.md` 配置二进制绝对路径；删除客户端配置即可停止访问。
+
+## 9. Optional local Agent CLI (`ric`) / 可选的本地 Agent CLI（`ric`）
+
+- `ric` is a separate, native Swift command-line tool built from this repository (SwiftPM product `ric` plus `scripts/install-ric-cli.sh`). It is not bundled with, or launched by, the RiC app, and it makes **no network requests**, requires no API keys, and does not read or write the macOS Keychain.
+  `ric` 是由本仓库构建的独立原生 Swift 命令行工具（SwiftPM 产品 `ric` 及 `scripts/install-ric-cli.sh`）；它不随 RiC 应用分发或由应用启动，**不发起任何网络请求**、不需要 API 密钥，也不读写 macOS 钥匙串。
+- It reads and writes the same local stores as the app (`Learning.sqlite` and `Lexicon.sqlite`, or a directory passed via `--data-dir`/`RIC_DATA_DIR`) through the app's own models, repositories, lexicon store and FSRS/statistics logic. Read commands and `--dry-run` open stores read-only; write commands validate schemas read-only before opening, serialize with a local `.ric-write.lock` lock file, roll back on save failure, and post the local Darwin notification `com.lexicontext.app.dataDidChange` (no payload) so a running RiC app can refresh. Preferences in the `com.lexicontext.app` `UserDefaults` suite are read when computing review plans but never written by the CLI.
+  它通过应用自身的模型、仓储、词库存储与 FSRS/统计逻辑读写与应用相同的数据文件（`Learning.sqlite` 与 `Lexicon.sqlite`，或通过 `--data-dir`/`RIC_DATA_DIR` 指定的目录）。读取命令和 `--dry-run` 以只读方式打开数据库；写入命令在打开前只读校验 schema，用本地 `.ric-write.lock` 锁文件串行化，保存失败会回滚，写入成功后发送不含载荷的本地 Darwin 通知 `com.lexicontext.app.dataDidChange` 以便运行中的 RiC 刷新。CLI 计算复习计划时会读取 `com.lexicontext.app` 偏好域，但从不写入偏好。
+- `ric init` and `ric backup create` create local files in the data directory; `ric lexicon install` reads bundled ECDICT lexicons shipped next to the CLI executable. `ric export --output` writes the requested export file wherever you choose. `ric doctor`/`ric version` only inspect local state.
+  `ric init` 与 `ric backup create` 会在数据目录创建本地文件；`ric lexicon install` 读取随 CLI 可执行文件分发的内置 ECDICT 词库。`ric export --output` 会把导出文件写入你指定的位置。`ric doctor`/`ric version` 只检查本地状态。
+- CLI output is structured JSON and can include words, example sentences, captured context, source app labels, window titles, notes, review history and statistics. It leaves the device **only if you or your agent runtime sends it to a model provider**; that is controlled by your agent/host configuration, not by `ric`. Use filters (`--fields`, `--limit`, `--no-captures`, `--no-review-logs`, `--no-cards`) and write large exports with `--output` to reduce exposure. See `SKILL.md` and `docs/CLI.md`.
+  CLI 输出为结构化 JSON，可能包含词条、例句、收录语境、来源应用标签、窗口标题、笔记、复习历史与统计。只有**你或你的 Agent 运行环境将其发送给模型服务**时才会离开本机，这由你的 Agent/宿主配置决定，而非 `ric`。可使用筛选（`--fields`、`--limit`、`--no-captures`、`--no-review-logs`、`--no-cards`）并用 `--output` 写大文件以减少暴露。详见 `SKILL.md` 与 `docs/CLI.md`。
+- Remove the CLI with `scripts/uninstall-ric-cli.sh` (keeps user data; `--purge-data --yes` deletes the data directory, never the Keychain). See `docs/INSTALL_AND_UPDATE.md`.
+  可使用 `scripts/uninstall-ric-cli.sh` 卸载 CLI（默认保留用户数据；`--purge-data --yes` 会删除数据目录，但绝不触碰钥匙串）。详见 `docs/INSTALL_AND_UPDATE.md`。
 
 Questions or a privacy concern? Open an issue in this repository. If a future version adds a new data flow, this document will be updated in the same release.
 
