@@ -772,8 +772,8 @@ public actor LexiconStore {
     defer { sqlite3_finalize(stmt) }
 
     bindText(stmt, index: 1, value: sourceId.uuidString)
-    sqlite3_bind_int(stmt, 2, Int32(limit))
-    sqlite3_bind_int(stmt, 3, Int32(max(0, offset)))
+    sqlite3_bind_int64(stmt, 2, sqlite3_int64(limit))
+    sqlite3_bind_int64(stmt, 3, sqlite3_int64(max(0, offset)))
 
     var results: [LexiconEntry] = []
     while sqlite3_step(stmt) == SQLITE_ROW {

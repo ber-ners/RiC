@@ -189,6 +189,10 @@ enum CLIDate {
 // MARK: - Field projection
 
 enum CLIFieldProjection {
+  private static let collectionArrayKeys: Set<String> = [
+    "records", "entries", "cards", "backups", "lexicons", "sources", "matches", "results"
+  ]
+
   final class Node {
     var children: [String: Node] = [:]
     var isLeaf = false
@@ -243,7 +247,11 @@ enum CLIFieldProjection {
     }
 
     let arrays = object.compactMapValues { $0 as? [Any] }
-    guard !arrays.isEmpty else { return object }
+    guard !arrays.isEmpty else { return [:] }
+    let isCollectionEnvelope = object.contains { key, value in
+      collectionArrayKeys.contains(key) && value is [Any]
+    }
+    guard isCollectionEnvelope else { return [:] }
     var result: [String: Any] = [:]
     for (key, value) in object {
       if let array = value as? [Any] {

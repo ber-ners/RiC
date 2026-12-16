@@ -96,7 +96,7 @@ Error objects carry `code`, `message`, and optional `hint`/`details`. In batch m
 | `--data-dir <path>` | Override the data directory. Accepted before or after the command; falls back to `RIC_DATA_DIR`, then `~/Library/Application Support/LexiContext`. |
 | `--pretty` / `--compact` | Pretty-print or force single-line JSON. Compact is default when stdout is not a TTY. |
 | `--json` | Accepted for compatibility; output is always JSON. |
-| `--fields <a,b.c>` | Project the `data` payload. For collection envelopes (e.g. `vocab.list`, `lexicon.search`, `review.history`, `backup.list`) where the requested keys are absent at top level, pagination metadata is kept and each object in arrays is projected. |
+| `--fields <a,b.c>` | Project the `data` payload. Missing keys are omitted (unknown fields yield `{}` rather than leaking the full payload). For list envelopes (`vocab.list`, `lexicon.search`, `review.history`, `backup.list`, `review.queue`, etc.) where none of the requested keys exist at top level, scalar pagination metadata is kept and each object in the arrays is projected. |
 | `--help`, `-h` | Command/group/root help. `ric <command> --help` and `ric help <command>` are equivalent. |
 | `--version`, `-V` | Print `ric <version>` (plain text). |
 
@@ -188,7 +188,7 @@ Run `ric schema <command>` for exact current metadata; this section summarizes b
 | Command | Purpose / key options |
 | --- | --- |
 | `ric stats summary` | App `StatisticsService` snapshot: today counts, due count, totals, rates, `streakAndFocus`, `memoryHealth`, `upcomingDue`, optional `sourceAndTagInsights`. Options: `--trend-days N` (1–730, default 30), `--include-trend`, `--include-heatmap`, `--heatmap-span halfYear\|fullYear`, `--heatmap-metric totalActivity\|reviews\|newWords\|studyMinutes`, `--no-insights`, `--now`. |
-| `ric export` | `--format json\|csv\|anki\|markdown` (default `json`). Anki/Markdown use app exporters; JSON/CSV serialize vocabulary + captures/review logs/study sessions. `--output <path>` writes atomically to an existing parent directory and returns metadata (`outputPath`, `byteCount`, `entryCount`, `format`, `content:null`); otherwise returns `content` inline. |
+| `ric export` | `--format json\|csv\|anki\|markdown` (default `json`). Anki/Markdown use app exporters; JSON/CSV serialize vocabulary + captures/review logs/study sessions. `--output <path>` writes atomically to an existing parent directory and returns metadata (`outputPath`, `byteCount`, `entryCount`, `format`; `content` is omitted); otherwise returns `content` inline. |
 | `ric batch` | JSON array or NDJSON from `--file <path\|->` or stdin. `--format auto\|json\|ndjson`, `--dry-run`, `--stop-on-error`. See below. |
 | `ric schema [command]` | Full or single-command schema document. |
 | `ric version` | Version/compatibility payload. |
@@ -209,7 +209,7 @@ Input is a JSON array or NDJSON (one object per non-empty line; auto-detected by
 - Option keys map to long flags; leading dashes are optional. Values may be strings, numbers, booleans, or string arrays. `"dry-run": false` encodes `--dry-run=false`; `dryRun: true` is shorthand for `--dry-run` (both as a top-level item field and inside `options`).
 - All items share one `RiCDatabase` session. If any item will write, the session opens read-write once under the write lock; otherwise it opens read-only.
 - Nested `batch` and `init`, `doctor`, `schema`, `version`, `backup.*`, `help` are rejected per item. Destructive items need their own `yes:true` unless dry-run.
-- Output `data`: `{"dryRun":bool,"requested":N,"processed":N,"succeeded":N,"failed":N,"results":[{"index":0,"command":"vocab.capture","ok":true,"exitCode":0,"data":{...}}]}`. `dryRun` here reflects the top-level `batch --dry-run` flag; per-item dry-runs still report `dryRun:true` inside each item's own `data`. Failures carry `error` instead of `data`. Top-level exit is 0 only if all processed items succeed; otherwise the first failing item's exit code, with an error envelope that still includes `data.results`.
+- Output `data`: `{"dryRun":bool,"requested":N,"processed":N,"succeeded":N,"failed":N,"results":[{"index":0,"command":"vocab.capture","ok":true,"exitCode":0,"data":{...}}]}`. `dryRun` here reflects the top-level `batch --dry-run` flag; per-item dry-runs still report `dryRun:true` inside each item's own `data`. `batch --dry-run` only forces mutating items; non-mutating commands such as `export` still run normally (including writing `--output`). Failures carry `error` instead of `data`. Top-level exit is 0 only if all processed items succeed; otherwise the first failing item's exit code, with an error envelope that still includes `data.results`.
 - `--stop-on-error` halts after the first failure; unprocessed items are omitted from `results`.
 
 ## Concurrency, consistency, and app synchronization

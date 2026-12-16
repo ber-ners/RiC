@@ -39,7 +39,7 @@ enum CLICommandRegistry {
     CLICommandSpec(
       name: "schema",
       summary: "Return machine-readable command, option, error, and batch schemas.",
-      description: "Self-discovery endpoint for agents. Returns the full CLI schema, or one command's schema when a command path is supplied.",
+      description: "Self-discovery endpoint for agents. Returns the full CLI schema document, or the same document with commands filtered to one command when a command path is supplied.",
       usage: "ric schema [command path]",
       positionals: [positional("command", required: false, variadic: true, help: "Optional command path, e.g. `vocab list` or `vocab.list`.")],
       examples: ["ric schema", "ric schema vocab capture", "ric schema vocab.list"]
@@ -63,7 +63,7 @@ enum CLICommandRegistry {
       ],
       notes: [
         "Item shape: {\"command\":\"vocab.capture\",\"args\":[...]} or {\"command\":\"vocab.capture\",\"positional\":[...],\"options\":{\"context\":\"...\"}}.",
-        "Nested batch/init/schema/version/help commands are rejected. Destructive items must carry yes:true in their own options.",
+        "Nested batch/init/schema/version/help commands are rejected. Destructive items must carry yes:true in their own options unless dry-run.",
         "Global --dry-run cannot target a mutating command that has no dry-run support."
       ]
     ),

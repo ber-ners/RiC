@@ -540,6 +540,12 @@ enum CLICommandHandlers {
             hint: "Create the parent directory first; RiC CLI does not create arbitrary directories."
           )
         }
+        if FileManager.default.fileExists(atPath: outputURL.path, isDirectory: &isDirectory), isDirectory.boolValue {
+          throw RiCCLIError.invalidArgument(
+            "Output path is a directory: \(outputURL.path)",
+            hint: "Provide a file path, not a directory."
+          )
+        }
         guard let content = String(data: payload.content, encoding: .utf8) else {
           throw RiCCLIError(code: "INTERNAL_ERROR", message: "Export content was not valid UTF-8.", exitCode: CLIExitCode.internalError)
         }

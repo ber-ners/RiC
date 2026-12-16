@@ -47,7 +47,7 @@ ric doctor                      # read-only store health, schema, row counts
 - **Exit codes:** `0` success; `1` unexpected internal; `2` invalid/missing arguments or confirmation required; `3` resource not found; `4` data unavailable (missing/corrupt/schema-incompatible/lexicon bundle missing); `5` locked/conflict; `6` write failed and was rolled back.
 - **Stores:** by default `~/Library/Application Support/LexiContext/` (`Learning.sqlite` and `Lexicon.sqlite`). Override with `--data-dir <path>` (before or after the command) or `RIC_DATA_DIR`. Never change the app bundle ID or data directory for normal use.
 - **Dates:** ISO-8601 (`2026-12-17T09:30:00Z`), `YYYY-MM-DD` (local midnight), epoch seconds, or `now`.
-- **Projection:** `--fields a,b,c` on any command projects the `data` payload. For list responses it keeps pagination metadata and projects each item (e.g. `ric vocab list --fields word,meaning,dueAt,primaryContextSentence`).
+- **Projection:** `--fields a,b,c` on any command projects the `data` payload; unknown keys are omitted rather than returning the full payload. For list responses it keeps pagination metadata and projects each item when none of the requested keys match top-level metadata (e.g. `ric vocab list --fields word,meaning,dueAt,primaryContextSentence`).
 - **Output size:** compact JSON is default when stdout is not a TTY; pass `--pretty` for readable output. Filter and project instead of dumping full records.
 
 ## Core capabilities and commands

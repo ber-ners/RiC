@@ -187,6 +187,22 @@ struct RiCCLITests {
     let record = (projectedData["records"] as? [[String: Any]])?.first ?? [:]
     #expect(Set(record.keys) == ["word", "meaning", "primaryContextSentence"])
 
+    let topLevelProjection = await runCLI(
+      ["vocab", "list", "--fields", "matched,word"],
+      dataDirectory: dataDirectory
+    )
+    #expect(topLevelProjection.exitCode == 0)
+    let topLevelData = dataObject(topLevelProjection.json)
+    #expect(topLevelData["matched"] as? Int == 1)
+    #expect(topLevelData["records"] == nil)
+
+    let unknownFieldProjection = await runCLI(
+      ["vocab", "get", "ephemeral", "--no-captures", "--no-review-logs", "--fields", "doesNotExist"],
+      dataDirectory: dataDirectory
+    )
+    #expect(unknownFieldProjection.exitCode == 0)
+    #expect(dataObject(unknownFieldProjection.json).isEmpty)
+
     let dryRunUpdate = await runCLI(
       ["vocab", "update", "ephemeral", "--meaning", "should not persist", "--dry-run"],
       dataDirectory: dataDirectory
@@ -207,6 +223,14 @@ struct RiCCLITests {
     let deleteDryRun = await runCLI(["vocab", "delete", "ephemeral", "--dry-run"], dataDirectory: dataDirectory)
     #expect(deleteDryRun.exitCode == 0)
     #expect(dataObject(deleteDryRun.json)["deletedCount"] as? Int == 0)
+
+    let ephemeralID = getData["id"] as? String ?? ""
+    let duplicateDeleteDryRun = await runCLI(
+      ["vocab", "delete", "ephemeral", ephemeralID, "--dry-run"],
+      dataDirectory: dataDirectory
+    )
+    #expect(duplicateDeleteDryRun.exitCode == 0)
+    #expect((dataObject(duplicateDeleteDryRun.json)["results"] as? [[String: Any]])?.count == 1)
 
     let deleted = await runCLI(["vocab", "delete", "ephemeral", "--yes"], dataDirectory: dataDirectory)
     #expect(deleted.exitCode == 0)
@@ -442,6 +466,10 @@ struct RiCCLITests {
     #expect(fileExport.exitCode == 0)
     #expect(dataObject(fileExport.json)["outputPath"] as? String == outputURL.path)
     #expect(FileManager.default.fileExists(atPath: outputURL.path))
+
+    let directoryExport = await runCLI(["export", "--format", "markdown", "--output", root.path], dataDirectory: dataDirectory)
+    #expect(directoryExport.exitCode == 2)
+    #expect(errorCode(directoryExport.json) == "INVALID_ARGUMENT")
 
     let backup = await runCLI(["backup", "create"], dataDirectory: dataDirectory)
     #expect(backup.exitCode == 0)

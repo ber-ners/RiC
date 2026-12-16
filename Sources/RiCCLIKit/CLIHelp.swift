@@ -108,7 +108,7 @@ enum CLIHelp {
       supportedLexiconSchemaVersion: RiCCompatibility.supportedLexiconSchemaVersion,
       outputEnvelope: "Success: {\"ok\":true,\"command\":\"<canonical-name>\",\"data\":<data>}",
       errorEnvelope: "Failure: {\"ok\":false,\"command\":\"<canonical-name>\",\"error\":{\"code\":\"<CODE>\",\"message\":\"<text>\",\"hint\":\"<optional>\",\"details\":\"<optional>\"}}. Errors are written as JSON to stdout with a nonzero exit code.",
-      fieldProjection: "--fields a,b.c projects data for every command. When the response is a collection envelope and requested keys are absent at top level, scalar metadata is kept and each object in its arrays is projected (e.g. `vocab list --fields word,meaning`).",
+      fieldProjection: "--fields a,b.c projects data for every command. Missing keys are omitted; when no requested key exists at top level and the payload is a list envelope (records/entries/cards/backups/lexicons/sources/matches/results), scalar metadata is kept and each object in arrays is projected (e.g. `vocab list --fields word,meaning`).",
       dateFormats: ["ISO-8601 (e.g. 2026-12-17T09:30:00Z)", "YYYY-MM-DD (local midnight)", "epoch seconds", "now"],
       globalOptions: CLIGlobalOptions.specs.map(optionSchema),
       exitCodes: [
@@ -123,7 +123,7 @@ enum CLIHelp {
       batch: CLIBatchSchema(
         inputFormats: ["JSON array of objects", "NDJSON (one JSON object per non-empty line)"],
         itemShape: "{\"command\":\"vocab.capture\",\"args\":[\"ephemeral\",\"--context\",\"...\"]} OR {\"command\":\"vocab.capture\",\"positional\":[\"ephemeral\"],\"options\":{\"context\":\"...\",\"dry-run\":false}}",
-        itemFields: ["command (required string; dot or space separated)", "args (optional string array alternative)", "positional (optional string array)", "options (optional object: string/number/bool/string[]) ", "dryRun (optional bool shorthand for --dry-run)"],
+        itemFields: ["command (required string; dot or space separated)", "args (optional string array alternative)", "positional (optional string array)", "options (optional object: string/number/bool/string[]; dryRun is shorthand for dry-run)", "dryRun (optional bool shorthand for --dry-run)"],
         examples: [
           "[{\"command\":\"vocab.capture\",\"positional\":[\"ephemeral\"],\"options\":{\"context\":\"Cherry blossoms are ephemeral.\"}}]",
           "{\"command\":\"review.submit\",\"args\":[\"ephemeral\",\"--rating\",\"good\"]}"
@@ -132,7 +132,7 @@ enum CLIHelp {
           "Batch output data: {dryRun, requested, processed, succeeded, failed, results:[{index, command, ok, exitCode, data|error}]}.",
           "Read and write items share one store session; write items are serialized behind the CLI write lock.",
           "Top-level exit code is 0 if every processed item succeeded, otherwise the first failing item's exit code.",
-          "With --dry-run, mutating items must support dry-run; destructive items still require yes:true in their own options."
+          "With --dry-run, mutating items must support dry-run; destructive items require yes:true in their own options unless dry-run. Non-mutating commands (e.g. export) still run and may write --output files."
         ]
       ),
       commands: commands

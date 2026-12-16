@@ -1068,6 +1068,7 @@ public final class RiCDatabase {
     if !dryRun { try requireWritable() }
     let (context, _, _, _) = try requireLearning()
     var seen = Set<String>()
+    var seenIDs = Set<UUID>()
     var results: [DeleteItemResultDTO] = []
     var toDelete: [Vocabulary] = []
     var skipped = 0
@@ -1076,6 +1077,7 @@ public final class RiCDatabase {
       guard !key.isEmpty else { continue }
       guard seen.insert(key).inserted else { continue }
       if let vocab = try findVocabularyIfPresent(reference) {
+        guard seenIDs.insert(vocab.id).inserted else { continue }
         results.append(DeleteItemResultDTO(
           target: "vocabulary",
           id: vocab.id.uuidString,
