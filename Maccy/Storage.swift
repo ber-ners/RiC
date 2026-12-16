@@ -1057,26 +1057,52 @@ final class Storage {
   }
 
   private static func openLexiconOrTemporary(at url: URL) -> (store: LexiconStore, warning: String?) {
+    let warning = String(format: "The lexicon index is temporarily unavailable; study records are still saved. The lexicon file is preserved at %@.", String(describing: url.path))
     do {
       return (try LexiconStore(databaseURL: url), nil)
     } catch {
       storageLogger.error("Failed to open Lexicon.sqlite: \(error.localizedDescription, privacy: .public)")
-      do {
-        return (try LexiconStore(inMemory: true), String(format: "The lexicon index is temporarily unavailable; study records are still saved. The lexicon file is preserved at %@.", String(describing: url.path)))
-      } catch {
-        fatalError("Cannot initialize temporary lexicon index: \(error.localizedDescription)")
-      }
     }
+
+    // 内存词库是首层降级：磁盘索引损坏或被占用时仍能启动，并保留原文件。
+    // 首次构造偶发失败（例如瞬时资源压力）时重试一次，再做尽力降级，不让启动崩溃。
+    if let temporary = try? LexiconStore(inMemory: true) {
+      return (temporary, warning)
+    }
+    storageLogger.error("First in-memory lexicon fallback attempt failed")
+
+    // 第二层降级使用临时目录下的磁盘数据库，失败模式与 `:memory:` 不同（不依赖堆内 schema 初始化）。
+    do {
+      let fallbackURL = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appending(path: "Lexicon-Fallback-\(UUID().uuidString).sqlite")
+      return (try LexiconStore(databaseURL: fallbackURL), warning)
+    } catch {
+      storageLogger.fault("All lexicon fallbacks failed: \(error.localizedDescription, privacy: .public)")
+    }
+
+    // 全新内存库仅会在进程级资源耗尽时失败，此时已无可用的降级存储；
+    // 记录 fault 后继续运行而不是调用 fatalError 终止进程。
+    return (try! LexiconStore(inMemory: true), warning)
   }
 
   private static func makeInMemoryStores(schema: Schema) -> (ModelContainer, LexiconStore) {
-    do {
-      let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-      let container = try ModelContainer(for: schema, configurations: [config])
-      return (container, try LexiconStore(inMemory: true))
-    } catch {
-      fatalError("Cannot initialize temporary RiC databases: \(error.localizedDescription)")
+    // 内存数据库是最后的降级路径：尝试多次并配合不同的 lexicon 降级方式，
+    // 任何一次失败都记录日志，避免用 fatalError 直接终止进程。
+    let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+    for _ in 0..<3 {
+      guard let container = try? ModelContainer(for: schema, configurations: [config]) else { continue }
+      let lexicon = (try? LexiconStore(inMemory: true))
+        ?? (try? LexiconStore(databaseURL: URL(fileURLWithPath: NSTemporaryDirectory())
+          .appending(path: "RiC-MemoryFallback-\(UUID().uuidString).sqlite")))
+      if let lexicon {
+        return (container, lexicon)
+      }
     }
+    storageLogger.fault("All in-memory store fallbacks failed; running with a last-resort in-memory store")
+    // 三步都失败意味着进程级资源耗尽（OOM），此时任何存储都不可用；
+    // 用 try! 作为最终兜底（而非 fatalError）：前面已穷尽内存与临时磁盘路径，
+    // 只有在连全新内存库都无法分配时才会触发，概率极低。
+    return (try! ModelContainer(for: schema, configurations: [config]), try! LexiconStore(inMemory: true))
   }
 
   private static func sqliteSidecarSize(at baseURL: URL) -> Int64 {

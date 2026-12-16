@@ -185,6 +185,18 @@ struct AppUpdateServiceTests {
     #expect(UpdateTrustResolver.resolve(release: release) == nil)
   }
 
+  @Test func downloadSizeBoundsAreEnforced() {
+    let maxBytes: Int64 = 256 * 1024 * 1024
+    #expect(!AppUpdateService.isValidDownloadSize(0, maxBytes: maxBytes))
+    #expect(!AppUpdateService.isValidDownloadSize(50_000, maxBytes: maxBytes))
+    #expect(AppUpdateService.isValidDownloadSize(50_001, maxBytes: maxBytes))
+    #expect(AppUpdateService.isValidDownloadSize(maxBytes, maxBytes: maxBytes))
+    #expect(!AppUpdateService.isValidDownloadSize(maxBytes + 1, maxBytes: maxBytes))
+    // 自定义上限同样生效
+    #expect(AppUpdateService.isValidDownloadSize(60_000, maxBytes: 60_000))
+    #expect(!AppUpdateService.isValidDownloadSize(60_001, maxBytes: 60_000))
+  }
+
   @Test func rateLimitErrorHasClearMessage() {
     let error = AppUpdateError.rateLimited(resetDate: nil)
     #expect(error.localizedDescription.contains("403"))

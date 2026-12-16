@@ -485,22 +485,68 @@ nonisolated public enum AppUpdateService {
   }
 
   /// 下载到临时文件而非直接读入内存，并在读取前限制大小。
+  ///
+  /// 使用 `URLSession.bytes(for:)` 逐字节流式写入临时文件：一旦累计字节数超过 `maxBytes`
+  /// 或响应头声明的 `expectedContentLength` 越界，立刻中止下载，避免无界写入磁盘。
+  /// 成功时返回临时文件 URL（调用方负责移动/删除）；失败时清理已写入的部分文件。
   public static func downloadInstaller(
     from url: URL,
     maxBytes: Int64 = 256 * 1024 * 1024
   ) async throws -> URL {
     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
     request.setValue("RiC-App", forHTTPHeaderField: "User-Agent")
-    let (tempURL, response) = try await URLSession.shared.download(for: request)
+    let (bytes, response) = try await URLSession.shared.bytes(for: request)
     guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
       throw AppUpdateError.invalidHTTPStatus((response as? HTTPURLResponse)?.statusCode ?? -1)
     }
-    let size = (try FileManager.default.attributesOfItem(atPath: tempURL.path)[.size] as? NSNumber)?
-      .int64Value ?? 0
-    guard size > 50_000, size <= maxBytes else {
-      throw AppUpdateError.invalidDownloadSize(size)
+
+    // 响应头若声明了长度，先做一次早期拒绝，避免开始写入明显越界的响应。
+    let expected = http.expectedContentLength
+    if expected >= 0, !isValidDownloadSize(expected, maxBytes: maxBytes) {
+      throw AppUpdateError.invalidDownloadSize(expected)
     }
-    return tempURL
+
+    let tempURL = FileManager.default.temporaryDirectory
+      .appendingPathComponent("RiCUpdate-\(UUID().uuidString).zip")
+    do {
+      // 先创建空文件，确保失败路径中 removeItem 的目标一定存在。
+      try Data().write(to: tempURL)
+      let handle = try FileHandle(forWritingTo: tempURL)
+      defer { try? handle.close() }
+
+      var buffer: [UInt8] = []
+      buffer.reserveCapacity(64 * 1024)
+      var written: Int64 = 0
+
+      for try await byte in bytes {
+        written += 1
+        guard written <= maxBytes else {
+          // 超出上限即中止，不再继续消费网络流。
+          throw AppUpdateError.invalidDownloadSize(written)
+        }
+        buffer.append(byte)
+        if buffer.count >= 64 * 1024 {
+          try handle.write(contentsOf: Data(buffer))
+          buffer.removeAll(keepingCapacity: true)
+        }
+      }
+      if !buffer.isEmpty {
+        try handle.write(contentsOf: Data(buffer))
+      }
+
+      guard written > 50_000, written <= maxBytes else {
+        throw AppUpdateError.invalidDownloadSize(written)
+      }
+      return tempURL
+    } catch {
+      try? FileManager.default.removeItem(at: tempURL)
+      throw error
+    }
+  }
+
+  /// 安装包大小是否落在允许区间 `(50_000, maxBytes]`。纯逻辑，便于单元测试。
+  internal static func isValidDownloadSize(_ size: Int64, maxBytes: Int64) -> Bool {
+    size > 50_000 && size <= maxBytes
   }
 
   private static func header(_ name: String, in response: HTTPURLResponse) -> String? {

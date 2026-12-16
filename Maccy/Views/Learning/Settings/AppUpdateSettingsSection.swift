@@ -18,13 +18,13 @@ struct AppUpdateSettingsSection: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      SettingsRow(title: "当前版本") {
+      SettingsRow(title: NSLocalizedString("Current Version", comment: "Update settings")) {
         Text(AppUpdateCoordinator.installedVersion.displayString)
           .font(.system(size: 13, weight: .semibold).monospacedDigit())
           .foregroundStyle(.primary)
       }
 
-      SettingsRow(title: "自动检查") {
+      SettingsRow(title: NSLocalizedString("Auto-Check", comment: "Update settings")) {
         Picker("", selection: $frequency) {
           ForEach(AppUpdateCheckFrequency.allCases, id: \.self) { option in
             Text(option.displayName).tag(option)
@@ -38,7 +38,7 @@ struct AppUpdateSettingsSection: View {
       }
 
       if let trust {
-        SettingsRow(title: "最新版本") {
+        SettingsRow(title: NSLocalizedString("Latest Version", comment: "Update settings")) {
           Text(trust.tag)
             .font(.system(size: 13, weight: .semibold).monospacedDigit())
             .foregroundStyle(.primary)
@@ -47,7 +47,7 @@ struct AppUpdateSettingsSection: View {
         let displayNotes = ReleaseNotesFormatter.plainText(from: trust.notes)
         if !displayNotes.isEmpty {
           VStack(alignment: .leading, spacing: 4) {
-            Text("更新说明")
+            Text(NSLocalizedString("Release Notes", comment: "Update settings"))
               .font(.caption.weight(.semibold))
               .foregroundStyle(.secondary)
             Text(displayNotes)
@@ -69,10 +69,10 @@ struct AppUpdateSettingsSection: View {
           if model.isChecking {
             HStack(spacing: 6) {
               ProgressView().controlSize(.small)
-              Text("正在检查…")
+              Text(NSLocalizedString("Checking…", comment: "Update settings"))
             }
           } else {
-            Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+            Label(NSLocalizedString("Check for Updates", comment: "Update settings"), systemImage: "arrow.triangle.2.circlepath")
           }
         }
         .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: 8))
@@ -85,10 +85,10 @@ struct AppUpdateSettingsSection: View {
             if model.isInstalling {
               HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text("安装中…")
+                Text(NSLocalizedString("Installing…", comment: "Update settings"))
               }
             } else {
-              Label("自动安装", systemImage: "arrow.down.circle.fill")
+              Label(NSLocalizedString("Auto-Install", comment: "Update settings"), systemImage: "arrow.down.circle.fill")
             }
           }
           .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: 8))
@@ -100,17 +100,17 @@ struct AppUpdateSettingsSection: View {
             if model.isDownloading {
               HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text("下载校验中…")
+                Text(NSLocalizedString("Verifying Download…", comment: "Update settings"))
               }
             } else {
-              Label("下载并校验", systemImage: "square.and.arrow.down.on.square")
+              Label(NSLocalizedString("Download & Verify", comment: "Update settings"), systemImage: "square.and.arrow.down.on.square")
             }
           }
           .buttonStyle(LearningGlassPillButtonStyle())
           .disabled(model.isChecking || model.isDownloading || model.isInstalling)
         }
 
-        Button("打开 Release 页面") {
+        Button(NSLocalizedString("Open Release Page", comment: "Update settings")) {
           model.openReleasePage()
         }
         .buttonStyle(LearningGlassPillButtonStyle())
@@ -127,7 +127,7 @@ struct AppUpdateSettingsSection: View {
             .lineLimit(1)
             .truncationMode(.middle)
           Spacer(minLength: 4)
-          Button("在 Finder 中定位") {
+          Button(NSLocalizedString("Reveal in Finder", comment: "Update settings")) {
             model.revealDownloadedFile()
           }
           .buttonStyle(.link)

@@ -35,6 +35,11 @@ jobs:
       - name: Run LexiContextCore SwiftPM tests
         run: swift test
 
+      - name: Run ric-mcp SwiftPM tests
+        # ric-mcp 是独立的 Swift 包，仅依赖 Foundation 与 SQLite3。
+        working-directory: ric-mcp
+        run: swift test
+
       - name: Build Maccy tests
         run: >-
           xcodebuild -project Maccy.xcodeproj -scheme Maccy -configuration Debug

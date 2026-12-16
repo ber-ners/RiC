@@ -16,6 +16,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   private var captureHotKey: GlobalHotKey?
   private var openWindowHotKey: GlobalHotKey?
   private var statusItemVisibilityObserver: NSKeyValueObservation?
+  /// KeyboardShortcuts.Recorder 录制快捷键期间为 true，此时不应吞掉 ⌘, 等按键。
+  private var shortcutRecorderActive = false
+
+  @objc
+  private func keyboardShortcutRecorderStatusDidChange(_ notification: Notification) {
+    shortcutRecorderActive = (notification.userInfo?["isActive"] as? Bool) ?? false
+  }
 
   func applicationWillFinishLaunching(_ notification: Notification) {
     NSScrollView.suppressAllScrollbarsGlobally()
@@ -174,9 +181,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       appMenu.addItem(settingsItem)
     }
 
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(keyboardShortcutRecorderStatusDidChange(_:)),
+      name: Notification.Name("KeyboardShortcuts_recorderActiveStatusDidChange"),
+      object: nil
+    )
+
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command],
             event.charactersIgnoringModifiers == "," else { return event }
+      // 文本输入（含 field editor / 预编辑 marked text）或快捷键录制中，交还事件而不吞掉，
+      // 否则用户无法在输入框里输入逗号，也无法录制 ⌘, 本身。
+      let shouldPassThrough = MainActor.assumeIsolated { () -> Bool in
+        guard let self else { return false }
+        if self.shortcutRecorderActive { return true }
+        guard let window = NSApp.keyWindow, let responder = window.firstResponder else { return false }
+        // NSTextField 编辑时 firstResponder 通常是 window 的 field editor（NSTextView）。
+        if responder is NSTextView { return true }
+        // field editor 的 delegate 是正在编辑的 NSTextField / NSSecureTextField。
+        if let editor = responder as? NSTextView, editor.delegate is NSTextField { return true }
+        if let editor = window.fieldEditor(false, for: nil), editor === responder { return true }
+        // 输入法预编辑中的 marked text 不应被拦截。
+        if let client = responder as? NSTextInputClient, client.hasMarkedText() { return true }
+        return false
+      }
+      if shouldPassThrough { return event }
       Task { @MainActor in self?.openMainWindow(section: .settings) }
       return nil
     }

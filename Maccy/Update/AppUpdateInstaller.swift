@@ -57,7 +57,7 @@ enum AppUpdateInstaller {
 
     try replaceApp(at: currentAppURL, with: newAppURL, workDir: workDir)
     handoffToScript = true
-    NSApp.terminate(nil)
+    await MainActor.run { NSApp.terminate(nil) }
   }
 
   // MARK: - Code signature
@@ -141,13 +141,13 @@ enum AppUpdateInstallError: LocalizedError {
   var errorDescription: String? {
     switch self {
     case .notWritable(let path):
-      return "没有权限写入应用所在文件夹：\(path)。请手动下载并替换。"
+      return String(format: NSLocalizedString("No permission to write to the app folder: %@. Download and replace it manually.", comment: "Update install error"), path)
     case .checksumMismatch:
-      return "SHA-256 校验失败，已拒绝安装。"
+      return NSLocalizedString("SHA-256 verification failed; installation aborted.", comment: "Update install error")
     case .badArchive:
-      return "安装包解压失败或内容不符合预期。"
+      return NSLocalizedString("The installer archive could not be extracted or contains unexpected contents.", comment: "Update install error")
     case .signatureInvalid:
-      return "代码签名校验失败，已拒绝安装。"
+      return NSLocalizedString("Code signature verification failed; installation aborted.", comment: "Update install error")
     }
   }
 }

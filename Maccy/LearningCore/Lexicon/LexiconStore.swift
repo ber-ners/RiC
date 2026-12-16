@@ -662,19 +662,26 @@ public actor LexiconStore {
   public func fetchEntries(ids: [Int64]) throws -> [LexiconEntry] {
     let uniqueIDs = Array(Set(ids))
     guard !uniqueIDs.isEmpty else { return [] }
-    let placeholders = Array(repeating: "?", count: uniqueIDs.count).joined(separator: ", ")
-    let sql = """
-    SELECT id, source_id, word, normalized_word, lemma, phonetic, pos, meaning, tags, example
-    FROM lexicon_entries WHERE id IN (\(placeholders));
-    """
-    let stmt = try prepareStatement(sql)
-    defer { sqlite3_finalize(stmt) }
-    for (index, id) in uniqueIDs.enumerated() {
-      sqlite3_bind_int64(stmt, Int32(index + 1), id)
-    }
     var results: [LexiconEntry] = []
-    while sqlite3_step(stmt) == SQLITE_ROW {
-      if let entry = readEntry(stmt) { results.append(entry) }
+    var seen = Set<Int64>()
+    // SQLite 默认最多 999 个绑定参数，分批保证大 id 列表不会执行失败。
+    // 各批的 id 互不相交，再用 seen 兜底，保持「每个 id 只返回一条」的语义。
+    let idChunkSize = 500
+    for idChunk in uniqueIDs.chunked(into: idChunkSize) {
+      let placeholders = Array(repeating: "?", count: idChunk.count).joined(separator: ", ")
+      let sql = """
+      SELECT id, source_id, word, normalized_word, lemma, phonetic, pos, meaning, tags, example
+      FROM lexicon_entries WHERE id IN (\(placeholders));
+      """
+      let stmt = try prepareStatement(sql)
+      defer { sqlite3_finalize(stmt) }
+      for (index, id) in idChunk.enumerated() {
+        sqlite3_bind_int64(stmt, Int32(index + 1), id)
+      }
+      while sqlite3_step(stmt) == SQLITE_ROW {
+        guard let entry = readEntry(stmt), seen.insert(entry.id).inserted else { continue }
+        results.append(entry)
+      }
     }
     return results
   }

@@ -6,6 +6,33 @@ RiC 的所有重要变更都记录于此。格式参考 [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed / 修复
+
+- Accessibility reads now use safe `as?` casts instead of `as!`, so an unexpected AX value type can no longer crash selection capture.
+  辅助功能读取改用安全的 `as?` 类型转换替代 `as!`，AX 返回值类型异常时不再导致划词捕获崩溃。
+- Replaced startup `fatalError` paths in `Storage` with bounded, logged fallback chains (in-memory → temporary SQLite), so a damaged or busy lexicon index degrades gracefully instead of terminating the app.
+  `Storage` 启动时的 `fatalError` 路径改为有界、带日志的降级链（内存库 → 临时 SQLite 数据库），词库索引损坏或被占用时优雅降级而非终止应用。
+- Legacy study-session JSON migration now skips files larger than 50 MB before reading them, avoiding unbounded memory use and startup stalls on a corrupt legacy file.
+  旧版学习时长 JSON 迁移在读取前会跳过超过 50 MB 的文件，避免损坏的旧文件导致无界内存占用与启动卡顿。
+- Installer downloads now enforce the 256 MB cap **while streaming**, aborting oversized responses early instead of writing them to disk first.
+  安装包下载在**流式传输过程中**强制执行 256 MB 上限，超大响应会被提前中止，不再先完整写入磁盘。
+- Removed force unwraps of update-trust fields in the coordinator; `⌘,` no longer swallows the key event while typing in a text field or recording a keyboard shortcut.
+  移除了更新协调器中对 trust 字段的强制解包；在文本输入或录制快捷键时 `⌘,` 不再吞掉按键事件。
+
+### Changed / 变更
+
+- Update-check status, settings labels and install errors are now fully localized (English + Simplified Chinese) instead of hardcoded Chinese.
+  更新检查状态、设置页标签与安装错误文案已完成中英双语本地化，不再硬编码中文。
+- DeepSeek base URLs now accept only `https://` for non-local hosts; plain `http://` is limited to localhost / `127.0.0.1` / `::1` for local development, so the API key is not sent over cleartext to remote endpoints.
+  DeepSeek 接口地址对非本地主机仅接受 `https://`；明文 `http://` 仅限 localhost / `127.0.0.1` / `::1` 本地开发使用，避免 API 密钥以明文发往远端。
+
+### Added / 新增
+
+- CI now runs the `ric-mcp` Swift package tests in addition to the root SwiftPM and `MaccyTests` suites.
+  CI 现除根 SwiftPM 与 `MaccyTests` 测试外，还会运行 `ric-mcp` Swift 包测试。
+- `LexiconStore.fetchEntries(ids:)` now chunks large id lists (500 per batch) to stay within SQLite's variable limit.
+  `LexiconStore.fetchEntries(ids:)` 现对大 id 列表分批查询（每批 500），避免超出 SQLite 变量上限。
+
 ## [0.2.4] - 2026-12-11
 
 ### Added

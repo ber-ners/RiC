@@ -148,6 +148,8 @@
 "Appended original sentence: %@%@" = "已追加原句: %@%@";
 "Authorized for selection reading, original-sentence context extraction and safe keystroke fallback" = "已授权，可用于划词选区读取、原句上下文提取与安全按键回退";
 "Authorized" = "已授权";
+"Auto-Install" = "自动安装";
+"Auto-Check" = "自动检查";
 "Auto-Pause After Inactivity" = "无操作自动暂停阈值";
 "Auto-Speak Review Cards" = "复习卡片自动朗读";
 "Auto-Speak" = "自动朗读";
@@ -210,8 +212,11 @@
 "Change Wordbook" = "更换词书";
 "Changing the priority immediately clears today's unlearned wordbook cache and reselects words in the new order when Today's New Words is next loaded. Words already completed today stay unchanged." = "调整优先级会立即失效当日未学部分的词书缓存，并在下次加载「今日新词」时按新顺序重新选词。已完成的今日词条保持不变。";
 "Check Permission" = "检查权限";
+"Check for Updates" = "检查更新";
 "Check passed: Accessibility permission is active." = "检测通过：辅助功能权限已生效。";
 "Choose a Local App…" = "选择本地应用…";
+"Checking…" = "正在检查…";
+"Checking for updates…" = "正在检查更新…";
 "Choose a Local Lexicon File (CSV / TSV / JSON / TXT)" = "选择本地词库文件（CSV / TSV / JSON / TXT）";
 "Choose a Wordbook" = "选择一本词书";
 "Clear Current List" = "清空当前列表";
@@ -229,6 +234,7 @@
 "Cloze Typing" = "原句拼写";
 "Co-occurred in Yesterday's Sentence" = "昨句共现";
 "Code Snippet" = "代码片段";
+"Code signature verification failed; installation aborted." = "代码签名校验失败，已拒绝安装。";
 "Collapse Advanced Settings & Diagnostics" = "收起高级参数与诊断工具";
 "Collapse" = "收起";
 "Collect %@" = "收录 %@";
@@ -280,11 +286,13 @@
 "Could not save study time. Check disk space and try again." = "无法保存学习时长，请检查磁盘空间后重试。";
 "Current Review Queue" = "当前待复习队列";
 "Current Scope" = "当前范围";
+"Current Version" = "当前版本";
 "Current Wordbook" = "当前学习词书";
 "Custom" = "自定义";
 "Custom Regular Expressions" = "自定义正则表达式";
 "Custom Rules" = "自定义规则";
 "Customize workbench colors and information density; changes apply to the main window immediately." = "自定义工作台配色与页面信息密度，修改后立即应用到主窗口。";
+"Daily" = "每天";
 "Daily Due Review Limit" = "每日到期复习上限";
 "Daily First-Learn Limit (Vocabulary Words)" = "每日首次学习上限（词汇库新词）";
 "Daily First-Learn Limit" = "每日初学上限";
@@ -341,6 +349,9 @@
 "Difficulty D" = "难度 D";
 "Dismiss" = "关闭提示";
 "Done" = "完成";
+"Download & Verify" = "下载并校验";
+"Download failed: %@" = "下载失败：%@";
+"Downloading installer and verifying digest…" = "正在下载安装包并校验摘要…";
 "Drag or use the up/down buttons to reorder; today's wordbook candidates are recalled and sorted strictly in this order." = "拖拽或点击上下按钮调整顺序，系统将严格按此顺序召回与排序今日词书候选词。";
 "Due Reviews" = "到期复习";
 "Due for Review Today" = "今日待复习";
@@ -429,6 +440,7 @@
 "Gaokao" = "高考";
 "General" = "通用";
 "Generate Fallback Definitions for Unmatched Entries" = "为未匹配词条生成辅助释义";
+"GitHub API rate limited; retry after %@. No requests will be repeated in the meantime." = "GitHub API 已被限流，请于 %@ 后重试；期间不会重复请求。";
 "Global Selection Capture" = "全局划词捕获";
 "Global Shortcut" = "全局快捷键";
 "Global selection capture is off. Enable it in Settings → Capture." = "全局划词捕获已关闭，可在「设置 → 捕获」中开启";
@@ -461,6 +473,10 @@
 "Install or import a wordbook to begin." = "安装或导入词库后开始。";
 "Install “%@”" = "安装「%@」";
 "Installed and enabled “%@”; indexed %@ words%@." = "已安装并启用「%@」，共索引 %@ 词%@。";
+"Installing…" = "安装中…";
+"Installation failed: %@ You can open the download page to replace manually." = "安装失败：%@ 你可以打开下载页手动替换。";
+"Installing update and restarting…" = "正在安装更新并重启…";
+"Installed version %@ is newer than the released version." = "当前版本 %@ 高于线上版本。";
 "Instant Offline Lookup" = "离线即时检索";
 "Integrated Close-Reading Workbench" = "精读一体工作台";
 "Invalid DeepSeek endpoint. Check the Base URL in Preferences." = "DeepSeek 接口地址无效，请检查偏好设置中的 Base URL。";
@@ -474,6 +490,7 @@
 "Last Backup Time" = "上次备份时间";
 "Last Backup" = "最近备份";
 "Last Captured" = "最近捕获时间";
+"Latest Version" = "最新版本";
 "Launch at Login" = "登录时自动启动";
 "Learn New Words" = "开始学习新词";
 "Learn Today's New Words" = "学习今日新词";
@@ -580,6 +597,8 @@
 "No match — collect directly" = "无匹配，可直接收录";
 "No original sentence captured yet. Click “+ Add Sentence” at the top right to record one manually." = "暂无捕获原句，可点击右上角「+ 补充原句」手动记录。";
 "No original sentence captured" = "尚未捕获原句";
+"No permission to write to the app folder: %@. Download and replace it manually." = "没有权限写入应用所在文件夹：%@。请手动下载并替换。";
+"No permission to write to %@. An administrator password will not be requested; open the download page to replace manually." = "没有权限写入 %@，不会请求管理员密码。请打开下载页手动下载并替换。";
 "No rules yet." = "暂无规则。";
 "No running apps available to add" = "当前没有可添加的运行中应用";
 "No selected English text detected" = "未检测到选中的英文文本";
@@ -587,6 +606,7 @@
 "No study records in the last 5 days" = "近 5 天暂无学习记录";
 "No time records yet" = "暂无时长记录";
 "No unmatched phrases with extractable words" = "没有可拆词的未匹配短语";
+"No update check yet." = "尚未检查更新。";
 "No wordbook installed. Enable or import one in Lexicon Management first." = "尚未安装词书，请先前往「词库管理」启用或导入词书";
 "No words due for review right now" = "现在没有待复习的词";
 "Non-English Text" = "非英文文本";
@@ -603,10 +623,12 @@
 "Nothing captured; quiet capture is paused." = "暂无捕获，静默捕获已暂停。";
 "Notifications & Feedback" = "通知与反馈";
 "Numbers or Punctuation Only" = "纯数字或标点符号";
+"Off (manual only)" = "关闭（仅手动）";
 "Offline Translation" = "离线翻译";
 "Offline lookup ready" = "可离线查词";
 "On a lexicon miss, the macOS system dictionary and local phrase breakdown are used as offline fallbacks (no network required)" = "词库未命中时，自动调用 macOS 系统词典与本地短语拆词兜底（纯离线、无需网络）";
 "One-Cleanup (%@ items → %@ words, %@ matched)" = "一键整理 (%@ 条 → %@ 词，%@ 命中)";
+"On launch" = "启动时";
 "One-Tap Bind" = "一键绑定";
 "Only apps in the list below may trigger selection and clipboard capture; all other apps are ignored." = "仅允许下方列表中的应用触发划词与剪贴板捕获，其余应用一律忽略。";
 "Only candidate words, wordbook definitions, words captured yesterday, sentence excerpts and source app names are sent. No local database files or private information." = "仅发送候选词及词书释义、昨日收录的词、原句摘录与来源应用名称，不含本地数据库文件或隐私信息。";
@@ -615,6 +637,7 @@
 "Only words in enabled lexicons" = "仅收录已启用词库中的词汇";
 "Open Learning Window" = "打开学习窗口";
 "Open Main Learning Window" = "打开主学习窗口";
+"Open Release Page" = "打开 Release 页面";
 "Open System Settings" = "前往系统设置";
 "Open in Dictionary" = "在词典中打开";
 "Optional: paste or enter a sentence containing this word…" = "可选：粘贴或输入包含该词的原句…";
@@ -695,6 +718,8 @@
 "Regular expression, e.g. ^TODO: or \\\\bsecret\\\\b" = "正则表达式，如 ^TODO: 或 \\bsecret\\b";
 "Related · %@" = "关联 · %@";
 "Relearning" = "重学中";
+"Release Notes" = "更新说明";
+"Release information is invalid or the tag is unsafe." = "Release 信息无效或 tag 不安全。";
 "Rematch complete: lexicon definitions filled in for %@ previously unmatched words." = "重新匹配完成：成功为 %@ 个历史未匹配生词补全了词库释义。";
 "Rematch complete: no new matching entries." = "重新匹配完成：暂无新的可匹配词条。";
 "Rematch" = "重新匹配";
@@ -725,6 +750,9 @@
 "RiC – Silent English Learning Assistant" = "RiC 静默英语学习助手";
 "Rule Note (Optional)" = "规则备注（可选）";
 "S %.1f → %.1f days" = "S %.1f → %.1f 天";
+"SHA-256 verification failed; installation aborted." = "SHA-256 校验失败，已拒绝安装。";
+"SHA-256 mismatch: expected %@…, got %@…. Installation aborted." = "SHA-256 校验失败：期望 %@…，实际 %@…。已拒绝安装。";
+"SHA-256 verified (%@…); installer saved to Downloads." = "SHA-256 校验通过（%@…），安装包已保存到下载文件夹。";
 "SQL execution failed: %@" = "SQL 执行失败: %@";
 "SQL statement preparation failed: %@" = "SQL 语句预编译失败: %@";
 "Same Family · %@" = "同族 · %@";
@@ -845,6 +873,7 @@
 "The allowlist is empty, so no app is captured. Add your reading apps or switch to blocklist mode." = "白名单列表为空，当前不会从任何应用捕获。请添加常用阅读应用，或切换为黑名单模式。";
 "The database version is incompatible. Original data is preserved at %@. Switched to in-memory mode; changes will not be saved." = "数据库版本不兼容，原数据已保留在 %@。当前已切换为内存模式，本次更改不会保存。";
 "The entry was updated during the request; the stale AI result was ignored." = "词条在请求期间已更新，已忽略过期的 AI 结果。";
+"The installer archive could not be extracted or contains unexpected contents." = "安装包解压失败或内容不符合预期。";
 "The lexicon index is temporarily unavailable; study records are still saved. The lexicon file is preserved at %@." = "词库索引暂时无法使用，学习记录仍会保存。词库文件已保留在 %@。";
 "The lexicon index is temporarily unavailable; the lexicon cannot be imported." = "词库索引暂不可用，无法导入词库。";
 "The local database could not be opened. Original data is preserved at %@. Changes will not be saved; quit and reopen RiC." = "暂时无法打开本地数据库，原数据已保留在 %@。本次更改不会保存，请退出后重新打开 RiC。";
@@ -899,10 +928,14 @@
 "Unmatched" = "未匹配";
 "Unsupported JSON lexicon format (expected an array of objects or a dictionary of entries)." = "JSON 词库格式不支持（需要对象数组或词条字典）。";
 "Unsupported file format “.%@”. Import a CSV, TSV, JSON or TXT lexicon file." = "不支持的文件格式「.%@」，请导入 CSV、TSV、JSON 或 TXT 词库文件。";
+"Update check failed: %@" = "检查更新失败：%@";
 "Update to the ECDICT Lexicon" = "更新为 ECDICT 词库";
 "Used for word lookup and definition matching" = "用于查词和释义匹配";
 "Verdict: Passed (%@)" = "判定：通过（%@）";
 "Verdict: Skipped (%@)" = "判定：跳过（%@）";
+"Verifying Download…" = "下载校验中…";
+"Version %@ is available, but GitHub published no trusted digest. Open the Release page to download manually." = "发现新版本 %@，但 GitHub 未提供可信 digest，无法自动安装。请前往 Release 页面手动下载。";
+"Version %@ is available (you have %@). A verified GitHub digest is available for automatic install." = "发现新版本 %@，当前版本 %@。已获取 GitHub 校验摘要，可自动安装。";
 "View All Historical Words (%@)" = "查看全部历史词汇 (%@)";
 "View Backups (%@)" = "查看备份 (%@)";
 "View Details" = "查看说明";
@@ -917,6 +950,7 @@
 "Vocabulary" = "词汇库";
 "Wed" = "三";
 "Wednesday" = "周三";
+"Weekly" = "每周";
 "When off, phrases are kept intact by default instead of being split into separate entries. When on, function words are filtered out and content words are extracted automatically." = "关闭时短语保持整体收录，不默认拆成多个独立词条；开启后自动过滤虚词并提取核心实词";
 "When on, only English entries found in installed local lexicons are collected; unmatched entries are skipped" = "开启后仅收录命中本地已安装词库的英文词条，未命中词条自动跳过";
 "When on, time is tracked automatically while studying in the foreground; no manual start or stop is needed" = "开启后在应用前台学习时自动累加，无需手动点击开始或停止";
@@ -957,6 +991,7 @@
 "Yesterday's Topic" = "昨日主题";
 "Yesterday's Words" = "昨日词";
 "Yesterday's copy topic: %@" = "昨日复制主题：%@";
+"You are up to date (%@)." = "当前已是最新版本 %@。";
 "You can still add it to your vocabulary." = "仍可将其添加到词汇库。";
 "You can still click “Add to Vocabulary” at the bottom right. Definitions can be filled in or a lexicon bound later." = "仍可直接点击右下角「加入词汇库」，后续可手动补充释义或绑定词库。";
 "You just chose “Again”" = "刚才选了「忘记」";

@@ -148,6 +148,8 @@
 "Appended original sentence: %@%@" = "Appended original sentence: %@%@";
 "Authorized for selection reading, original-sentence context extraction and safe keystroke fallback" = "Authorized for selection reading, original-sentence context extraction and safe keystroke fallback";
 "Authorized" = "Authorized";
+"Auto-Install" = "Auto-Install";
+"Auto-Check" = "Auto-Check";
 "Auto-Pause After Inactivity" = "Auto-Pause After Inactivity";
 "Auto-Speak Review Cards" = "Auto-Speak Review Cards";
 "Auto-Speak" = "Auto-Speak";
@@ -210,8 +212,11 @@
 "Change Wordbook" = "Change Wordbook";
 "Changing the priority immediately clears today's unlearned wordbook cache and reselects words in the new order when Today's New Words is next loaded. Words already completed today stay unchanged." = "Changing the priority immediately clears today's unlearned wordbook cache and reselects words in the new order when Today's New Words is next loaded. Words already completed today stay unchanged.";
 "Check Permission" = "Check Permission";
+"Check for Updates" = "Check for Updates";
 "Check passed: Accessibility permission is active." = "Check passed: Accessibility permission is active.";
 "Choose a Local App…" = "Choose a Local App…";
+"Checking…" = "Checking…";
+"Checking for updates…" = "Checking for updates…";
 "Choose a Local Lexicon File (CSV / TSV / JSON / TXT)" = "Choose a Local Lexicon File (CSV / TSV / JSON / TXT)";
 "Choose a Wordbook" = "Choose a Wordbook";
 "Clear Current List" = "Clear Current List";
@@ -229,6 +234,7 @@
 "Cloze Typing" = "Cloze Typing";
 "Co-occurred in Yesterday's Sentence" = "Co-occurred in Yesterday's Sentence";
 "Code Snippet" = "Code Snippet";
+"Code signature verification failed; installation aborted." = "Code signature verification failed; installation aborted.";
 "Collapse Advanced Settings & Diagnostics" = "Collapse Advanced Settings & Diagnostics";
 "Collapse" = "Collapse";
 "Collect %@" = "Collect %@";
@@ -280,11 +286,13 @@
 "Could not save study time. Check disk space and try again." = "Could not save study time. Check disk space and try again.";
 "Current Review Queue" = "Current Review Queue";
 "Current Scope" = "Current Scope";
+"Current Version" = "Current Version";
 "Current Wordbook" = "Current Wordbook";
 "Custom" = "Custom";
 "Custom Regular Expressions" = "Custom Regular Expressions";
 "Custom Rules" = "Custom Rules";
 "Customize workbench colors and information density; changes apply to the main window immediately." = "Customize workbench colors and information density; changes apply to the main window immediately.";
+"Daily" = "Daily";
 "Daily Due Review Limit" = "Daily Due Review Limit";
 "Daily First-Learn Limit (Vocabulary Words)" = "Daily First-Learn Limit (Vocabulary Words)";
 "Daily First-Learn Limit" = "Daily First-Learn Limit";
@@ -341,6 +349,9 @@
 "Difficulty D" = "Difficulty D";
 "Dismiss" = "Dismiss";
 "Done" = "Done";
+"Download & Verify" = "Download & Verify";
+"Download failed: %@" = "Download failed: %@";
+"Downloading installer and verifying digest…" = "Downloading installer and verifying digest…";
 "Drag or use the up/down buttons to reorder; today's wordbook candidates are recalled and sorted strictly in this order." = "Drag or use the up/down buttons to reorder; today's wordbook candidates are recalled and sorted strictly in this order.";
 "Due Reviews" = "Due Reviews";
 "Due for Review Today" = "Due for Review Today";
@@ -429,6 +440,7 @@
 "Gaokao" = "Gaokao";
 "General" = "General";
 "Generate Fallback Definitions for Unmatched Entries" = "Generate Fallback Definitions for Unmatched Entries";
+"GitHub API rate limited; retry after %@. No requests will be repeated in the meantime." = "GitHub API rate limited; retry after %@. No requests will be repeated in the meantime.";
 "Global Selection Capture" = "Global Selection Capture";
 "Global Shortcut" = "Global Shortcut";
 "Global selection capture is off. Enable it in Settings → Capture." = "Global selection capture is off. Enable it in Settings → Capture.";
@@ -461,6 +473,10 @@
 "Install or import a wordbook to begin." = "Install or import a wordbook to begin.";
 "Install “%@”" = "Install “%@”";
 "Installed and enabled “%@”; indexed %@ words%@." = "Installed and enabled “%@”; indexed %@ words%@.";
+"Installing…" = "Installing…";
+"Installation failed: %@ You can open the download page to replace manually." = "Installation failed: %@ You can open the download page to replace manually.";
+"Installing update and restarting…" = "Installing update and restarting…";
+"Installed version %@ is newer than the released version." = "Installed version %@ is newer than the released version.";
 "Instant Offline Lookup" = "Instant Offline Lookup";
 "Integrated Close-Reading Workbench" = "Integrated Close-Reading Workbench";
 "Invalid DeepSeek endpoint. Check the Base URL in Preferences." = "Invalid DeepSeek endpoint. Check the Base URL in Preferences.";
@@ -474,6 +490,7 @@
 "Last Backup Time" = "Last Backup Time";
 "Last Backup" = "Last Backup";
 "Last Captured" = "Last Captured";
+"Latest Version" = "Latest Version";
 "Launch at Login" = "Launch at Login";
 "Learn New Words" = "Learn New Words";
 "Learn Today's New Words" = "Learn Today's New Words";
@@ -580,6 +597,8 @@
 "No match — collect directly" = "No match — collect directly";
 "No original sentence captured yet. Click “+ Add Sentence” at the top right to record one manually." = "No original sentence captured yet. Click “+ Add Sentence” at the top right to record one manually.";
 "No original sentence captured" = "No original sentence captured";
+"No permission to write to the app folder: %@. Download and replace it manually." = "No permission to write to the app folder: %@. Download and replace it manually.";
+"No permission to write to %@. An administrator password will not be requested; open the download page to replace manually." = "No permission to write to %@. An administrator password will not be requested; open the download page to replace manually.";
 "No rules yet." = "No rules yet.";
 "No running apps available to add" = "No running apps available to add";
 "No selected English text detected" = "No selected English text detected";
@@ -587,6 +606,7 @@
 "No study records in the last 5 days" = "No study records in the last 5 days";
 "No time records yet" = "No time records yet";
 "No unmatched phrases with extractable words" = "No unmatched phrases with extractable words";
+"No update check yet." = "No update check yet.";
 "No wordbook installed. Enable or import one in Lexicon Management first." = "No wordbook installed. Enable or import one in Lexicon Management first.";
 "No words due for review right now" = "No words due for review right now";
 "Non-English Text" = "Non-English Text";
@@ -603,10 +623,12 @@
 "Nothing captured; quiet capture is paused." = "Nothing captured; quiet capture is paused.";
 "Notifications & Feedback" = "Notifications & Feedback";
 "Numbers or Punctuation Only" = "Numbers or Punctuation Only";
+"Off (manual only)" = "Off (manual only)";
 "Offline Translation" = "Offline Translation";
 "Offline lookup ready" = "Offline lookup ready";
 "On a lexicon miss, the macOS system dictionary and local phrase breakdown are used as offline fallbacks (no network required)" = "On a lexicon miss, the macOS system dictionary and local phrase breakdown are used as offline fallbacks (no network required)";
 "One-Cleanup (%@ items → %@ words, %@ matched)" = "One-Cleanup (%@ items → %@ words, %@ matched)";
+"On launch" = "On launch";
 "One-Tap Bind" = "One-Tap Bind";
 "Only apps in the list below may trigger selection and clipboard capture; all other apps are ignored." = "Only apps in the list below may trigger selection and clipboard capture; all other apps are ignored.";
 "Only candidate words, wordbook definitions, words captured yesterday, sentence excerpts and source app names are sent. No local database files or private information." = "Only candidate words, wordbook definitions, words captured yesterday, sentence excerpts and source app names are sent. No local database files or private information.";
@@ -615,6 +637,7 @@
 "Only words in enabled lexicons" = "Only words in enabled lexicons";
 "Open Learning Window" = "Open Learning Window";
 "Open Main Learning Window" = "Open Main Learning Window";
+"Open Release Page" = "Open Release Page";
 "Open System Settings" = "Open System Settings";
 "Open in Dictionary" = "Open in Dictionary";
 "Optional: paste or enter a sentence containing this word…" = "Optional: paste or enter a sentence containing this word…";
@@ -695,6 +718,8 @@
 "Regular expression, e.g. ^TODO: or \\\\bsecret\\\\b" = "Regular expression, e.g. ^TODO: or \\\\bsecret\\\\b";
 "Related · %@" = "Related · %@";
 "Relearning" = "Relearning";
+"Release Notes" = "Release Notes";
+"Release information is invalid or the tag is unsafe." = "Release information is invalid or the tag is unsafe.";
 "Rematch complete: lexicon definitions filled in for %@ previously unmatched words." = "Rematch complete: lexicon definitions filled in for %@ previously unmatched words.";
 "Rematch complete: no new matching entries." = "Rematch complete: no new matching entries.";
 "Rematch" = "Rematch";
@@ -725,6 +750,9 @@
 "RiC – Silent English Learning Assistant" = "RiC – Silent English Learning Assistant";
 "Rule Note (Optional)" = "Rule Note (Optional)";
 "S %.1f → %.1f days" = "S %.1f → %.1f days";
+"SHA-256 verification failed; installation aborted." = "SHA-256 verification failed; installation aborted.";
+"SHA-256 mismatch: expected %@…, got %@…. Installation aborted." = "SHA-256 mismatch: expected %@…, got %@…. Installation aborted.";
+"SHA-256 verified (%@…); installer saved to Downloads." = "SHA-256 verified (%@…); installer saved to Downloads.";
 "SQL execution failed: %@" = "SQL execution failed: %@";
 "SQL statement preparation failed: %@" = "SQL statement preparation failed: %@";
 "Same Family · %@" = "Same Family · %@";
@@ -845,6 +873,7 @@
 "The allowlist is empty, so no app is captured. Add your reading apps or switch to blocklist mode." = "The allowlist is empty, so no app is captured. Add your reading apps or switch to blocklist mode.";
 "The database version is incompatible. Original data is preserved at %@. Switched to in-memory mode; changes will not be saved." = "The database version is incompatible. Original data is preserved at %@. Switched to in-memory mode; changes will not be saved.";
 "The entry was updated during the request; the stale AI result was ignored." = "The entry was updated during the request; the stale AI result was ignored.";
+"The installer archive could not be extracted or contains unexpected contents." = "The installer archive could not be extracted or contains unexpected contents.";
 "The lexicon index is temporarily unavailable; study records are still saved. The lexicon file is preserved at %@." = "The lexicon index is temporarily unavailable; study records are still saved. The lexicon file is preserved at %@.";
 "The lexicon index is temporarily unavailable; the lexicon cannot be imported." = "The lexicon index is temporarily unavailable; the lexicon cannot be imported.";
 "The local database could not be opened. Original data is preserved at %@. Changes will not be saved; quit and reopen RiC." = "The local database could not be opened. Original data is preserved at %@. Changes will not be saved; quit and reopen RiC.";
@@ -899,10 +928,14 @@
 "Unmatched" = "Unmatched";
 "Unsupported JSON lexicon format (expected an array of objects or a dictionary of entries)." = "Unsupported JSON lexicon format (expected an array of objects or a dictionary of entries).";
 "Unsupported file format “.%@”. Import a CSV, TSV, JSON or TXT lexicon file." = "Unsupported file format “.%@”. Import a CSV, TSV, JSON or TXT lexicon file.";
+"Update check failed: %@" = "Update check failed: %@";
 "Update to the ECDICT Lexicon" = "Update to the ECDICT Lexicon";
 "Used for word lookup and definition matching" = "Used for word lookup and definition matching";
 "Verdict: Passed (%@)" = "Verdict: Passed (%@)";
 "Verdict: Skipped (%@)" = "Verdict: Skipped (%@)";
+"Verifying Download…" = "Verifying Download…";
+"Version %@ is available, but GitHub published no trusted digest. Open the Release page to download manually." = "Version %@ is available, but GitHub published no trusted digest. Open the Release page to download manually.";
+"Version %@ is available (you have %@). A verified GitHub digest is available for automatic install." = "Version %@ is available (you have %@). A verified GitHub digest is available for automatic install.";
 "View All Historical Words (%@)" = "View All Historical Words (%@)";
 "View Backups (%@)" = "View Backups (%@)";
 "View Details" = "View Details";
@@ -917,6 +950,7 @@
 "Vocabulary" = "Vocabulary";
 "Wed" = "Wed";
 "Wednesday" = "Wednesday";
+"Weekly" = "Weekly";
 "When off, phrases are kept intact by default instead of being split into separate entries. When on, function words are filtered out and content words are extracted automatically." = "When off, phrases are kept intact by default instead of being split into separate entries. When on, function words are filtered out and content words are extracted automatically.";
 "When on, only English entries found in installed local lexicons are collected; unmatched entries are skipped" = "When on, only English entries found in installed local lexicons are collected; unmatched entries are skipped";
 "When on, time is tracked automatically while studying in the foreground; no manual start or stop is needed" = "When on, time is tracked automatically while studying in the foreground; no manual start or stop is needed";
@@ -957,6 +991,7 @@
 "Yesterday's Topic" = "Yesterday's Topic";
 "Yesterday's Words" = "Yesterday's Words";
 "Yesterday's copy topic: %@" = "Yesterday's copy topic: %@";
+"You are up to date (%@)." = "You are up to date (%@).";
 "You can still add it to your vocabulary." = "You can still add it to your vocabulary.";
 "You can still click “Add to Vocabulary” at the bottom right. Definitions can be filled in or a lexicon bound later." = "You can still click “Add to Vocabulary” at the bottom right. Definitions can be filled in or a lexicon bound later.";
 "You just chose “Again”" = "You just chose “Again”";
