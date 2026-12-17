@@ -14,6 +14,7 @@ struct LexiconManagementView: View {
   var onStartWordbook: (() -> Void)? = nil
 
   @Environment(\.colorScheme) var colorScheme
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
 
   @State var repository = LearningRepository.shared
@@ -112,18 +113,22 @@ struct LexiconManagementView: View {
     }
     .overlay {
       if isDropTargeted {
-        RoundedRectangle(cornerRadius: LearningTheme.bookCornerRadius, style: .continuous)
-          .strokeBorder(LearningTheme.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+        let dropShape = RoundedRectangle(cornerRadius: LearningTheme.bookCornerRadius, style: .continuous)
+        dropShape
+          .strokeBorder(
+            LearningTheme.accentBadgeBorder(for: visualStyle, isHovered: true),
+            style: StrokeStyle(lineWidth: 2, dash: [6, 4])
+          )
           .background(
-            LearningTheme.accent.opacity(0.06),
-            in: RoundedRectangle(cornerRadius: LearningTheme.bookCornerRadius, style: .continuous)
+            LearningTheme.accentBadgeFill(for: visualStyle, isHovered: true),
+            in: dropShape
           )
           .padding(12)
           .allowsHitTesting(false)
           .transition(.opacity)
       }
     }
-    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isDropTargeted)
+    .animation(LearningMotion.resolve(LearningMotion.drop, reduceMotion: reduceMotion), value: isDropTargeted)
     .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
       handleDroppedProviders(providers)
     }
@@ -239,7 +244,7 @@ struct LexiconManagementView: View {
           HStack(spacing: 6) {
             Image(systemName: unmatchedVocabularyCount > 0 ? "exclamationmark.circle.fill" : "checkmark.seal.fill")
               .font(.caption)
-              .foregroundStyle(unmatchedVocabularyCount > 0 ? LearningTheme.amber : LearningTheme.accent)
+              .foregroundStyle(unmatchedVocabularyCount > 0 ? LearningTheme.warningOrange : LearningTheme.primaryAccent(for: visualStyle))
             Text("Unmatched New Words")
               .font(.caption)
               .foregroundStyle(.secondary)
@@ -247,7 +252,7 @@ struct LexiconManagementView: View {
           Text("\(unmatchedVocabularyCount)")
             .font(LearningFont.metricLarge)
             .monospacedDigit()
-            .foregroundStyle(unmatchedVocabularyCount > 0 ? LearningTheme.amber : .primary)
+            .foregroundStyle(unmatchedVocabularyCount > 0 ? LearningTheme.warningOrange : .primary)
           Text(unmatchedVocabularyCount > 0 ? "Enable a lexicon to fill in definitions" : "All matched")
             .font(.caption2)
             .foregroundStyle(.tertiary)
@@ -260,7 +265,7 @@ struct LexiconManagementView: View {
           Button("Fill In Now") {
             rematchAllUnmatched()
           }
-          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.amber))
+          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.warningOrange))
           .disabled(isRematching || isImporting)
         }
       }
@@ -269,7 +274,7 @@ struct LexiconManagementView: View {
       .overlay(
         RoundedRectangle(cornerRadius: LearningTheme.cardCornerRadius, style: .continuous)
           .strokeBorder(
-            unmatchedVocabularyCount > 0 ? LearningTheme.amber.opacity(0.32) : Color.clear,
+            unmatchedVocabularyCount > 0 ? LearningTheme.warningOrange.opacity(0.32) : Color.clear,
             lineWidth: LearningTheme.hairlineWidth
           )
       )
@@ -324,7 +329,7 @@ struct LexiconManagementView: View {
                 .foregroundStyle(.secondary)
             }
             if let fraction = importProgress?.estimatedFraction {
-              HairlineProgressBar(progress: fraction, tint: LearningTheme.accent, height: 4)
+              HairlineProgressBar(progress: fraction, tint: LearningTheme.primaryAccent(for: visualStyle), height: 4)
             } else {
               ProgressView()
                 .controlSize(.small)
@@ -341,7 +346,7 @@ struct LexiconManagementView: View {
 
       if let statusBanner {
         LearningBanner(kind: .success, message: statusBanner) {
-          withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+          withAnimation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion)) {
             self.statusBanner = nil
           }
         }
@@ -349,14 +354,14 @@ struct LexiconManagementView: View {
 
       if let errorBanner {
         LearningBanner(kind: .error, message: errorBanner) {
-          withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+          withAnimation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion)) {
             self.errorBanner = nil
           }
         }
       }
     }
     .animation(
-      LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion),
+      LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion),
       value: LexiconBannerState(importing: isImporting, status: statusBanner, error: errorBanner)
     )
   }
@@ -384,12 +389,12 @@ struct LexiconManagementView: View {
             },
             onStartWordbook: onStartWordbook,
             onMovePrevious: {
-              withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+              withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
                 repository.lexiconSourceRepository.moveLexiconPriority(source, delta: -1)
               }
             },
             onMoveNext: {
-              withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+              withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
                 repository.lexiconSourceRepository.moveLexiconPriority(source, delta: 1)
               }
             },
@@ -441,7 +446,7 @@ struct LexiconManagementView: View {
           let toIndex = sources.firstIndex(where: { $0.id == targetId }) else {
       return
     }
-    withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.drop, reduceMotion: reduceMotion)) {
       sources.move(
         fromOffsets: IndexSet(integer: fromIndex),
         toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex
@@ -457,7 +462,7 @@ struct LexiconManagementView: View {
           let toIndex = orderedIds.firstIndex(of: targetId.uuidString) else {
       return
     }
-    withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.drop, reduceMotion: reduceMotion)) {
       orderedIds.move(
         fromOffsets: IndexSet(integer: fromIndex),
         toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex

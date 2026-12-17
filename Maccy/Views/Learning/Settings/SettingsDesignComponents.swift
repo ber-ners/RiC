@@ -4,6 +4,7 @@ import SwiftUI
 
 /// 统一设置页滚动容器：统一标准布局与窗口宽度自适应。
 struct SettingsPageScrollContainer<Content: View>: View {
+  @Environment(\.learningVisualStyle) private var visualStyle
   @ViewBuilder let content: () -> Content
 
   var body: some View {
@@ -18,10 +19,11 @@ struct SettingsPageScrollContainer<Content: View>: View {
       .padding(.bottom, 28)
     }
     .scrollIndicators(.hidden)
+    .tint(LearningTheme.primaryAccent(for: visualStyle))
   }
 }
 
-/// 统一设置分组卡片：保留克制的深色粉雾玻璃与三主题自适应表面，避免多层卡片嵌套。
+/// 统一设置分组卡片：Margin 表面 + 细线描边，避免多层卡片嵌套。
 struct SettingsSectionCard<Trailing: View, Content: View>: View {
   @Environment(\.learningVisualStyle) private var visualStyle
 
@@ -100,30 +102,11 @@ struct SettingsSectionCard<Trailing: View, Content: View>: View {
       .padding(.vertical, 8)
     }
     .background {
-      if visualStyle.isGlassAmbient {
-        ZStack {
-          // 静态磨砂近似，避免设置页切换时逐帧离屏材质采样。
-          shape.fill(Color.white.opacity(0.10))
-          shape.fill(LearningTheme.surfaceCardFill(for: visualStyle))
-          shape.fill(
-            LinearGradient(
-              colors: [
-                Color.white.opacity(0.035),
-                Color(red: 0.94, green: 0.72, blue: 0.84).opacity(0.018),
-                Color.clear
-              ],
-              startPoint: .topLeading,
-              endPoint: .bottomTrailing
-            )
-          )
-        }
-      } else {
-        shape.fill(LearningTheme.surfaceCardFill(for: visualStyle))
-      }
+      shape.fill(LearningTheme.surfaceCardFill(for: visualStyle))
     }
     .overlay(
       shape.strokeBorder(
-        LearningTheme.cardRimGradient(for: visualStyle),
+        LearningTheme.hairline(for: visualStyle, elevated: true),
         lineWidth: LearningTheme.thinBorderWidth
       )
     )
@@ -136,7 +119,7 @@ struct SettingsCardDivider: View {
 
   var body: some View {
     Rectangle()
-      .fill(LearningTheme.columnSeparatorColor(for: visualStyle))
+      .fill(LearningTheme.hairline(for: visualStyle))
       .frame(height: 0.75)
   }
 }
@@ -147,7 +130,7 @@ struct SettingsRowDivider: View {
 
   var body: some View {
     Rectangle()
-      .fill(LearningTheme.columnSeparatorColor(for: visualStyle).opacity(0.72))
+      .fill(LearningTheme.hairline(for: visualStyle).opacity(0.72))
       .frame(height: 0.5)
   }
 }
@@ -237,7 +220,10 @@ struct SettingsStepperRow: View {
 /// 简短补充说明 Popover 按钮。
 struct SettingsInfoPopoverButton: View {
   let text: String
+  @Environment(\.learningVisualStyle) private var visualStyle
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isPresented = false
+  @State private var isHovered = false
 
   var body: some View {
     Button {
@@ -245,10 +231,34 @@ struct SettingsInfoPopoverButton: View {
     } label: {
       Image(systemName: "info.circle")
         .font(.system(size: 11.5))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(
+          isPresented
+            ? LearningTheme.primaryAccent(for: visualStyle)
+            : (isHovered ? LearningTheme.sectionAccent(for: visualStyle) : Color.secondary)
+        )
+        .frame(width: 18, height: 18)
+        .background(
+          Circle().fill(
+            isHovered || isPresented
+              ? LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: true)
+              : Color.clear
+          )
+        )
+        .overlay(
+          Circle().strokeBorder(
+            isPresented
+              ? LearningTheme.controlSurfaceBorder(for: visualStyle, isFocused: true)
+              : Color.clear,
+            lineWidth: LearningTheme.thinBorderWidth
+          )
+        )
+        .contentShape(Circle())
     }
     .buttonStyle(.plain)
     .help("View Details")
+    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
+    .animation(LearningMotion.resolve(LearningMotion.focus, reduceMotion: reduceMotion), value: isPresented)
+    .onHover { isHovered = $0 }
     .popover(isPresented: $isPresented, arrowEdge: .top) {
       Text(text)
         .font(.callout)
@@ -271,8 +281,8 @@ struct SettingsStatusPill: View {
 
     var color: Color {
       switch self {
-      case .positive: return Color(red: 0.34, green: 0.72, blue: 0.52)
-      case .warning: return LearningTheme.amber
+      case .positive: return LearningTheme.pomodoroGreen
+      case .warning: return LearningTheme.warningOrange
       case .error: return LearningTheme.coral
       case .neutral: return .secondary
       case .accent: return LearningTheme.accent

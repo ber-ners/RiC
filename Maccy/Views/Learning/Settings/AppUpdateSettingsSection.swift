@@ -158,12 +158,12 @@ struct AppUpdateSettingsSection: View {
 
   private var statusColor: Color {
     switch model.state {
-    case .verified: return Color(red: 0.34, green: 0.72, blue: 0.52)
+    case .verified: return LearningTheme.pomodoroGreen
     case .shaMismatch, .checkFailed, .downloadFailed, .installFailed, .notWritable, .rateLimited:
       return LearningTheme.coral
-    case .installedNewer: return LearningTheme.amber
+    case .installedNewer: return LearningTheme.warningOrange
     case .updateAvailable, .noDigest, .downloading, .installing:
-      return LearningTheme.sectionAccent(for: visualStyle)
+      return LearningTheme.primaryAccent(for: visualStyle)
     case .idle, .checking, .upToDate: return .secondary
     }
   }

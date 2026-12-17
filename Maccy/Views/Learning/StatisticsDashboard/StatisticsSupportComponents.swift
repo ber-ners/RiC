@@ -57,12 +57,55 @@ struct ActivityCalendarLayout: Layout {
   }
 }
 
+/// 指标单元格标签：语义色圆点 + 次级文字（Margin 风格）。
+struct StatisticsMetricLabel: View {
+  let text: String
+  var tint: Color = .secondary
+
+  var body: some View {
+    HStack(spacing: 5) {
+      Circle()
+        .fill(tint)
+        .frame(width: 5, height: 5)
+      Text(text)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+  }
+}
+
+/// 指标条嵌套表面卡片：hairline 细边 + nestedOverlay 填充。
+struct StatisticsMetricCardModifier: ViewModifier {
+  @Environment(\.learningVisualStyle) private var visualStyle
+
+  func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
+    content
+      .padding(.horizontal, 12)
+      .padding(.vertical, 9)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(shape.fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.05)))
+      .overlay(
+        shape.strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+      )
+  }
+}
+
+extension View {
+  func statisticsMetricCard() -> some View {
+    modifier(StatisticsMetricCardModifier())
+  }
+}
+
 /// 独立更新学习时长单元格，避免整个统计页与 Swift Charts 每秒重建。
 struct StudyDurationCell: View {
   let label: String
   let baseSeconds: Int
   var liveSince: Date? = nil
   var includesLiveTime = true
+  var tint: Color = LearningTheme.accent
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var studyTracker = StudyTimeTracker.shared
 
@@ -74,19 +117,16 @@ struct StudyDurationCell: View {
     }
     let total = baseSeconds + liveSeconds
     VStack(alignment: .leading, spacing: 4) {
-      Text(label)
-        .font(.caption)
-        .foregroundStyle(.secondary)
+      StatisticsMetricLabel(text: label, tint: tint)
       Text(StatisticsDashboardView.formatDurationText(seconds: total))
-        .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
-        .foregroundStyle(.primary)
-        .contentTransition(.numericText())
-        .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: total)
+        .font(StatisticsDashboardView.metricValueFont)
+        .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+        .contentTransition(.numericText(value: Double(total)))
+        .animation(LearningMotion.resolve(LearningMotion.digitFlip, reduceMotion: reduceMotion), value: total)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
     }
-    .padding(.horizontal, 14)
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .statisticsMetricCard()
   }
 }
 
@@ -127,19 +167,30 @@ struct DayChevronButton: View {
   let isEnabled: Bool
   let action: () -> Void
 
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var isHovered = false
 
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
     Button(action: action) {
       Image(systemName: systemImage)
         .font(.system(size: 10, weight: .semibold))
-        .frame(width: 22, height: 22)
+        .frame(width: 24, height: 24)
         .background(
-          Color.primary.opacity(isEnabled && isHovered ? 0.10 : 0.05),
-          in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+          shape.fill(
+            isEnabled
+              ? LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isHovered)
+              : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.03)
+          )
         )
-        .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .overlay(
+          shape.strokeBorder(
+            LearningTheme.hairline(for: visualStyle, elevated: isHovered && isEnabled),
+            lineWidth: LearningTheme.thinBorderWidth
+          )
+        )
+        .contentShape(shape)
     }
     .buttonStyle(DayChevronPressStyle(isEnabled: isEnabled, reduceMotion: reduceMotion))
     .foregroundStyle(isEnabled ? (isHovered ? .primary : .secondary) : .quaternary)
@@ -161,7 +212,7 @@ struct DayChevronPressStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .scaleEffect(!reduceMotion && isEnabled && configuration.isPressed ? 0.92 : 1.0)
-      .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: configuration.isPressed)
+      .animation(LearningMotion.resolve(LearningMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
   }
 }
 

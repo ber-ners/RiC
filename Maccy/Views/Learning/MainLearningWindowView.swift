@@ -24,8 +24,8 @@ enum MainNavigationSection: String, CaseIterable, Identifiable {
   }
 }
 
-/// 独立主学习窗口（双风格切换：黑粉工作台 / 精读一体工作台）：
-/// 左侧深色锚定导航栏（带强调色竖条选中指示 + 底部一键风格切换与捕获状态条）+ 右侧纯净高对比工作区。
+/// 独立主学习窗口（Margin 三皮肤：曜石深色 / 磨砂玻璃 / 纸感浅色）：
+/// 左侧锚定导航栏（Margin 嵌套层选中胶囊 + 底部风格切换与捕获状态条）+ 右侧低噪工作区。
 struct MainLearningWindowView: View {
   @Binding var selectedSection: MainNavigationSection
   @Binding var selectedVocabularyId: UUID?
@@ -47,8 +47,9 @@ struct MainLearningWindowView: View {
   @Default(.learningVisualStyle) private var visualStyle
 
   @Namespace private var sidebarSelectionNamespace
+  @State private var isSidebarToggleHovered = false
 
-  private let sidebarWidth: CGFloat = 192
+  private let sidebarWidth: CGFloat = 204
 
   init(
     selectedSection: Binding<MainNavigationSection>,
@@ -85,15 +86,15 @@ struct MainLearningWindowView: View {
               .font(.callout)
               .frame(maxWidth: .infinity, alignment: .leading)
               .padding(12)
-              .background(.orange.opacity(0.14))
+              .background(LearningTheme.amber.opacity(0.14))
           }
         }
     }
     .background(LearningCanvasBackdrop(style: visualStyle).ignoresSafeArea())
     // 侧栏与风格切换都由调用点的 withAnimation 显式驱动，这里不再叠加 value 动画。
     .environment(\.learningVisualStyle, visualStyle)
-    .tint(visualStyle.isDarkCanvas ? LearningTheme.darkAccent : nil)
-    .accentColor(visualStyle.isDarkCanvas ? LearningTheme.darkAccent : nil)
+    .tint(LearningTheme.primaryAccent(for: visualStyle))
+    .accentColor(LearningTheme.primaryAccent(for: visualStyle))
     .preferredColorScheme(visualStyle.preferredColorScheme)
     .scrollIndicators(.hidden)
     .frame(minWidth: 980, minHeight: 640)
@@ -102,10 +103,28 @@ struct MainLearningWindowView: View {
         Button {
           toggleSidebar()
         } label: {
+          let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
           Image(systemName: "sidebar.left")
+            .padding(.horizontal, 5)
+            .padding(.vertical, 3)
+            .background(
+              shape.fill(
+                LearningTheme.nestedOverlay(
+                  for: visualStyle,
+                  alpha: isSidebarToggleHovered ? 0.08 : 0
+                )
+              )
+            )
+            .contentShape(shape)
         }
+        .buttonStyle(MarginPressButtonStyle(scale: 0.94, opacity: 0.85))
         .keyboardShortcut("s", modifiers: [.command, .control])
         .accessibilityLabel(isSidebarVisible ? "Hide Sidebar" : "Show Sidebar")
+        .onHover { hovering in
+          withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+            isSidebarToggleHovered = hovering
+          }
+        }
       }
     }
     .onAppear {
@@ -148,7 +167,7 @@ struct MainLearningWindowView: View {
   }
 
   private func toggleSidebar() {
-    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
       isSidebarVisible.toggle()
     }
   }
@@ -202,7 +221,7 @@ struct MainLearningWindowView: View {
       visualStyle: visualStyle,
       selectionNamespace: sidebarSelectionNamespace
     ) {
-      withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
         selectedSection = section
       }
     }
@@ -210,9 +229,9 @@ struct MainLearningWindowView: View {
 
   private var sidebarFooter: some View {
     VStack(spacing: 7) {
-      if !visualStyle.isGlassAmbient {
-        Divider()
-      }
+      Rectangle()
+        .fill(LearningTheme.sidebarSeparator(for: visualStyle))
+        .frame(height: 0.75)
 
       SidebarStyleSwitcher(selection: $visualStyle)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -240,13 +259,15 @@ struct MainLearningWindowView: View {
         ReviewSessionView(
           scope: selectedSection == .wordbook ? .wordbook : .dailyCapture,
           onNavigateToVocabulary: { vocabId in
-            withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+            withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
               selectedVocabularyId = vocabId
               selectedSection = .vocabulary
             }
           },
           onChooseWordbook: {
-            selectedSection = .lexicons
+            withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
+              selectedSection = .lexicons
+            }
           },
           dailyReviewPlan: reviewPlan,
           onRefreshDailyReview: refreshDueCount
@@ -255,7 +276,7 @@ struct MainLearningWindowView: View {
         .transition(.opacity)
       case .lexicons:
         LexiconManagementView(onStartWordbook: {
-          withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+          withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
             selectedSection = .wordbook
           }
         })
@@ -263,7 +284,7 @@ struct MainLearningWindowView: View {
       case .statistics:
         StatisticsDashboardView(
           onNavigateToVocabularyDay: { date in
-            withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+            withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
               selectedVocabularyId = nil
               requestedVocabularyDay = Calendar.current.startOfDay(for: date)
               selectedSection = .vocabulary
@@ -274,12 +295,12 @@ struct MainLearningWindowView: View {
       case .settings:
         LearningSettingsView(
           onStartWordbook: {
-            withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+            withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
               selectedSection = .wordbook
             }
           },
           onStartReview: {
-            withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+            withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
               selectedSection = .review
             }
           },
@@ -306,18 +327,15 @@ private struct SidebarNavigationRow: View {
   @State private var isHovered = false
 
   var body: some View {
-    let isDark = visualStyle.isDarkCanvas
     let rowShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
     let activeForeground = LearningTheme.sidebarSelectedForeground(for: visualStyle)
-    let inactiveForeground = isDark
-      ? Color.white.opacity(isHovered ? 0.88 : 0.64)
-      : Color(red: 0.059, green: 0.098, blue: 0.149).opacity(isHovered ? 0.90 : 0.66)
+    let inactiveForeground = LearningTheme.primaryText(for: visualStyle).opacity(isHovered ? 0.92 : 0.68)
 
     Button(action: onSelect) {
       HStack(spacing: 9) {
         Image(systemName: section.systemImage)
           .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-          .foregroundStyle(isSelected ? activeForeground : inactiveForeground.opacity(0.88))
+          .foregroundStyle(isSelected ? activeForeground : inactiveForeground.opacity(0.86))
           .frame(width: 18, alignment: .center)
 
         Text(section.localizedTitle)
@@ -329,20 +347,12 @@ private struct SidebarNavigationRow: View {
         if section == .review, let count = reviewCount, count > 0 {
           Text("\(count)")
             .font(.system(size: 11, weight: .semibold).monospacedDigit())
-            .foregroundStyle(
-              isSelected
-                ? activeForeground
-                : (isDark ? Color.white.opacity(0.62) : Color.black.opacity(0.56))
-            )
+            .foregroundStyle(isSelected ? activeForeground : inactiveForeground.opacity(0.78))
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
             .background(
               Capsule()
-                .fill(
-                  isDark
-                    ? Color.white.opacity(isSelected ? 0.14 : 0.08)
-                    : (isSelected ? LearningTheme.deepJade.opacity(0.14) : Color.black.opacity(0.06))
-                )
+                .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: isSelected ? 0.14 : 0.08))
             )
         }
       }
@@ -350,21 +360,25 @@ private struct SidebarNavigationRow: View {
       .padding(.trailing, 10)
       .padding(.vertical, 8.5)
       .background {
-        if isSelected {
-          ZStack(alignment: .leading) {
-            rowShape.fill(LearningTheme.sidebarSelectedFill(for: visualStyle))
-            rowShape.strokeBorder(
-              isDark ? Color.white.opacity(0.07) : LearningTheme.deepJade.opacity(0.16),
-              lineWidth: 0.5
-            )
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-              .fill(LearningTheme.sidebarAccentBar(for: visualStyle))
-              .frame(width: 3, height: 18)
-              .padding(.leading, 1)
+        ZStack(alignment: .leading) {
+          if isHovered && !isSelected {
+            rowShape
+              .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.05))
           }
-          .matchedGeometryEffect(id: "WorkbenchSidebarSelectionPill", in: selectionNamespace)
-        } else if isHovered {
-          rowShape.fill(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.045))
+          if isSelected {
+            ZStack(alignment: .leading) {
+              rowShape.fill(LearningTheme.sidebarSelectedFill(for: visualStyle))
+              rowShape.strokeBorder(
+                LearningTheme.hairline(for: visualStyle, elevated: true),
+                lineWidth: 0.5
+              )
+              RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(LearningTheme.sidebarAccentBar(for: visualStyle))
+                .frame(width: 3, height: 18)
+                .padding(.leading, 1)
+            }
+            .matchedGeometryEffect(id: "WorkbenchSidebarSelectionPill", in: selectionNamespace)
+          }
         }
       }
       .contentShape(rowShape)
@@ -396,20 +410,32 @@ private struct SidebarStyleSwitcher: View {
         let isHovered = hoveredStyle == style
 
         Button {
-          withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+          withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
             selection = style
           }
         } label: {
-          Image(systemName: style.isDarkCanvas ? style.systemImage : "sun.max")
-            .font(.system(size: 12, weight: .medium))
+          Image(systemName: style.systemImage)
+            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
             .foregroundStyle(
-              isSelected ? LearningTheme.sectionAccent(for: selection) : Color.primary.opacity(isHovered ? 0.85 : 0.48)
+              isSelected
+                ? LearningTheme.accentBadgeForeground(for: selection)
+                : LearningTheme.secondaryText(for: selection).opacity(isHovered ? 0.92 : 0.72)
             )
             .frame(width: 28, height: 24)
             .background {
+              if isHovered && !isSelected {
+                thumbShape
+                  .fill(LearningTheme.nestedOverlay(for: selection, alpha: 0.06))
+              }
               if isSelected {
                 thumbShape
                   .fill(LearningTheme.accentBadgeFill(for: selection))
+                  .overlay(
+                    thumbShape.strokeBorder(
+                      LearningTheme.accentBadgeBorder(for: selection),
+                      lineWidth: 0.5
+                    )
+                  )
                   .matchedGeometryEffect(id: "SidebarStyleThumb", in: styleThumbNamespace)
               }
             }
@@ -431,43 +457,61 @@ private struct SidebarStyleSwitcher: View {
       LearningTheme.sidebarFooterPillFill(for: selection),
       in: RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius)
     )
+    .overlay(
+      RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius)
+        .strokeBorder(LearningTheme.hairline(for: selection), lineWidth: 0.5)
+    )
   }
 }
 
 private struct SidebarStudyTimerStatus: View {
   let visualStyle: LearningVisualStyle
 
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var studyTracker = StudyTimeTracker.shared
+  @State private var isStopHovered = false
 
   var body: some View {
     if studyTracker.isRunning {
+      let runningTint = studyTracker.isFocusPaused ? LearningTheme.amber : LearningTheme.sectionAccent(for: visualStyle)
       Button {
         _ = studyTracker.stopAndSaveFocusTimer()
       } label: {
         HStack(spacing: 5) {
           Image(systemName: "stop.circle")
-            .font(.system(size: 13))
+            .font(.system(size: 12.5))
           duration(studyTracker.formattedElapsed)
         }
-        .foregroundStyle(
-          studyTracker.isFocusPaused ? LearningTheme.amber : LearningTheme.sectionAccent(for: visualStyle)
-        )
-        .padding(.horizontal, 6)
+        .foregroundStyle(runningTint.opacity(isStopHovered ? 1 : 0.86))
+        .padding(.horizontal, 7)
         .frame(height: 28)
-        .contentShape(Rectangle())
+        .background(
+          LearningTheme.nestedOverlay(for: visualStyle, alpha: isStopHovered ? 0.08 : 0),
+          in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous))
       }
-      .buttonStyle(.plain)
+      .buttonStyle(MarginPressButtonStyle(scale: 0.95, opacity: 0.88))
       .help("Stop Timer and Save This Study Session")
       .accessibilityLabel("Stop Timer and Save This Study Session")
       .accessibilityValue(studyTracker.autoStatusLabel)
+      .onHover { hovering in
+        withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+          isStopHovered = hovering
+        }
+      }
     } else if studyTracker.isAutoTrackingActive || studyTracker.isAutoPausedForIdle {
       HStack(spacing: 5) {
         Image(systemName: studyTracker.isAutoPausedForIdle ? "pause.circle" : "clock")
-          .font(.system(size: 13))
+          .font(.system(size: 12.5))
         duration(studyTracker.formattedLiveSession)
       }
-      .padding(.horizontal, 6)
-      .foregroundStyle(studyTracker.isAutoPausedForIdle ? LearningTheme.amber : .secondary)
+      .padding(.horizontal, 7)
+      .foregroundStyle(
+        studyTracker.isAutoPausedForIdle
+          ? LearningTheme.amber.opacity(0.9)
+          : LearningTheme.secondaryText(for: visualStyle)
+      )
       .help(studyTracker.autoStatusLabel)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(studyTracker.autoStatusLabel)
@@ -496,7 +540,7 @@ private struct SidebarCaptureControl: View {
     let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius)
 
     Button {
-      withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+      withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
         capturePaused.toggle()
       }
     } label: {
@@ -504,10 +548,19 @@ private struct SidebarCaptureControl: View {
         .font(.system(size: 14, weight: .medium))
         .foregroundStyle(tint)
         .frame(width: 28, height: 28)
-        .background(tint.opacity(isHovered ? 0.20 : 0.10), in: shape)
+        .background(
+          tint.opacity(isHovered ? 0.20 : 0.10),
+          in: shape
+        )
+        .overlay(
+          shape.strokeBorder(
+            tint.opacity(isHovered ? 0.34 : 0.20),
+            lineWidth: 0.5
+          )
+        )
         .contentShape(shape)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(MarginPressButtonStyle(scale: 0.95, opacity: 0.9))
     .help(action)
     .accessibilityLabel(action)
     .accessibilityValue(status)

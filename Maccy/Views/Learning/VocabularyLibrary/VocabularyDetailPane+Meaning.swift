@@ -12,6 +12,8 @@ extension VocabularyDetailPane {
   var meaningAndNoteSection: some View {
     let hasMeaning = !meaningDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
 
     return VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
@@ -35,9 +37,7 @@ extension VocabularyDetailPane {
               Label(vocabulary.aiEnrichedAt != nil ? "Re-Analyze with AI" : "AI Analysis", systemImage: "sparkles")
             }
           }
-          .buttonStyle(.plain)
-          .font(.caption)
-          .foregroundStyle(accent)
+          .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
           .disabled(isEnrichingWithAI)
         }
 
@@ -46,21 +46,17 @@ extension VocabularyDetailPane {
             flushDraftsImmediately()
             onRequestManualBind()
           }
-          .buttonStyle(.plain)
-          .font(.caption)
-          .foregroundStyle(.secondary)
+          .buttonStyle(LearningGlassPillButtonStyle())
         } else if vocabulary.resolvedMatchStatus != .unmatched {
           Button("Switch Match") {
             flushDraftsImmediately()
             onRequestManualBind()
           }
-          .buttonStyle(.plain)
-          .font(.caption)
-          .foregroundStyle(.secondary)
+          .buttonStyle(LearningGlassPillButtonStyle())
         }
 
         Button(isEditingMeaning ? "Done" : "Edit") {
-          withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+          withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
             if isEditingMeaning {
               flushDraftsImmediately()
               isMeaningFieldFocused = false
@@ -71,9 +67,7 @@ extension VocabularyDetailPane {
             }
           }
         }
-        .buttonStyle(.plain)
-        .font(.caption.weight(.medium))
-        .foregroundStyle(accent)
+        .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
       }
 
       if isEditingMeaning {
@@ -84,10 +78,10 @@ extension VocabularyDetailPane {
           .focused($isMeaningFieldFocused)
           .frame(minHeight: 72, maxHeight: 160)
           .padding(8)
-          .background(LearningTheme.nestedSurfaceFill(for: visualStyle), in: RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous))
+          .background(LearningTheme.controlSurfaceFill(for: visualStyle), in: RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous))
           .overlay(
             RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-              .strokeBorder(accent.opacity(0.55), lineWidth: 1)
+              .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle, isFocused: true), lineWidth: LearningTheme.hairlineWidth)
           )
           .onChange(of: meaningDraft) { _, _ in
             scheduleDebouncedSave()
@@ -106,7 +100,7 @@ extension VocabularyDetailPane {
               Text(String(format: "✦ %@: %@", String(describing: isSentence ? "Sentence Pattern" : "Word Structure"), String(describing: breakdown)))
                 .font(.callout)
                 .lineSpacing(4)
-                .foregroundStyle(Color.white.opacity(0.76))
+                .foregroundStyle(primaryText.opacity(0.82))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -118,13 +112,13 @@ extension VocabularyDetailPane {
             )
             .overlay(
               RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(LearningTheme.nestedSurfaceBorder(for: visualStyle), lineWidth: 0.75)
+                .strokeBorder(LearningTheme.nestedSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
             )
           } else {
             Text(String(format: "%@: %@", String(describing: isSentence ? "Sentence Pattern" : "Word Structure"), String(describing: breakdown)))
               .font(.callout)
               .lineSpacing(4.5)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
               .textSelection(.enabled)
               .fixedSize(horizontal: false, vertical: true)
           }
@@ -138,7 +132,7 @@ extension VocabularyDetailPane {
       } else if vocabulary.resolvedMatchStatus != .unmatched {
         Text("No definition yet")
           .font(.callout)
-          .foregroundStyle(.tertiary)
+          .foregroundStyle(secondaryText.opacity(0.7))
       }
 
       if vocabulary.resolvedMatchStatus == .unmatched && !hasMeaning {
@@ -153,13 +147,15 @@ extension VocabularyDetailPane {
   var unmatchedCandidateSection: some View {
     let hasConfiguredAI = apiKeyStore.hasConfiguredKey
     let slateColor = LearningTheme.adaptiveSlate(for: colorScheme)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
 
     return VStack(alignment: .leading, spacing: 10) {
-      // 顶部精简操作条：统一液态玻璃胶囊风格
+      // 顶部精简操作条：Margin 玻璃胶囊
       WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
         Text(isSentence ? "No full-sentence definition yet. Get an offline translation or AI analysis." : (phraseBreakdowns.isEmpty ? "No local dictionary definition" : "Phrase Breakdown & Definition Fill-In"))
           .font(.caption.weight(.medium))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(secondaryText)
           .padding(.trailing, 4)
 
         Button {
@@ -217,12 +213,12 @@ extension VocabularyDetailPane {
             .controlSize(.small)
           Text(String(format: "Requesting DeepSeek analysis of “%@”…", String(describing: vocabulary.displayWord)))
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(secondaryText)
         }
       } else if let err = aiEnrichError {
         Label(err, systemImage: err.contains("API Key") ? "info.circle" : "exclamationmark.triangle.fill")
           .font(.caption)
-          .foregroundStyle(err.contains("API Key") ? .secondary : LearningTheme.coral)
+          .foregroundStyle(err.contains("API Key") ? AnyShapeStyle(secondaryText) : AnyShapeStyle(LearningTheme.coral))
       }
 
       // 兜底 1：Apple 系统离线翻译结果（macOS 15+）
@@ -232,7 +228,7 @@ extension VocabularyDetailPane {
             SubtleTagPill("System Offline Translation", tint: LearningTheme.softBlue, systemImage: "translate")
             Text(translated)
               .font(.callout)
-              .foregroundStyle(.primary)
+              .foregroundStyle(primaryText)
               .textSelection(.enabled)
           }
           Spacer(minLength: 6)
@@ -246,7 +242,7 @@ extension VocabularyDetailPane {
       } else if let transErr = offlineTranslationError {
         Text(transErr)
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(secondaryText)
       }
 
       // 兜底 2：macOS 系统词典速览提权
@@ -257,7 +253,7 @@ extension VocabularyDetailPane {
             Text(dictPreview)
               .font(.caption)
               .lineSpacing(3)
-              .foregroundStyle(.primary.opacity(0.88))
+              .foregroundStyle(primaryText.opacity(0.88))
               .lineLimit(3)
               .textSelection(.enabled)
           }
@@ -278,7 +274,7 @@ extension VocabularyDetailPane {
             .controlSize(.small)
           Text("Searching local lexicon…")
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(secondaryText)
         }
         .padding(.vertical, 2)
       } else if !matchCandidates.isEmpty {
@@ -291,17 +287,18 @@ extension VocabularyDetailPane {
                 HStack(spacing: 6) {
                   Text(item.entry.word)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(primaryText)
                   if let p = item.entry.phonetic, !p.isEmpty {
                     Text("/\(Self.compactPhonetic(p))/")
                       .font(.caption2)
-                      .foregroundStyle(.secondary)
+                      .foregroundStyle(secondaryText)
                   }
                   SubtleTagPill(item.sourceName, tint: LearningTheme.softBlue)
                 }
                 if let m = item.entry.meaning, !m.isEmpty {
                   Text(m.replacingOccurrences(of: "\n", with: " "))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                     .lineLimit(2)
                 }
               }
@@ -313,9 +310,9 @@ extension VocabularyDetailPane {
               } label: {
                 Image(systemName: isPlaying ? "stop.fill" : "speaker.wave.1")
                   .font(.caption)
-                  .foregroundStyle(isPlaying ? slateColor : .secondary)
+                  .foregroundStyle(isPlaying ? slateColor : secondaryText)
               }
-              .buttonStyle(.plain)
+              .buttonStyle(MarginPressButtonStyle())
               .accessibilityLabel("Preview Pronunciation")
 
               Button("One-Tap Bind") {

@@ -73,9 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     Task {
       for await style in Defaults.updates(.learningVisualStyle) {
-        let appearance = Self.windowAppearance(for: style)
-        mainWindow?.appearance = appearance
-        popover?.appearance = appearance
+        applyAppearance(for: style)
       }
     }
 
@@ -148,7 +146,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     panel.behavior = .transient
     panel.animates = true
     panel.delegate = self
-    panel.appearance = Self.windowAppearance(for: Defaults[.learningVisualStyle])
+    let style = Defaults[.learningVisualStyle]
+    panel.appearance = Self.windowAppearance(for: style)
+    panel.contentViewController?.view.window?.isOpaque = !style.isGlassAmbient
     panel.contentViewController = NSHostingController(
       rootView: MenuBarPopoverView(
         onOpenMainWindow: { [weak self] in
@@ -306,8 +306,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     window.title = "RiC"
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
-    window.isOpaque = true
-    window.appearance = Self.windowAppearance(for: Defaults[.learningVisualStyle])
+    window.titlebarSeparatorStyle = .none
+    let style = Defaults[.learningVisualStyle]
+    window.isOpaque = !style.isGlassAmbient
+    window.backgroundColor = style.isGlassAmbient ? .clear : Self.windowBackground(for: style)
+    window.appearance = Self.windowAppearance(for: style)
     window.isMovableByWindowBackground = false
     window.setContentSize(NSSize(width: 1200, height: 760))
     window.minSize = NSSize(width: 980, height: 640)
@@ -324,6 +327,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
   private static func windowAppearance(for style: LearningVisualStyle) -> NSAppearance? {
     NSAppearance(named: style.isDarkCanvas ? .darkAqua : .aqua)
+  }
+
+  /// 窗口底色与皮肤对齐：玻璃皮肤透明以透出背后模糊，纯色皮肤使用画布色避免闪白。
+  private static func windowBackground(for style: LearningVisualStyle) -> NSColor {
+    switch style {
+    case .darkPink:
+      return NSColor(srgbRed: 36.0 / 255, green: 38.0 / 255, blue: 40.0 / 255, alpha: 1)
+    case .integratedReading:
+      return NSColor(srgbRed: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255, alpha: 1)
+    case .auroraPinkGlass:
+      return .clear
+    }
+  }
+
+  private func applyAppearance(for style: LearningVisualStyle) {
+    let appearance = Self.windowAppearance(for: style)
+    mainWindow?.appearance = appearance
+    mainWindow?.isOpaque = !style.isGlassAmbient
+    mainWindow?.backgroundColor = Self.windowBackground(for: style)
+    popover?.appearance = appearance
   }
 }
 

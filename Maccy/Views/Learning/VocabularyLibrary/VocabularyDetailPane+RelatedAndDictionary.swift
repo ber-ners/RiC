@@ -11,15 +11,18 @@ extension VocabularyDetailPane {
 
   var relatedWordsSection: some View {
     let collectedMap = collectedVocabByNormalizedWord
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+    let accent = LearningTheme.adaptiveSlate(for: colorScheme)
 
     return VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 6) {
         Text("Word Family & Related Words")
           .font(.caption.weight(.semibold))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(secondaryText)
         Text("\(relatedWords.count)")
           .font(.caption2.monospacedDigit())
-          .foregroundStyle(.tertiary)
+          .foregroundStyle(secondaryText.opacity(0.7))
         Spacer()
       }
 
@@ -34,13 +37,14 @@ extension VocabularyDetailPane {
             .frame(width: 56, alignment: .trailing)
         }
         .font(.caption2.weight(.semibold))
-        .foregroundStyle(.tertiary)
+        .foregroundStyle(secondaryText.opacity(0.75))
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(Color.primary.opacity(0.03))
+        .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.04))
 
-        Divider()
-          .opacity(0.6)
+        Rectangle()
+          .fill(LearningTheme.hairline(for: visualStyle))
+          .frame(height: LearningTheme.thinBorderWidth)
 
         ForEach(Array(relatedWords.enumerated()), id: \.element.id) { index, item in
           let existingId = collectedMap[item.entry.normalizedWord.lowercased()]
@@ -51,13 +55,13 @@ extension VocabularyDetailPane {
             HStack(spacing: 5) {
               Text(item.word)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(primaryText)
                 .lineLimit(1)
 
               if let pos = item.pos, !pos.isEmpty {
                 Text(pos)
                   .font(.system(size: 10, weight: .medium, design: .monospaced))
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(secondaryText)
               }
 
               Spacer(minLength: 2)
@@ -72,16 +76,16 @@ extension VocabularyDetailPane {
               } label: {
                 Image(systemName: isPlaying ? "stop.fill" : "speaker.wave.1")
                   .font(.system(size: 10))
-                  .foregroundStyle(isPlaying ? LearningTheme.adaptiveSlate(for: colorScheme) : Color(nsColor: .tertiaryLabelColor))
+                  .foregroundStyle(isPlaying ? accent : secondaryText.opacity(0.75))
               }
-              .buttonStyle(.plain)
+              .buttonStyle(MarginPressButtonStyle())
               .accessibilityLabel(String(format: "Speak %@", String(describing: item.word)))
             }
             .frame(width: 155, alignment: .leading)
 
             Text(item.meaning)
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
               .lineLimit(2)
               .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -90,9 +94,9 @@ extension VocabularyDetailPane {
                 Button("View") {
                   onSelectVocabulary(existingId)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MarginPressButtonStyle())
                 .font(.caption.weight(.medium))
-                .foregroundStyle(LearningTheme.adaptiveSlate(for: colorScheme))
+                .foregroundStyle(accent)
               } else {
                 Button("+ Collect") {
                   let match = LexiconMatchResult(
@@ -108,9 +112,9 @@ extension VocabularyDetailPane {
                   )
                   if repository.persistenceError == nil { onSelectVocabulary(created.id) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MarginPressButtonStyle())
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(secondaryText)
               }
             }
             .frame(width: 56, alignment: .trailing)
@@ -119,15 +123,20 @@ extension VocabularyDetailPane {
           .padding(.vertical, 9)
 
           if index < relatedWords.count - 1 {
-            Divider()
-              .opacity(0.35)
+            Rectangle()
+              .fill(LearningTheme.hairline(for: visualStyle).opacity(0.7))
+              .frame(height: LearningTheme.thinBorderWidth)
               .padding(.leading, 12)
           }
         }
       }
       .background(
-        Color.primary.opacity(colorScheme == .dark ? 0.04 : 0.025),
+        LearningTheme.nestedSurfaceFill(for: visualStyle),
         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .strokeBorder(LearningTheme.nestedSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
       )
     }
   }
@@ -137,19 +146,19 @@ extension VocabularyDetailPane {
   func systemDictionarySection(formattedLines: [String]) -> some View {
     let visibleLines = isSystemDictionaryExpanded ? formattedLines : Array(formattedLines.prefix(3))
     let canExpand = formattedLines.count > 3
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
 
     return VStack(alignment: .leading, spacing: 8) {
       HStack {
         Text("System Dictionary Detailed Definition")
           .font(.caption.weight(.semibold))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(secondaryText)
         Spacer()
         Button("Open in Dictionary") {
           openSystemDictionaryApp()
         }
-        .buttonStyle(.plain)
-        .font(.caption2)
-        .foregroundStyle(LearningTheme.sectionAccent(for: visualStyle))
+        .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.sectionAccent(for: visualStyle)))
       }
 
       VStack(alignment: .leading, spacing: 6) {
@@ -157,7 +166,7 @@ extension VocabularyDetailPane {
           Text(line)
             .font(.callout)
             .lineSpacing(3.5)
-            .foregroundStyle(.primary.opacity(0.88))
+            .foregroundStyle(primaryText.opacity(0.88))
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -166,13 +175,11 @@ extension VocabularyDetailPane {
 
       if canExpand {
         Button(isSystemDictionaryExpanded ? "Collapse" : String(format: "Expand All %@ Definitions", String(describing: formattedLines.count))) {
-          withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+          withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
             isSystemDictionaryExpanded.toggle()
           }
         }
-        .buttonStyle(.plain)
-        .font(.caption.weight(.medium))
-        .foregroundStyle(LearningTheme.sectionAccent(for: visualStyle))
+        .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.sectionAccent(for: visualStyle)))
       }
     }
   }
@@ -181,6 +188,7 @@ extension VocabularyDetailPane {
 
   func learningArchiveExpandedContent(showHeader: Bool) -> some View {
     let sortedLogs = vocabulary.reviewLogs.sorted { $0.reviewedAt > $1.reviewedAt }
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
 
     return VStack(alignment: .leading, spacing: 12) {
       if showHeader {
@@ -191,7 +199,7 @@ extension VocabularyDetailPane {
           Spacer()
           Text(String(format: "%@ · encountered %@ times · reviewed %@ times", String(describing: vocabulary.resolvedFSRSState.displayName), String(describing: vocabulary.encounterCount), String(describing: vocabulary.reps)))
             .font(.caption2.monospacedDigit())
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(secondaryText.opacity(0.75))
         }
       }
 
@@ -221,18 +229,18 @@ extension VocabularyDetailPane {
         VStack(alignment: .leading, spacing: 5) {
           Text(String(format: "Recent Reviews (%@)", String(describing: sortedLogs.count)))
             .font(.caption2.weight(.medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(secondaryText)
 
           ForEach(sortedLogs.prefix(5), id: \.id) { log in
             HStack(spacing: 8) {
               SubtleTagPill(log.resolvedRating.title, tint: ratingTint(for: log.resolvedRating))
               Text(String(format: "S %.1f → %.1f days", log.stabilityBefore, log.stabilityAfter))
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(secondaryText)
               Spacer()
               Text(log.reviewedAt.formatted(date: .abbreviated, time: .shortened))
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(secondaryText.opacity(0.75))
             }
           }
         }
@@ -242,31 +250,32 @@ extension VocabularyDetailPane {
   }
 
   var learningArchiveDisclosure: some View {
-    VStack(alignment: .leading, spacing: 0) {
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    return VStack(alignment: .leading, spacing: 0) {
       Button {
-        withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+        withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
           isArchiveExpanded.toggle()
         }
       } label: {
         HStack(spacing: 8) {
           Image(systemName: isArchiveExpanded ? "chevron.down" : "chevron.right")
             .font(.system(size: 9.5, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(secondaryText)
             .frame(width: 10, alignment: .leading)
 
           Text("Learning Profile & Memory Data")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(secondaryText)
 
           Spacer()
 
           Text(String(format: "%@ · encountered %@ times · reviewed %@ times", String(describing: vocabulary.resolvedFSRSState.displayName), String(describing: vocabulary.encounterCount), String(describing: vocabulary.reps)))
             .font(.caption2.monospacedDigit())
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(secondaryText.opacity(0.75))
         }
         .contentShape(Rectangle())
       }
-      .buttonStyle(.plain)
+      .buttonStyle(MarginPressButtonStyle(scale: 0.985, opacity: 0.92))
 
       if isArchiveExpanded {
         learningArchiveExpandedContent(showHeader: false)

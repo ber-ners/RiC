@@ -20,7 +20,11 @@ extension VocabularyLibraryView {
     scopedMissingMeaningVocabs: [Vocabulary],
     hasConfiguredAI: Bool
   ) -> some View {
-    VStack(spacing: 8) {
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let hairline = LearningTheme.hairline(for: visualStyle)
+
+    return VStack(spacing: 8) {
       // 1. 日期范围切换控件（按天 / 全部 + 前后翻天 + 日历弹出）
       dateNavigationBar(scopedCount: scopedSnapshot.count, activeDays: activeDays, calendarActiveDays: calendarActiveDays)
         .padding(.horizontal, 12)
@@ -49,20 +53,19 @@ extension VocabularyLibraryView {
             }
           }
         } label: {
-          let accent = LearningTheme.sectionAccent(for: visualStyle)
           HStack(spacing: 4) {
             Image(systemName: "line.3.horizontal.decrease.circle")
               .font(.caption)
-              .foregroundStyle(selectedFilter == .all ? .secondary : accent)
+              .foregroundStyle(selectedFilter == .all ? secondaryText : accent)
             Text(selectedFilter.localizedTitle)
               .font(.caption.weight(selectedFilter == .all ? .regular : .semibold))
-              .foregroundStyle(selectedFilter == .all ? .primary : accent)
+              .foregroundStyle(selectedFilter == .all ? LearningTheme.primaryText(for: visualStyle) : accent)
             Text("\(cachedFilterCounts[selectedFilter] ?? 0)")
               .font(.caption2.monospacedDigit())
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
             Image(systemName: "chevron.down")
               .font(.system(size: 8.5, weight: .semibold))
-              .foregroundStyle(.tertiary)
+              .foregroundStyle(secondaryText.opacity(0.7))
           }
           .padding(.horizontal, 8)
           .padding(.vertical, 4)
@@ -70,15 +73,15 @@ extension VocabularyLibraryView {
             selectedFilter == .all
               ? LearningTheme.controlSurfaceFill(for: visualStyle)
               : LearningTheme.accentBadgeFill(for: visualStyle),
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+            in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
           )
           .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
               .strokeBorder(
                 selectedFilter == .all
                   ? LearningTheme.controlSurfaceBorder(for: visualStyle)
                   : LearningTheme.accentBadgeBorder(for: visualStyle),
-                lineWidth: 0.75
+                lineWidth: LearningTheme.thinBorderWidth
               )
           )
         }
@@ -103,14 +106,24 @@ extension VocabularyLibraryView {
           HStack(spacing: 4) {
             Image(systemName: "arrow.up.arrow.down")
               .font(.system(size: 10))
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
             Text(sortOption.localizedTitle)
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
           }
           .padding(.horizontal, 7)
           .padding(.vertical, 4)
-          .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+          .background(
+            LearningTheme.controlSurfaceFill(for: visualStyle),
+            in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+              .strokeBorder(
+                LearningTheme.controlSurfaceBorder(for: visualStyle),
+                lineWidth: LearningTheme.thinBorderWidth
+              )
+          )
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -125,16 +138,16 @@ extension VocabularyLibraryView {
               .controlSize(.mini)
             Text(batchAIStatusMessage ?? "Filling in with AI…")
               .font(.caption2)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
               .lineLimit(1)
             Spacer(minLength: 4)
           } else if let statusMsg = batchAIStatusMessage {
             Image(systemName: "sparkles")
               .font(.system(size: 10, weight: .semibold))
-              .foregroundStyle(.indigo)
+              .foregroundStyle(accent)
             Text(statusMsg)
               .font(.caption2)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
               .lineLimit(1)
             Spacer(minLength: 4)
             Button {
@@ -142,13 +155,13 @@ extension VocabularyLibraryView {
             } label: {
               Image(systemName: "xmark")
                 .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(secondaryText.opacity(0.75))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MarginPressButtonStyle())
           } else {
             Text(showBatchExtractBanner ? String(format: "%@ phrases ready for word extraction", String(describing: scopedUnmatchedPhraseCount)) : String(format: "%@ definitions to fill in", String(describing: scopedMissingMeaningVocabs.count)))
               .font(.caption2)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
               .lineLimit(1)
             Spacer(minLength: 4)
             if hasConfiguredAI && !scopedMissingMeaningVocabs.isEmpty {
@@ -157,30 +170,32 @@ extension VocabularyLibraryView {
               } label: {
                 Label("AI Fill-In", systemImage: "sparkles")
               }
-              .buttonStyle(.bordered)
-              .controlSize(.mini)
+              .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
             }
             if showBatchExtractBanner {
               Button("Sort") {
                 showBatchExtractSheet = true
               }
-              .buttonStyle(.bordered)
-              .controlSize(.mini)
+              .buttonStyle(LearningGlassPillButtonStyle())
             }
           }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(LearningTheme.controlSurfaceFill(for: visualStyle), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .background(
+          LearningTheme.controlSurfaceFill(for: visualStyle),
+          in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+        )
         .overlay(
-          RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: 0.75)
+          RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+            .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
         )
         .padding(.horizontal, 12)
       }
 
-      Divider()
-        .opacity(0.5)
+      Rectangle()
+        .fill(hairline)
+        .frame(height: LearningTheme.thinBorderWidth)
 
       // 4. 词表主体或友好空状态（使用 ScrollView + LazyVStack 彻底摆脱系统蓝底框选与强行白字覆盖）
       if filtered.isEmpty {
@@ -198,11 +213,11 @@ extension VocabularyLibraryView {
                 HStack {
                   Text(group.title)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.primary.opacity(0.68))
+                    .foregroundStyle(secondaryText)
                   Spacer()
                   Text(String(format: "%@ words", String(describing: group.items.count)))
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(Color.primary.opacity(0.45))
+                    .foregroundStyle(secondaryText.opacity(0.75))
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
@@ -249,6 +264,9 @@ extension VocabularyLibraryView {
   }
 
   func dateNavigationBar(scopedCount: Int, activeDays: [ActiveVocabularyDay], calendarActiveDays: [ActiveVocabularyDay]) -> some View {
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
     let modeBinding = Binding<VocabularyDateMode>(
       get: { dateScope.isAll ? .all : .byDay },
       set: { newMode in
@@ -274,8 +292,7 @@ extension VocabularyLibraryView {
           Button("Today") {
             dateScope = .day(todayStart)
           }
-          .buttonStyle(.bordered)
-          .controlSize(.mini)
+          .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
           .accessibilityLabel("Back to Today")
         }
       }
@@ -291,11 +308,21 @@ extension VocabularyLibraryView {
             Image(systemName: "chevron.left")
               .font(.system(size: 11, weight: .semibold))
               .frame(width: 26, height: 26)
-              .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+              .background(
+                LearningTheme.controlSurfaceFill(for: visualStyle),
+                in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+              )
+              .overlay(
+                RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+                  .strokeBorder(
+                    LearningTheme.controlSurfaceBorder(for: visualStyle),
+                    lineWidth: LearningTheme.thinBorderWidth
+                  )
+              )
               .contentShape(Rectangle())
           }
-          .buttonStyle(.plain)
-          .foregroundStyle(.primary.opacity(0.75))
+          .buttonStyle(MarginPressButtonStyle())
+          .foregroundStyle(primaryText.opacity(0.8))
           .accessibilityLabel("Previous Day")
 
           Button {
@@ -306,28 +333,34 @@ extension VocabularyLibraryView {
             HStack(spacing: 5) {
               Image(systemName: "calendar")
                 .font(.caption2)
-                .foregroundStyle(LearningTheme.sectionAccent(for: visualStyle))
+                .foregroundStyle(accent)
               Text(Self.shortDayTitle(for: selectedDay, calendar: calendar))
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(primaryText)
                 .lineLimit(1)
               Text(String(format: "(%@ words)", String(describing: scopedCount)))
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(secondaryText)
               Image(systemName: "chevron.down")
                 .font(.system(size: 8.5, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(secondaryText.opacity(0.7))
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4.5)
             .padding(.horizontal, 6)
-            .background(LearningTheme.controlSurfaceFill(for: visualStyle), in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+            .background(
+              LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: showDatePickerPopover),
+              in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius + 0.5, style: .continuous)
+            )
             .overlay(
-              RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: 0.75)
+              RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius + 0.5, style: .continuous)
+                .strokeBorder(
+                  LearningTheme.controlSurfaceBorder(for: visualStyle, isFocused: showDatePickerPopover),
+                  lineWidth: showDatePickerPopover ? LearningTheme.hairlineWidth : LearningTheme.thinBorderWidth
+                )
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(MarginPressButtonStyle())
           .popover(isPresented: $showDatePickerPopover, arrowEdge: .bottom) {
             VocabularyDatePickerPopover(
               selectedDay: selectedDay,
@@ -348,11 +381,21 @@ extension VocabularyLibraryView {
             Image(systemName: "chevron.right")
               .font(.system(size: 11, weight: .semibold))
               .frame(width: 26, height: 26)
-              .background(Color.primary.opacity(isToday ? 0.025 : 0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+              .background(
+                LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: !isToday),
+                in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+              )
+              .overlay(
+                RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+                  .strokeBorder(
+                    LearningTheme.controlSurfaceBorder(for: visualStyle),
+                    lineWidth: LearningTheme.thinBorderWidth
+                  )
+              )
               .contentShape(Rectangle())
           }
-          .buttonStyle(.plain)
-          .foregroundStyle(isToday ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary.opacity(0.75)))
+          .buttonStyle(MarginPressButtonStyle())
+          .foregroundStyle(isToday ? AnyShapeStyle(secondaryText.opacity(0.45)) : AnyShapeStyle(primaryText.opacity(0.8)))
           .disabled(isToday)
           .accessibilityLabel("Next Day")
         }
@@ -365,7 +408,7 @@ extension VocabularyLibraryView {
     let timeText = cachedTrailingMetaByVocabId[vocab.id] ?? String(format: "%@ encounters", String(describing: vocab.encounterCount))
 
     return Button {
-      withAnimation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion)) {
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
         selectedVocabularyId = vocab.id
       }
     } label: {
@@ -412,30 +455,34 @@ extension VocabularyLibraryView {
     activeDays: [ActiveVocabularyDay]
   ) -> some View {
     let hasSearchOrFilter = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedFilter != .all
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
 
     VStack(spacing: 12) {
       Spacer()
 
       Image(systemName: hasSearchOrFilter ? "magnifyingglass" : "calendar.badge.clock")
         .font(.system(size: 26))
-        .foregroundStyle(.tertiary)
+        .foregroundStyle(secondaryText.opacity(0.55))
 
       if hasSearchOrFilter {
         Text("No Matching Words")
           .font(.subheadline.weight(.semibold))
+          .foregroundStyle(primaryText)
         Button("Reset Filters") {
           searchText = ""
           selectedFilter = .all
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
+        .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
       } else if case .day(let day) = dateScope {
         let dayLabel = calendar.isDateInToday(day) ? NSLocalizedString("Today", comment: "") : Self.shortDayTitle(for: day, calendar: calendar)
         Text(String(format: "%@No captured words", String(describing: dayLabel)))
           .font(.subheadline.weight(.semibold))
+          .foregroundStyle(primaryText)
         Text("Select text and press ⌘⇧L to collect.")
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(secondaryText)
           .multilineTextAlignment(.center)
           .padding(.horizontal, 12)
 
@@ -447,8 +494,7 @@ extension VocabularyLibraryView {
               Text(String(format: "Switch to %@ (%@ words)", String(describing: Self.shortDayTitle(for: nearest.date, calendar: calendar)), String(describing: nearest.count)))
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
+            .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: LearningTheme.itemCornerRadius))
           }
 
           if !allSnapshot.isEmpty {
@@ -458,8 +504,7 @@ extension VocabularyLibraryView {
               Text(String(format: "View All Historical Words (%@)", String(describing: allSnapshot.count)))
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(LearningGlassPillButtonStyle())
           }
 
           Button {
@@ -468,24 +513,23 @@ extension VocabularyLibraryView {
             Text("+ Add Word")
               .frame(maxWidth: .infinity)
           }
-          .buttonStyle(.bordered)
-          .controlSize(.small)
+          .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
         }
         .padding(.horizontal, 20)
         .padding(.top, 4)
       } else {
         Text("Vocabulary is empty")
           .font(.subheadline.weight(.semibold))
+          .foregroundStyle(primaryText)
         Text("Select text and press ⌘⇧L to collect.")
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(secondaryText)
           .multilineTextAlignment(.center)
           .padding(.horizontal, 12)
         Button("+ Add Word") {
           showQuickCaptureSheet = true
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.small)
+        .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: LearningTheme.itemCornerRadius))
       }
 
       Spacer()

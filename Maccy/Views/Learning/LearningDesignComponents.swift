@@ -54,10 +54,10 @@ private struct LearningGlassPillButtonBody: View {
             )
         }
       }
-      .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-      .opacity(configuration.isPressed ? 0.88 : 1.0)
+      .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
+      .opacity(configuration.isPressed ? 0.9 : 1.0)
       .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
-      .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: configuration.isPressed)
+      .animation(LearningMotion.resolve(LearningMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
       .onHover { isHovered = $0 }
   }
 }
@@ -107,9 +107,9 @@ private struct LearningPrimaryCTAButtonBody: View {
         x: 0,
         y: 1.5
       )
-      .scaleEffect(configuration.isPressed ? 0.975 : 1.0)
+      .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
       .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
-      .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: configuration.isPressed)
+      .animation(LearningMotion.resolve(LearningMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
       .onHover { isHovered = $0 }
   }
 }
@@ -180,7 +180,7 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
     let thumbShape = RoundedRectangle(cornerRadius: 6, style: .continuous)
 
     Button {
-      withAnimation(LearningMotion.resolve(LearningMotion.page, reduceMotion: reduceMotion)) {
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
         selection = option
       }
     } label: {
@@ -188,13 +188,10 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
         .background {
           if isSelected {
             thumbShape
-              .fill(visualStyle.isDarkCanvas ? LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: true) : Color.white)
+              .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: visualStyle.isDarkCanvas ? 0.12 : 0.09))
               .overlay(
                 thumbShape
-                  .strokeBorder(
-                    visualStyle.isDarkCanvas ? Color.white.opacity(0.10) : Color.black.opacity(0.06),
-                    lineWidth: 0.5
-                  )
+                  .strokeBorder(LearningTheme.hairline(for: visualStyle, elevated: true), lineWidth: 0.5)
               )
               .shadow(
                 color: LearningTheme.cardShadowColor(for: colorScheme),
@@ -284,7 +281,7 @@ struct LearningSearchField: View {
           lineWidth: isFocused ? 1 : 0.75
         )
     )
-    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isFocused)
+    .animation(LearningMotion.resolve(LearningMotion.focus, reduceMotion: reduceMotion), value: isFocused)
   }
 }
 
@@ -346,7 +343,7 @@ struct LearningBanner: View {
     .overlay(
       shape.strokeBorder(kind.tint.opacity(0.24), lineWidth: LearningTheme.thinBorderWidth)
     )
-    .transition(.opacity.combined(with: .scale(scale: 0.985)))
+    .transition(.opacity.combined(with: .scale(scale: 0.98)))
   }
 }
 
@@ -550,10 +547,10 @@ struct SubtleTagPill: View {
     .foregroundStyle(tint)
     .padding(.horizontal, 7.5)
     .padding(.vertical, 2.5)
-    .background(tint.opacity(0.11), in: Capsule())
+    .background(tint.opacity(0.14), in: Capsule())
     .overlay(
       Capsule()
-        .strokeBorder(tint.opacity(0.22), lineWidth: LearningTheme.thinBorderWidth)
+        .strokeBorder(tint.opacity(0.26), lineWidth: LearningTheme.thinBorderWidth)
     )
     .fixedSize()
   }
@@ -579,7 +576,7 @@ struct HairlineProgressBar: View {
         Capsule()
           .fill(tint.opacity(0.88))
           .frame(width: clampedProgress > 0 ? max(height, geo.size.width * clampedProgress) : 0)
-          .animation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion), value: clampedProgress)
+          .animation(LearningMotion.resolve(LearningMotion.progress, reduceMotion: reduceMotion), value: clampedProgress)
       }
     }
     .frame(height: height)

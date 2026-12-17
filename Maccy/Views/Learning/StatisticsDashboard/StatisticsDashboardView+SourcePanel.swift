@@ -53,7 +53,7 @@ extension StatisticsDashboardView {
             lastMeasuredSourceDate = sourceInsightsDate
           } else {
             lastMeasuredSourceDate = sourceInsightsDate
-            withAnimation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion)) {
+            withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
               sourceContentHeight = measured
             }
           }
@@ -73,7 +73,7 @@ extension StatisticsDashboardView {
           .frame(maxWidth: .infinity, minHeight: 110, alignment: .center)
       } else {
         let maxCount = max(1, insights.topSourceApps.map(\.count).max() ?? 1)
-        let barColor = visualStyle.isDarkCanvas ? LearningTheme.darkAccent : Self.slateAccent
+        let barColor = LearningTheme.primaryAccent(for: visualStyle)
         VStack(alignment: .leading, spacing: 10) {
           ForEach(insights.topSourceApps) { app in
             VStack(alignment: .leading, spacing: 5) {
@@ -100,9 +100,9 @@ extension StatisticsDashboardView {
               GeometryReader { geo in
                 let ratio = CGFloat(app.count) / CGFloat(maxCount)
                 ZStack(alignment: .leading) {
-                  RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                    .fill(Color.primary.opacity(visualStyle.isDarkCanvas ? 0.08 : 0.055))
-                  RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                  Capsule()
+                    .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07))
+                  Capsule()
                     .fill(
                       LinearGradient(
                         colors: [barColor.opacity(0.82), barColor],
@@ -111,10 +111,10 @@ extension StatisticsDashboardView {
                       )
                     )
                     .frame(width: max(6, geo.size.width * ratio))
-                    .animation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion), value: ratio)
+                    .animation(LearningMotion.resolve(LearningMotion.progress, reduceMotion: reduceMotion), value: ratio)
                 }
               }
-              .frame(height: 6.5)
+              .frame(height: 6)
             }
           }
         }
@@ -123,8 +123,8 @@ extension StatisticsDashboardView {
 
       if !insights.topLexiconTags.isEmpty {
         Rectangle()
-          .fill(LearningTheme.columnSeparatorColor(for: visualStyle))
-          .frame(height: 1)
+          .fill(LearningTheme.hairline(for: visualStyle))
+          .frame(height: 0.75)
 
         VStack(alignment: .leading, spacing: 8) {
           Text("Lexicon Tag")
@@ -152,13 +152,13 @@ extension StatisticsDashboardView {
       ? LearningTheme.accentBadgeBorder(for: visualStyle)
       : LearningTheme.controlSurfaceBorder(for: visualStyle)
     let countFill = isLeading
-      ? accentForeground.opacity(visualStyle.isDarkCanvas ? 0.18 : 0.12)
-      : Color.primary.opacity(visualStyle.isDarkCanvas ? 0.08 : 0.055)
+      ? accentForeground.opacity(0.16)
+      : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07)
 
     return HStack(spacing: 5) {
       Text(tag.name)
         .font(.caption2.weight(isLeading ? .semibold : .medium))
-        .foregroundStyle(isLeading ? accentForeground : Color.primary.opacity(0.86))
+        .foregroundStyle(isLeading ? accentForeground : LearningTheme.primaryText(for: visualStyle))
 
       Text("\(tag.count)")
         .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
@@ -214,10 +214,13 @@ extension StatisticsDashboardView {
         .frame(height: 22)
         .padding(.horizontal, 4)
         .background(
-          Color.primary.opacity(showSourceDatePopover ? 0.08 : 0.0),
-          in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+          showSourceDatePopover
+            ? LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: true)
+            : Color.clear,
+          in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .animation(LearningMotion.resolve(LearningMotion.focus, reduceMotion: reduceMotion), value: showSourceDatePopover)
+        .clipShape(RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous))
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
@@ -240,7 +243,9 @@ extension StatisticsDashboardView {
           .labelsHidden()
 
           if !isToday {
-            Divider().opacity(0.55)
+            Rectangle()
+              .fill(LearningTheme.hairline(for: visualStyle))
+              .frame(height: 0.75)
             HStack {
               Spacer()
               Button("Back to Today") {
@@ -249,7 +254,7 @@ extension StatisticsDashboardView {
               }
               .buttonStyle(.plain)
               .font(.caption.weight(.semibold))
-              .foregroundStyle(Self.activityAccent)
+              .foregroundStyle(LearningTheme.sectionAccent(for: visualStyle))
             }
           }
         }

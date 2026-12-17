@@ -36,6 +36,7 @@ struct BatchExtractPhrasesSheet: View {
   let onCompleted: (LearningRepository.BatchPhraseExtractionResult) -> Void
 
   @Environment(\.dismiss) var dismiss
+  @Environment(\.learningVisualStyle) var visualStyle
   @State var repository = LearningRepository.shared
 
   @State var scope: BatchExtractScope
@@ -92,16 +93,22 @@ struct BatchExtractPhrasesSheet: View {
   }
 
   var body: some View {
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+
     VStack(alignment: .leading, spacing: 14) {
       HStack(alignment: .firstTextBaseline) {
         VStack(alignment: .leading, spacing: 3) {
           Text("Batch Sort Unmatched Phrases")
             .font(.headline)
+            .foregroundStyle(primaryText)
         }
         Spacer()
         Button("Close") {
           dismiss()
         }
+        .buttonStyle(LearningGlassPillButtonStyle())
         .keyboardShortcut(.cancelAction)
         .disabled(isProcessing)
       }
@@ -129,7 +136,7 @@ struct BatchExtractPhrasesSheet: View {
               .controlSize(.small)
             Text("Extracting words…")
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if previews.isEmpty {
@@ -146,12 +153,13 @@ struct BatchExtractPhrasesSheet: View {
               VStack(alignment: .leading, spacing: 6) {
                 Text(item.vocabulary.displayWord)
                   .font(.subheadline.weight(.semibold))
+                  .foregroundStyle(primaryText)
                   .lineLimit(2)
 
                 if item.words.isEmpty {
                   Text("No extractable English content words detected")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(secondaryText.opacity(0.75))
                 } else {
                   WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 5) {
                     ForEach(item.words) { word in
@@ -163,12 +171,23 @@ struct BatchExtractPhrasesSheet: View {
                             .font(.system(size: 8, weight: .bold))
                         }
                       }
-                      .foregroundStyle(word.isMatched ? LearningTheme.accent : .secondary)
+                      .foregroundStyle(word.isMatched ? accent : secondaryText)
                       .padding(.horizontal, 7)
                       .padding(.vertical, 2.5)
                       .background(
-                        word.isMatched ? LearningTheme.accent.opacity(0.12) : Color.primary.opacity(0.05),
+                        word.isMatched
+                          ? LearningTheme.accentBadgeFill(for: visualStyle)
+                          : LearningTheme.controlSurfaceFill(for: visualStyle),
                         in: Capsule()
+                      )
+                      .overlay(
+                        Capsule()
+                          .strokeBorder(
+                            word.isMatched
+                              ? LearningTheme.accentBadgeBorder(for: visualStyle)
+                              : LearningTheme.controlSurfaceBorder(for: visualStyle),
+                            lineWidth: LearningTheme.thinBorderWidth
+                          )
                       )
                     }
                   }
@@ -190,7 +209,7 @@ struct BatchExtractPhrasesSheet: View {
         Toggle("Delete Original Unmatched Phrase After Sorting", isOn: $deleteOriginals)
           .toggleStyle(.checkbox)
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(secondaryText)
           .disabled(isProcessing)
 
         Spacer()
@@ -205,8 +224,7 @@ struct BatchExtractPhrasesSheet: View {
               selectedIds = selectableIds
             }
           }
-          .buttonStyle(.bordered)
-          .controlSize(.small)
+          .buttonStyle(LearningGlassPillButtonStyle())
           .disabled(isProcessing || selectableIds.isEmpty)
         }
 
@@ -223,8 +241,7 @@ struct BatchExtractPhrasesSheet: View {
             Text(String(format: "One-Cleanup (%@ items → %@ words, %@ matched)", String(describing: selectedPreviews.count), String(describing: totalUniqueExtractedWordCount), String(describing: totalMatchedWordCount)))
           }
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.small)
+        .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: LearningTheme.itemCornerRadius))
         .disabled(isProcessing || isLoadingPreview || selectedPreviews.isEmpty || totalUniqueExtractedWordCount == 0)
       }
     }

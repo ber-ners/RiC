@@ -34,7 +34,7 @@ extension ReviewSessionView {
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(Color.white.opacity(colorScheme == .dark ? 0.16 : 0.20), in: Capsule())
+                .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.16), in: Capsule())
             }
             .frame(minWidth: 196)
           }
@@ -52,7 +52,7 @@ extension ReviewSessionView {
             .padding(.horizontal, 4)
             .padding(.vertical, 3)
           }
-          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.accent))
+          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.primaryAccent(for: visualStyle)))
           .keyboardShortcut(isNoteFocused ? nil : KeyboardShortcut("m", modifiers: []))
         }
         .frame(height: 54, alignment: .center)
@@ -136,8 +136,18 @@ extension ReviewSessionView {
       Spacer()
 
       Image(systemName: "checkmark.seal.fill")
-        .font(.system(size: 42))
-        .foregroundStyle(LearningTheme.accent)
+        .font(.system(size: 22, weight: .semibold))
+        .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
+        .frame(width: 56, height: 56)
+        .background(
+          Circle().fill(LearningTheme.accentBadgeFill(for: visualStyle))
+        )
+        .overlay(
+          Circle().strokeBorder(
+            LearningTheme.accentBadgeBorder(for: visualStyle),
+            lineWidth: LearningTheme.thinBorderWidth
+          )
+        )
 
       Text(completionTitle)
         .font(.title3.weight(.semibold))
@@ -179,7 +189,7 @@ extension ReviewSessionView {
           .buttonStyle(LearningGlassPillButtonStyle())
         }
       }
-      .padding(.top, 4)
+      .padding(.top, 6)
 
       Spacer()
     }
@@ -191,7 +201,7 @@ extension ReviewSessionView {
 
   func revealCard() {
     isNoteFocused = false
-    withAnimation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.morph, reduceMotion: reduceMotion)) {
       isRevealed = true
     }
   }
@@ -286,7 +296,7 @@ extension ReviewSessionView {
               for: WordSelectionPriority.normalized(wordSelectionPriorities)
             ) == prioritiesSignature else { return }
 
-      withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+      withAnimation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion)) {
         queueLoadTask = nil
         wordbookState = wbState
         wordbookCompletedInSession = 0
@@ -312,7 +322,7 @@ extension ReviewSessionView {
 
   /// 统一切卡动画与过渡态标记。
   private func advanceCard() {
-    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.morph, reduceMotion: reduceMotion)) {
       currentIndex += 1
       resetCardState()
     }

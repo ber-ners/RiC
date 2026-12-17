@@ -11,6 +11,7 @@ extension VocabularyDetailPane {
 
   func extractedWordsSection(showTitleHeader: Bool) -> some View {
     let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
     let uncollectedItems = phraseBreakdowns.filter { existingVocabId(for: $0) == nil }
 
     return VStack(alignment: .leading, spacing: 10) {
@@ -43,34 +44,14 @@ extension VocabularyDetailPane {
             Text("AI Word-by-Word Breakdown")
           }
         }
-        .buttonStyle(.plain)
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(LearningTheme.accentBadgeForeground(for: visualStyle))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4.5)
-        .background(
-          RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(LearningTheme.accentBadgeFill(for: visualStyle))
-        )
-        .overlay(
-          RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .strokeBorder(LearningTheme.accentBadgeBorder(for: visualStyle), lineWidth: 0.75)
-        )
+        .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.accentBadgeForeground(for: visualStyle)))
         .disabled(isEnrichingWithAI)
 
         if !uncollectedItems.isEmpty {
           Button(String(format: "Collect All (%@)", String(describing: uncollectedItems.count))) {
             saveAllBreakdownItems(uncollectedItems)
           }
-          .buttonStyle(.plain)
-          .font(.caption.weight(.medium))
-          .foregroundStyle(.secondary)
-          .padding(.horizontal, 9)
-          .padding(.vertical, 4.5)
-          .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-              .fill(LearningTheme.controlSurfaceFill(for: visualStyle))
-          )
+          .buttonStyle(LearningGlassPillButtonStyle())
         }
 
         if extractableWords.count >= 2 {
@@ -78,9 +59,7 @@ extension VocabularyDetailPane {
             flushDraftsImmediately()
             onRequestExtractWords()
           }
-          .buttonStyle(.plain)
-          .font(.caption)
-          .foregroundStyle(.secondary)
+          .buttonStyle(LearningGlassPillButtonStyle())
         }
       }
 
@@ -90,7 +69,7 @@ extension VocabularyDetailPane {
             .controlSize(.small)
           Text("Extracting words…")
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(secondaryText)
         }
       } else {
         VStack(spacing: 0) {
@@ -159,17 +138,19 @@ extension VocabularyDetailPane {
   @ViewBuilder
   var personalNoteSection: some View {
     let hasNote = !noteDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let accent = LearningTheme.adaptiveSlate(for: colorScheme)
 
     if hasNote || isEditingNote {
       VStack(alignment: .leading, spacing: 4) {
         HStack {
           Text("Mnemonic / Notes")
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(secondaryText.opacity(0.75))
           Spacer()
           if isEditingNote {
             Button("Done") {
-              withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+              withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
                 flushDraftsImmediately()
                 isNoteFieldFocused = false
                 if noteDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -177,9 +158,7 @@ extension VocabularyDetailPane {
                 }
               }
             }
-            .buttonStyle(.plain)
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(LearningTheme.adaptiveSlate(for: colorScheme))
+            .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
           }
         }
 
@@ -194,13 +173,17 @@ extension VocabularyDetailPane {
       .padding(11)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(
-        Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.03),
+        LearningTheme.nestedSurfaceFill(for: visualStyle),
         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .strokeBorder(LearningTheme.nestedSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
       )
       .transition(.opacity)
     } else {
       Button {
-        withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+        withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
           isEditingNote = true
         }
         isNoteFieldFocused = true
@@ -211,9 +194,9 @@ extension VocabularyDetailPane {
           Text("Add Mnemonic / Notes")
             .font(.caption)
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(secondaryText)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(MarginPressButtonStyle())
     }
   }
 }
@@ -227,108 +210,122 @@ private struct PhraseBreakdownRow: View {
   let onOpenOrSave: () -> Void
 
   @Environment(\.learningVisualStyle) private var visualStyle
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var isHovered = false
 
   var body: some View {
     let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
     let speakToken = "phrase-part:\(item.id)"
     let isPlaying = speech.isPlaying(token: speakToken)
 
-    HStack(alignment: .center, spacing: 12) {
-      VStack(alignment: .leading, spacing: 4) {
-        WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 3) {
-          Text(item.displayWord)
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.primary)
-            .textSelection(.enabled)
+    VStack(spacing: 0) {
+      HStack(alignment: .center, spacing: 12) {
+        VStack(alignment: .leading, spacing: 4) {
+          WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 3) {
+            Text(item.displayWord)
+              .font(.system(size: 14, weight: .semibold))
+              .foregroundStyle(primaryText)
+              .textSelection(.enabled)
 
-          if item.surfaceWord.caseInsensitiveCompare(item.displayWord) != .orderedSame {
-            Text("(\(item.surfaceWord))")
-              .font(.caption2)
-              .foregroundStyle(.tertiary)
+            if item.surfaceWord.caseInsensitiveCompare(item.displayWord) != .orderedSame {
+              Text("(\(item.surfaceWord))")
+                .font(.caption2)
+                .foregroundStyle(secondaryText.opacity(0.75))
+            }
+
+            if let p = item.phonetic, !p.isEmpty {
+              Text("/\(VocabularyDetailPane.compactPhonetic(p))/")
+                .font(.caption)
+                .foregroundStyle(secondaryText)
+            }
+
+            let wordMeta = [item.partOfSpeech, item.sourceName]
+              .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+              .filter { !$0.isEmpty }
+            if !wordMeta.isEmpty {
+              Text(wordMeta.joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(secondaryText)
+            }
           }
 
-          if let p = item.phonetic, !p.isEmpty {
-            Text("/\(VocabularyDetailPane.compactPhonetic(p))/")
+          if let m = item.meaning, !m.isEmpty {
+            Text(m)
+              .font(.callout)
+              .foregroundStyle(primaryText.opacity(0.86))
+              .lineLimit(3)
+              .fixedSize(horizontal: false, vertical: true)
+              .textSelection(.enabled)
+          } else {
+            Text("Not in the local lexicon")
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText.opacity(0.7))
           }
 
-          let wordMeta = [item.partOfSpeech, item.sourceName]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-          if !wordMeta.isEmpty {
-            Text(wordMeta.joined(separator: " · "))
+          if let note = item.usageNote, !note.isEmpty {
+            Text(note)
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
+              .fixedSize(horizontal: false, vertical: true)
           }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
 
-        if let m = item.meaning, !m.isEmpty {
-          Text(m)
-            .font(.callout)
-            .foregroundStyle(Color.primary.opacity(0.82))
-            .lineLimit(3)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-        } else {
-          Text("Not in the local lexicon")
-            .font(.caption)
-            .foregroundStyle(Color.primary.opacity(0.48))
-        }
+        HStack(spacing: 6) {
+          Button {
+            speech.toggleSpeak(
+              item.displayWord,
+              accent: speech.preferredAccent,
+              rate: SpeechSynthesizerService.normalRate,
+              token: speakToken
+            )
+          } label: {
+            Image(systemName: isPlaying ? "stop.fill" : "speaker.wave.2")
+              .font(.caption)
+              .foregroundStyle(isPlaying ? accent : secondaryText)
+              .frame(width: 24, height: 24)
+          }
+          .buttonStyle(MarginPressButtonStyle())
+          .accessibilityLabel(String(format: "Speak %@", String(describing: item.displayWord)))
 
-        if let note = item.usageNote, !note.isEmpty {
-          Text(note)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+          Button(action: onOpenOrSave) {
+            Image(systemName: isCollected ? "checkmark" : "plus")
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(LearningTheme.accentBadgeForeground(for: visualStyle))
+              .frame(width: 26, height: 24)
+              .background(
+                LearningTheme.accentBadgeFill(for: visualStyle, isHovered: isHovered),
+                in: .rect(cornerRadius: 6)
+              )
+              .overlay {
+                RoundedRectangle(cornerRadius: 6)
+                  .strokeBorder(
+                    LearningTheme.accentBadgeBorder(for: visualStyle, isHovered: isHovered),
+                    lineWidth: LearningTheme.thinBorderWidth
+                  )
+              }
+              .contentShape(.rect(cornerRadius: 6))
+          }
+          .buttonStyle(MarginPressButtonStyle())
+          .accessibilityLabel(
+            isCollected ? String(format: "View “%@” in Vocabulary", String(describing: item.displayWord)) : String(format: "Collect “%@”", String(describing: item.displayWord))
+          )
         }
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.vertical, 11)
 
-      HStack(spacing: 6) {
-        Button {
-          speech.toggleSpeak(
-            item.displayWord,
-            accent: speech.preferredAccent,
-            rate: SpeechSynthesizerService.normalRate,
-            token: speakToken
-          )
-        } label: {
-          Image(systemName: isPlaying ? "stop.fill" : "speaker.wave.2")
-            .font(.caption)
-            .foregroundStyle(isPlaying ? accent : .secondary)
-            .frame(width: 24, height: 24)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(format: "Speak %@", String(describing: item.displayWord)))
-
-        Button(action: onOpenOrSave) {
-          Image(systemName: isCollected ? "checkmark" : "plus")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(LearningTheme.accentBadgeForeground(for: visualStyle))
-            .frame(width: 26, height: 24)
-            .background(
-              LearningTheme.accentBadgeFill(for: visualStyle),
-              in: .rect(cornerRadius: 6)
-            )
-            .overlay {
-              RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(LearningTheme.accentBadgeBorder(for: visualStyle), lineWidth: 0.5)
-            }
-            .contentShape(.rect(cornerRadius: 6))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(
-          isCollected ? String(format: "View “%@” in Vocabulary", String(describing: item.displayWord)) : String(format: "Collect “%@”", String(describing: item.displayWord))
-        )
+      if showsDivider {
+        Rectangle()
+          .fill(LearningTheme.hairline(for: visualStyle))
+          .frame(height: LearningTheme.thinBorderWidth)
       }
     }
-    .padding(.vertical, 11)
-
-    if showsDivider {
-      Rectangle()
-        .fill(LearningTheme.columnSeparatorColor(for: visualStyle))
-        .frame(height: 1)
+    .onHover { hovering in
+      withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+        isHovered = hovering
+      }
     }
   }
 }

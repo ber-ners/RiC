@@ -235,7 +235,7 @@ struct LearningSettingsPage: View {
 
       Text("\(index + 1)")
         .font(.system(size: 11, weight: .bold).monospacedDigit())
-        .foregroundStyle(LearningTheme.sectionAccent(for: visualStyle))
+        .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
         .frame(width: 20, height: 20)
         .background(
           Circle().fill(LearningTheme.accentBadgeFill(for: visualStyle))
@@ -246,7 +246,7 @@ struct LearningSettingsPage: View {
           .font(.system(size: 13, weight: .medium))
           .foregroundStyle(.primary)
         if aiUnavailableNote {
-          SubtleTagPill("No API Key", tint: LearningTheme.amber)
+          SubtleTagPill("No API Key", tint: LearningTheme.warningOrange)
         }
       }
 
@@ -286,7 +286,7 @@ struct LearningSettingsPage: View {
     .overlay(
       shape.strokeBorder(
         isDragging
-          ? LearningTheme.sectionAccent(for: visualStyle).opacity(0.6)
+          ? LearningTheme.primaryAccent(for: visualStyle).opacity(0.6)
           : LearningTheme.nestedSurfaceBorder(for: visualStyle),
         lineWidth: 0.75
       )
@@ -298,7 +298,7 @@ struct LearningSettingsPage: View {
     var list = WordSelectionPriority.normalized(wordSelectionPriorities)
     let target = index + offset
     guard list.indices.contains(index), list.indices.contains(target) else { return }
-    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
       list.swapAt(index, target)
       updatePriorities(list)
     }
@@ -428,7 +428,7 @@ struct LearningSettingsPage: View {
             systemImage: status.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
           )
           .font(.caption)
-          .foregroundStyle(status.ok ? Color(red: 0.34, green: 0.72, blue: 0.52) : LearningTheme.coral)
+          .foregroundStyle(status.ok ? LearningTheme.pomodoroGreen : LearningTheme.coral)
           .fixedSize(horizontal: false, vertical: true)
         }
 

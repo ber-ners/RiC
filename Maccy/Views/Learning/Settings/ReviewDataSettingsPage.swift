@@ -85,7 +85,7 @@ struct ReviewDataSettingsPage: View {
     ) {
       if let onStartReview {
         Button("Review Due Words", action: onStartReview)
-          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.sectionAccent(for: visualStyle)))
+          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.primaryAccent(for: visualStyle)))
       }
     } content: {
       SettingsStepperRow(
@@ -141,7 +141,7 @@ struct ReviewDataSettingsPage: View {
 
         HairlineProgressBar(
           progress: loadProgress,
-          tint: loadProgress >= 1.0 ? LearningTheme.amber : LearningTheme.sectionAccent(for: visualStyle),
+          tint: loadProgress >= 1.0 ? LearningTheme.warningOrange : LearningTheme.primaryAccent(for: visualStyle),
           height: 4
         )
       }
@@ -169,7 +169,7 @@ struct ReviewDataSettingsPage: View {
         .foregroundStyle(.secondary)
       Text(value)
         .font(.system(size: 14, weight: .semibold).monospacedDigit())
-        .foregroundStyle(highlightWarning ? LearningTheme.amber : .primary)
+        .foregroundStyle(highlightWarning ? LearningTheme.warningOrange : .primary)
       Text(detail)
         .font(.caption2)
         .foregroundStyle(.tertiary)
@@ -251,13 +251,13 @@ struct ReviewDataSettingsPage: View {
 
           SubtleTagPill(
             "\(percentage)%",
-            tint: progress >= 1.0 ? Color(red: 0.34, green: 0.72, blue: 0.52) : LearningTheme.sectionAccent(for: visualStyle)
+            tint: progress >= 1.0 ? LearningTheme.pomodoroGreen : LearningTheme.primaryAccent(for: visualStyle)
           )
         }
 
         HairlineProgressBar(
           progress: progress,
-          tint: progress >= 1.0 ? Color(red: 0.34, green: 0.72, blue: 0.52) : LearningTheme.sectionAccent(for: visualStyle),
+          tint: progress >= 1.0 ? LearningTheme.pomodoroGreen : LearningTheme.primaryAccent(for: visualStyle),
           height: 5
         )
       }
@@ -357,7 +357,7 @@ struct ReviewDataSettingsPage: View {
         HStack(spacing: 8) {
           Label(String(format: "Restore scheduled for next launch: %@", String(describing: pendingRestoreName)), systemImage: "arrow.uturn.backward.circle.fill")
             .font(.caption)
-            .foregroundStyle(LearningTheme.amber)
+            .foregroundStyle(LearningTheme.warningOrange)
           Spacer()
           Button("Cancel Schedule") {
             Storage.shared.cancelScheduledRestore()
@@ -376,7 +376,7 @@ struct ReviewDataSettingsPage: View {
           systemImage: backupStatus.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
         )
         .font(.caption)
-        .foregroundStyle(backupStatus.ok ? Color(red: 0.34, green: 0.72, blue: 0.52) : LearningTheme.coral)
+        .foregroundStyle(backupStatus.ok ? LearningTheme.pomodoroGreen : LearningTheme.coral)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.bottom, 8)
       }
@@ -427,7 +427,7 @@ struct ReviewDataSettingsPage: View {
             systemImage: exportStatus.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
           )
           .font(.caption)
-          .foregroundStyle(exportStatus.ok ? Color(red: 0.34, green: 0.72, blue: 0.52) : LearningTheme.coral)
+          .foregroundStyle(exportStatus.ok ? LearningTheme.pomodoroGreen : LearningTheme.coral)
 
           Spacer()
 
@@ -448,9 +448,9 @@ struct ReviewDataSettingsPage: View {
     let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
     let kindTint: Color = {
       switch backup.kind {
-      case .manual: return LearningTheme.sectionAccent(for: visualStyle)
+      case .manual: return LearningTheme.primaryAccent(for: visualStyle)
       case .preRestore: return LearningTheme.softBlue
-      case .corrupted: return LearningTheme.amber
+      case .corrupted: return LearningTheme.warningOrange
       }
     }()
 
@@ -483,7 +483,7 @@ struct ReviewDataSettingsPage: View {
         restoreTargetBackup = backup
         showRestoreConfirmAlert = true
       }
-      .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.amber))
+      .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.warningOrange))
     }
     .padding(9)
     .background(LearningTheme.nestedSurfaceFill(for: visualStyle), in: shape)

@@ -35,15 +35,11 @@ extension StatisticsDashboardView {
   }
 
   var trendDurationColor: Color {
-    colorScheme == .dark
-      ? Color(red: 0.54, green: 0.66, blue: 0.86)
-      : Color(red: 0.42, green: 0.51, blue: 0.69)
+    LearningTheme.slate
   }
 
   var trendWordColor: Color {
-    colorScheme == .dark
-      ? LearningTheme.darkAccent
-      : Color(red: 0.10, green: 0.46, blue: 0.44)
+    LearningTheme.primaryAccent(for: visualStyle)
   }
 
   var maxTrendDayOffset: Int {
@@ -117,7 +113,7 @@ extension StatisticsDashboardView {
           let target = calendar.date(byAdding: .day, value: current - next, to: displayedMetricsDate) else {
       return
     }
-    withAnimation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
       trendDayOffset = next
       selectStatisticsDate(target)
     }
@@ -129,13 +125,13 @@ extension StatisticsDashboardView {
       trendClickPulse = false
       return
     }
-    withAnimation(LearningMotion.resolve(.spring(duration: 0.22, bounce: 0.35), reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
       trendClickPulse = true
     }
     trendPulseTask = Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(200))
       guard !Task.isCancelled else { return }
-      withAnimation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion)) {
+      withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
         trendClickPulse = false
       }
     }
@@ -216,16 +212,19 @@ extension StatisticsDashboardView {
               Image(systemName: "chevron.left")
                 .font(.system(size: 10, weight: .semibold))
                 .frame(width: 22, height: 22)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .background(
+                  LearningTheme.controlSurfaceFill(for: visualStyle),
+                  in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MarginPressButtonStyle(scale: 0.94))
             .foregroundStyle(canPanEarlier ? .secondary : .quaternary)
             .disabled(!canPanEarlier)
             .accessibilityLabel("Move One Day Back")
 
             if clampedOffset > 0 {
               Button {
-                withAnimation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion)) {
+                withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
                   selectStatisticsDate(.now)
                 }
               } label: {
@@ -234,7 +233,11 @@ extension StatisticsDashboardView {
                   .foregroundStyle(trendWordColor)
                   .padding(.horizontal, 7)
                   .frame(height: 22)
-                  .background(trendWordColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                  .background(trendWordColor.opacity(0.10), in: Capsule())
+                  .overlay(
+                    Capsule()
+                      .strokeBorder(trendWordColor.opacity(0.26), lineWidth: LearningTheme.thinBorderWidth)
+                  )
               }
               .buttonStyle(.plain)
               .transition(.opacity.combined(with: .scale(scale: 0.92)))
@@ -246,9 +249,12 @@ extension StatisticsDashboardView {
               Image(systemName: "chevron.right")
                 .font(.system(size: 10, weight: .semibold))
                 .frame(width: 22, height: 22)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .background(
+                  LearningTheme.controlSurfaceFill(for: visualStyle),
+                  in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MarginPressButtonStyle(scale: 0.94))
             .foregroundStyle(canPanLater ? .secondary : .quaternary)
             .disabled(!canPanLater)
             .accessibilityLabel("Move One Day Forward")
@@ -396,12 +402,12 @@ extension StatisticsDashboardView {
                     return
                   }
                   if selectedTrendDate != nearest.date {
-                    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+                    withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
                       selectedTrendDate = nearest.date
                     }
                   }
                 case .ended:
-                  withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+                  withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
                     selectedTrendDate = nil
                   }
                 }
@@ -417,7 +423,7 @@ extension StatisticsDashboardView {
                       return
                     }
                     let isUnpinning = pinnedTrendDate.map { calendar.isDate($0, inSameDayAs: nearest.date) } == true
-                    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+                    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
                       selectStatisticsDate(nearest.date, pinInTrend: !isUnpinning)
                     }
                     if !isUnpinning {
@@ -430,7 +436,7 @@ extension StatisticsDashboardView {
         .chartYAxis {
           AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
             AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
-              .foregroundStyle(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.065))
+              .foregroundStyle(LearningTheme.hairline(for: visualStyle, elevated: false))
             if let num = value.as(Double.self) {
               AxisValueLabel {
                 Text("\(Int(num.rounded()))")
@@ -453,7 +459,7 @@ extension StatisticsDashboardView {
           }
         }
         .animation(
-          LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion),
+          LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion),
           value: TrendFocusSignature(offset: clampedOffset, focusedDate: focusedItem?.date, pinned: isFocusedPinned)
         )
         .frame(height: 196)
@@ -488,15 +494,17 @@ extension StatisticsDashboardView {
               .overlay(
                 Capsule()
                   .strokeBorder(
-                    isFocusedPinned ? trendWordColor.opacity(0.45) : LearningTheme.hairlineBorder,
+                    isFocusedPinned
+                      ? trendWordColor.opacity(0.45)
+                      : LearningTheme.hairline(for: visualStyle, elevated: true),
                     lineWidth: isFocusedPinned ? 1 : 0.75
                   )
               )
-              .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.06), radius: 4, x: 0, y: 1)
+              .shadow(color: LearningTheme.cardShadowColor(for: colorScheme), radius: 4, x: 0, y: 1)
               .scaleEffect(trendClickPulse ? 1.03 : 1.0)
               .onTapGesture {
                 guard isFocusedPinned else { return }
-                withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+                withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
                   pinnedTrendDate = nil
                 }
               }
@@ -536,10 +544,10 @@ extension StatisticsDashboardView {
           Circle()
             .strokeBorder(elevatedCardBackground, lineWidth: 2)
         )
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.12), radius: 2, x: 0, y: 1)
+        .shadow(color: LearningTheme.cardShadowColor(for: colorScheme), radius: 2, x: 0, y: 1)
     }
     .animation(
-      LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion),
+      LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion),
       value: TrendMarkerSignature(focused: isFocused, pulse: trendClickPulse)
     )
   }

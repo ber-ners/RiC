@@ -10,7 +10,7 @@ struct UninstalledBuiltinBookCard: View {
   let isDisabled: Bool
   let onInstall: () -> Void
 
-  @Environment(\.colorScheme) var colorScheme
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var isHovered = false
 
@@ -39,11 +39,11 @@ struct UninstalledBuiltinBookCard: View {
   private var cardContent: some View {
     VStack(spacing: 0) {
       ZStack {
-        Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.04)
+        LearningTheme.nestedSurfaceFill(for: visualStyle)
 
         Text(headerWatermark)
           .font(.system(size: 76, weight: .bold, design: .rounded))
-          .foregroundStyle(Color.primary.opacity(0.06))
+          .foregroundStyle(LearningTheme.hairline(for: visualStyle))
           .lineLimit(1)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
           .offset(x: 6, y: 18)
@@ -55,7 +55,7 @@ struct UninstalledBuiltinBookCard: View {
               .foregroundStyle(.secondary)
               .padding(.horizontal, 7)
               .padding(.vertical, 2.5)
-              .background(LearningTheme.glassControlFill(for: colorScheme), in: Capsule())
+              .background(LearningTheme.controlSurfaceFill(for: visualStyle), in: Capsule())
             Spacer()
           }
           .padding(10)
@@ -91,7 +91,7 @@ struct UninstalledBuiltinBookCard: View {
             Button(action: onInstall) {
               Image(systemName: "arrow.down.circle")
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(LearningTheme.accent)
+                .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
                 .frame(width: 26, height: 26)
                 .contentShape(Circle())
             }
@@ -107,23 +107,27 @@ struct UninstalledBuiltinBookCard: View {
       .frame(height: 98, alignment: .leading)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background {
-        // 与已安装书卡一致：静态磨砂近似，避免网格滚动时的实时材质采样。
-        ZStack {
-          Rectangle().fill(Color.white.opacity(colorScheme == .dark ? 0.08 : 0.15))
-          Rectangle().fill(LearningTheme.glassCardFill(for: colorScheme).opacity(0.75))
-        }
+        // 与已安装书卡一致：Margin 静态表面，避免网格滚动时的实时材质采样。
+        Rectangle().fill(LearningTheme.surfaceCardFill(for: visualStyle))
+      }
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(LearningTheme.hairline(for: visualStyle))
+          .frame(height: 0.75)
       }
     }
     .clipShape(splitBookCardShape)
     .overlay(
       splitBookCardShape
         .strokeBorder(
-          isHovered ? LearningTheme.accent.opacity(0.55) : Color.primary.opacity(0.14),
+          isHovered
+            ? LearningTheme.accentBadgeBorder(for: visualStyle, isHovered: true)
+            : LearningTheme.hairline(for: visualStyle),
           style: StrokeStyle(lineWidth: LearningTheme.hairlineWidth, dash: [5, 4])
         )
     )
     .offset(y: isHovered ? -2 : 0)
-    .animation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion), value: isHovered)
+    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
     .onHover { hovering in
       isHovered = hovering
     }

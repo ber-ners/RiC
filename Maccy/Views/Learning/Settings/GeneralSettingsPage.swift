@@ -58,10 +58,10 @@ struct GeneralSettingsPage: View {
   private func themeCard(for style: LearningVisualStyle) -> some View {
     let isSelected = visualStyle == style
     let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-    let accent = LearningTheme.sectionAccent(for: currentStyle)
+    let accent = LearningTheme.primaryAccent(for: style)
 
     return Button {
-      withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
         visualStyle = style
       }
     } label: {
@@ -70,7 +70,7 @@ struct GeneralSettingsPage: View {
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(
           RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(Color.white.opacity(style.isDarkCanvas ? 0.12 : 0.18), lineWidth: 0.75)
+            .strokeBorder(LearningTheme.hairline(for: style, elevated: isSelected), lineWidth: 0.75)
         )
         .overlay(alignment: .topTrailing) {
           if isSelected {
@@ -110,11 +110,11 @@ struct GeneralSettingsPage: View {
     switch style {
     case .darkPink:
       HStack(spacing: 0) {
-        Color(white: 35.0 / 255).frame(width: 26)
+        Color(red: 48.0 / 255, green: 52.0 / 255, blue: 55.0 / 255).frame(width: 26)
         ZStack(alignment: .bottomTrailing) {
-          Color(white: 24.0 / 255)
+          Color(red: 36.0 / 255, green: 38.0 / 255, blue: 40.0 / 255)
           Circle()
-            .fill(LearningTheme.darkAccent.opacity(0.85))
+            .fill(LearningTheme.darkAccent.opacity(0.9))
             .frame(width: 10, height: 10)
             .padding(6)
         }
@@ -123,25 +123,29 @@ struct GeneralSettingsPage: View {
       ZStack(alignment: .bottomTrailing) {
         LinearGradient(
           colors: [
-            Color(red: 0.16, green: 0.13, blue: 0.19),
-            Color(red: 0.28, green: 0.17, blue: 0.25),
-            Color(red: 0.12, green: 0.11, blue: 0.15)
+            Color(red: 0.14, green: 0.15, blue: 0.17),
+            Color(red: 0.19, green: 0.21, blue: 0.23),
+            Color(red: 0.12, green: 0.13, blue: 0.15)
           ],
           startPoint: .topLeading,
           endPoint: .bottomTrailing
         )
         RoundedRectangle(cornerRadius: 4, style: .continuous)
           .fill(Color.white.opacity(0.14))
+          .overlay(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+              .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+          )
           .frame(width: 34, height: 14)
           .padding(6)
       }
     case .integratedReading:
       HStack(spacing: 0) {
-        Color(red: 0.96, green: 0.97, blue: 0.98).frame(width: 26)
+        Color(red: 244.0 / 255, green: 246.0 / 255, blue: 248.0 / 255).frame(width: 26)
         ZStack(alignment: .bottomTrailing) {
-          Color.white
+          Color(red: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255)
           Circle()
-            .fill(LearningTheme.deepJade.opacity(0.88))
+            .fill(LearningTheme.deepJade.opacity(0.9))
             .frame(width: 10, height: 10)
             .padding(6)
         }
@@ -230,7 +234,7 @@ struct GeneralSettingsPage: View {
       if let permissionCheckFeedback {
         Text(permissionCheckFeedback)
           .font(.caption)
-          .foregroundStyle(isAccessibilityTrusted ? Color(red: 0.34, green: 0.72, blue: 0.52) : LearningTheme.amber)
+          .foregroundStyle(isAccessibilityTrusted ? LearningTheme.pomodoroGreen : LearningTheme.warningOrange)
           .padding(.bottom, 6)
       }
 
