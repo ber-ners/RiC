@@ -71,6 +71,22 @@ Releases are built by the [`release.yml`](.github/workflows/release.yml) GitHub 
 
 **Settings → Version & Update** (设置 → 版本与更新) lets you check for new releases manually; optional automatic checking is off by default and can run at launch, daily or weekly with a local cooldown that honours GitHub rate limits. When a newer release is found, RiC offers **Download & Verify** (下载并校验) or **Auto Install** (自动安装): the archive is capped at 256 MB and verified against the SHA-256 digest published on the GitHub Release, then the extracted app must pass macOS code-signature validation before it can replace the running copy (atomic replace with rollback). If the install folder is not writable, RiC falls back to a manual download path and never asks for an administrator password.
 
+### Agent CLI (`ric`)
+
+For agents and shell workflows, the repository also builds a native, local-first CLI (`ric`) with structured JSON output and no third-party dependencies. It reuses the app's own matching, capture, FSRS, statistics and export logic, works offline without the app running, and supports lookup, context-preserving captures, filtering, reviews, mastery/statistics, exports, verified backups, lexicon management and JSON/NDJSON batching.
+
+```sh
+scripts/install-ric-cli.sh          # local install under ~/.local, no sudo
+export PATH="$HOME/.local/bin:$PATH"
+ric version && ric doctor
+ric lexicon lookup ephemeral
+ric vocab capture ephemeral --context "Cherry blossoms are ephemeral." --source-app Safari
+ric review queue --limit 10 --fields cardCount,dueTotal,cards
+ric schema                          # machine-readable command/option/error contract
+```
+
+Reads and dry-runs open stores read-only; writes are schema-preflighted, serialized with a local lock, rolled back on failure, and notify a running app. See [`SKILL.md`](SKILL.md) for agent instructions, [`docs/CLI.md`](docs/CLI.md) for the command/JSON reference, and [`docs/INSTALL_AND_UPDATE.md`](docs/INSTALL_AND_UPDATE.md) for install, update, uninstall and App/CLI compatibility. The separate read-only [`ric-mcp`](ric-mcp/README.md) server remains available for MCP clients that only need read access.
+
 ---
 
 ## Features
@@ -169,8 +185,11 @@ xcodebuild -project Maccy.xcodeproj -scheme Maccy -configuration Debug -destinat
 # Run Xcode unit tests
 xcodebuild -project Maccy.xcodeproj -scheme Maccy -destination 'platform=macOS' -only-testing:MaccyTests test
 
-# Run SwiftPM core tests (swift-testing)
+# Run SwiftPM core + CLI tests (swift-testing)
 swift test
+
+# Build the Agent CLI (or install it locally with scripts/install-ric-cli.sh)
+swift build -c release --product ric
 
 # Run menu bar UI tests from an active macOS desktop session
 xcodebuild -project Maccy.xcodeproj -scheme Maccy -destination 'platform=macOS' -only-testing:MaccyUITests -parallel-testing-enabled NO test

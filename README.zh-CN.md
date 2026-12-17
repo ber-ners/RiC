@@ -71,6 +71,22 @@ Release 由 [`release.yml`](.github/workflows/release.yml) 在 `macos-26` 上自
 
 「设置 → 版本与更新」可手动检查新版本；可选的自动检查默认关闭，开启后按启动时 / 每天 / 每周运行，并在 GitHub 限流时按本地冷却间隔跳过检查。发现新版本后可选择「下载并校验」或「自动安装」：安装包限制 256 MB，按 GitHub Release 公布的 SHA-256 摘要校验，解压后的 app 还必须通过 macOS 代码签名校验才会原子替换当前版本（支持回滚）。若安装目录不可写，RiC 会转为提供手动下载方案，绝不请求管理员密码。
 
+### Agent CLI（`ric`）
+
+仓库还提供原生、本地优先的 Agent CLI（`ric`），输出结构化 JSON、无第三方依赖。它复用应用自身的匹配、收录、FSRS、统计与导出逻辑，无需应用运行即可离线使用，支持查词、保留语境的收录、筛选、复习、掌握度/统计、导出、校验备份、词库管理与 JSON/NDJSON 批处理。
+
+```sh
+scripts/install-ric-cli.sh          # 本地安装到 ~/.local，无需 sudo
+export PATH="$HOME/.local/bin:$PATH"
+ric version && ric doctor
+ric lexicon lookup ephemeral
+ric vocab capture ephemeral --context "Cherry blossoms are ephemeral." --source-app Safari
+ric review queue --limit 10 --fields cardCount,dueTotal,cards
+ric schema                          # 机器可读的命令/选项/错误契约
+```
+
+读取与 dry-run 以只读方式打开数据库；写入前做 schema 预检、使用本地锁串行化、失败回滚，并在成功后通知运行中的应用刷新。Agent 使用说明见 [`SKILL.md`](SKILL.md)，命令与 JSON 参考见 [`docs/CLI.md`](docs/CLI.md)，安装、更新、卸载与 App/CLI 版本兼容见 [`docs/INSTALL_AND_UPDATE.md`](docs/INSTALL_AND_UPDATE.md)。独立的只读 [`ric-mcp`](ric-mcp/README.md) 服务仍可用于只需只读访问的 MCP 客户端。
+
 ---
 
 ## 主要功能
@@ -169,8 +185,11 @@ xcodebuild -project Maccy.xcodeproj -scheme Maccy -configuration Debug -destinat
 # 运行 Xcode 单元测试
 xcodebuild -project Maccy.xcodeproj -scheme Maccy -destination 'platform=macOS' -only-testing:MaccyTests test
 
-# 运行 SwiftPM 核心测试（swift-testing）
+# 运行 SwiftPM 核心与 CLI 测试（swift-testing）
 swift test
+
+# 构建 Agent CLI（或使用 scripts/install-ric-cli.sh 本地安装）
+swift build -c release --product ric
 
 # 在已登录的 macOS 桌面会话中运行菜单栏 UI 测试
 xcodebuild -project Maccy.xcodeproj -scheme Maccy -destination 'platform=macOS' -only-testing:MaccyUITests -parallel-testing-enabled NO test

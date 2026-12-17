@@ -1,4 +1,3 @@
-import Defaults
 import Foundation
 import SwiftData
 
@@ -35,32 +34,47 @@ final class ReviewService {
   private let schedulerProvider: () -> FSRSScheduler
   private let save: () -> Bool
   private let onReviewDurationCredited: (Int) -> Void
+  private let reviewIntensityProvider: () -> ReviewIntensity
+  private let sourceCapturedEnabledProvider: () -> Bool
+  private let sourceWordbookEnabledProvider: () -> Bool
+  private let sourceManualEnabledProvider: () -> Bool
 
   init(
     context: ModelContext,
     scheduler: FSRSScheduler? = nil,
     save: @escaping () -> Bool,
-    onReviewDurationCredited: @escaping (Int) -> Void = { StudyTimeTracker.shared.creditSubmittedReview(durationMs: $0) }
+    onReviewDurationCredited: @escaping (Int) -> Void = { _ in },
+    reviewIntensityProvider: @escaping () -> ReviewIntensity = { .standard },
+    sourceCapturedEnabledProvider: @escaping () -> Bool = { true },
+    sourceWordbookEnabledProvider: @escaping () -> Bool = { true },
+    sourceManualEnabledProvider: @escaping () -> Bool = { true }
   ) {
     self.context = context
+    self.reviewIntensityProvider = reviewIntensityProvider
+    self.sourceCapturedEnabledProvider = sourceCapturedEnabledProvider
+    self.sourceWordbookEnabledProvider = sourceWordbookEnabledProvider
+    self.sourceManualEnabledProvider = sourceManualEnabledProvider
     if let scheduler {
       self.schedulerProvider = { scheduler }
     } else {
       self.schedulerProvider = {
-        FSRSScheduler(parameters: FSRSParameters(intensity: Defaults[.reviewIntensity]))
+        FSRSScheduler(parameters: FSRSParameters(intensity: reviewIntensityProvider()))
       }
     }
     self.save = save
     self.onReviewDurationCredited = onReviewDurationCredited
   }
 
+  private var needsSourceFilter: Bool {
+    !sourceCapturedEnabledProvider()
+      || !sourceWordbookEnabledProvider()
+      || !sourceManualEnabledProvider()
+  }
+
   func fetchDueVocabularyCount(now: Date = .now) -> Int {
     let descriptor = FetchDescriptor<Vocabulary>(
       predicate: #Predicate { $0.dueAt <= now }
     )
-    let needsSourceFilter = !Defaults[.learningSourceCapturedEnabled]
-      || !Defaults[.learningSourceWordbookEnabled]
-      || !Defaults[.learningSourceManualEnabled]
     guard needsSourceFilter else {
       return (try? context.fetchCount(descriptor)) ?? 0
     }
@@ -151,9 +165,9 @@ final class ReviewService {
   }
 
   private func matchesEnabledLearningSources(_ vocabulary: Vocabulary) -> Bool {
-    let includeCaptured = Defaults[.learningSourceCapturedEnabled]
-    let includeWordbook = Defaults[.learningSourceWordbookEnabled]
-    let includeManual = Defaults[.learningSourceManualEnabled]
+    let includeCaptured = sourceCapturedEnabledProvider()
+    let includeWordbook = sourceWordbookEnabledProvider()
+    let includeManual = sourceManualEnabledProvider()
     if includeCaptured && includeWordbook && includeManual {
       return true
     }
@@ -176,9 +190,6 @@ final class ReviewService {
     let learning = FSRSState.learning.rawValue
     let review = FSRSState.review.rawValue
     let relearning = FSRSState.relearning.rawValue
-    let needsSourceFilter = !Defaults[.learningSourceCapturedEnabled]
-      || !Defaults[.learningSourceWordbookEnabled]
-      || !Defaults[.learningSourceManualEnabled]
 
     var reviewCards: [Vocabulary] = []
     if remainingReviewQuota > 0 {

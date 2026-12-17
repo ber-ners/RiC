@@ -8,20 +8,6 @@ private let repoLogger = Logger(
   category: "LearningRepository"
 )
 
-struct ActiveVocabularyDay: Identifiable, Hashable {
-  let date: Date
-  let count: Int
-  let unmatchedCount: Int
-
-  init(date: Date, count: Int, unmatchedCount: Int = 0) {
-    self.date = date
-    self.count = count
-    self.unmatchedCount = unmatchedCount
-  }
-
-  var id: Date { date }
-}
-
 /// 学习数据层轻量门面：将调用转发至各独立领域仓库与服务，保持现有调用方零改动。
 @MainActor
 @Observable
@@ -41,13 +27,7 @@ final class LearningRepository {
     let errorMessage: String?
   }
 
-  struct BatchPhraseExtractionResult: Sendable, Equatable {
-    let processedPhraseCount: Int
-    let extractedWordCount: Int
-    let matchedWordCount: Int
-    let deletedOriginalCount: Int
-    let firstExtractedVocabularyId: UUID?
-  }
+  typealias BatchPhraseExtractionResult = PhraseExtractionResult
 
   struct WordbookProgress: Sendable, Hashable {
     let learned: Int
@@ -178,6 +158,17 @@ final class LearningRepository {
       saveSilently: {
         markDomainBox?(.lexicon)
         saveSilentlyBox?()
+      },
+      onLexiconSourceRemoved: { sourceId in
+        if Defaults[.activeWordbookId] == sourceId.uuidString {
+          Defaults[.activeWordbookId] = nil
+          Defaults[.cachedDailyWordbookPlan] = nil
+        }
+      },
+      onLexiconSourceReindexed: { sourceId in
+        if Defaults[.activeWordbookId] == sourceId.uuidString {
+          Defaults[.cachedDailyWordbookPlan] = nil
+        }
       }
     )
     let vocabRepo = VocabularyRepository(
@@ -187,7 +178,9 @@ final class LearningRepository {
       save: {
         markDomainBox?(.vocabulary)
         return saveBox?() ?? false
-      }
+      },
+      filterCodeTokensProvider: { Defaults[.filterCodeTokens] },
+      capturePolicyProvider: { Defaults[.capturePolicyMode] }
     )
     let aiService = AIEnrichmentService(
       context: context,
@@ -225,7 +218,14 @@ final class LearningRepository {
       save: {
         markDomainBox?(.review)
         return saveBox?() ?? false
-      }
+      },
+      onReviewDurationCredited: { durationMs in
+        StudyTimeTracker.shared.creditSubmittedReview(durationMs: durationMs)
+      },
+      reviewIntensityProvider: { Defaults[.reviewIntensity] },
+      sourceCapturedEnabledProvider: { Defaults[.learningSourceCapturedEnabled] },
+      sourceWordbookEnabledProvider: { Defaults[.learningSourceWordbookEnabled] },
+      sourceManualEnabledProvider: { Defaults[.learningSourceManualEnabled] }
     )
     let statService = StatisticsService(context: context)
 
@@ -292,7 +292,7 @@ final class LearningRepository {
   func batchExtractUnmatchedPhrases(
     vocabularies: [Vocabulary]? = nil,
     deleteOriginals: Bool = true,
-    filterCodeTokens: Bool = Defaults[.filterCodeTokens]
+    filterCodeTokens: Bool? = nil
   ) async -> BatchPhraseExtractionResult {
     await runLearningTransaction {
       await vocabularyRepository.batchExtractUnmatchedPhrases(
@@ -372,6 +372,23 @@ final class LearningRepository {
       heatmapMetric: heatmapMetric,
       now: now
     )
+  }
+
+  // MARK: - External CLI Sync
+
+  /// 另一进程（CLI）提交数据后，刷新长生命周期 context 并让各领域缓存失效。
+  func handleExternalDataChange() {
+    guard transactionDepth == 0 else { return }
+    if context.hasChanges {
+      _ = persistContext(notify: false)
+    }
+    vocabularyRepository.settleCaptureChanges(saved: false)
+    context.rollback()
+    dataVersion += 1
+    vocabularyVersion += 1
+    reviewVersion += 1
+    lexiconVersion += 1
+    statisticsVersion += 1
   }
 
   // MARK: - Persistence & Preview
