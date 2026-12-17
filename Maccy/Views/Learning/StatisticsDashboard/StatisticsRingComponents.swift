@@ -162,7 +162,6 @@ struct StatisticsRingSidebar: View {
   let periodStart: Date
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var chartHoverID: String?
   @State var legendHoverID: String?
@@ -323,7 +322,6 @@ struct StatisticsRingStudyDuration: View {
   let periodStart: Date
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @State var studyTracker = StudyTimeTracker.shared
 
   var body: some View {

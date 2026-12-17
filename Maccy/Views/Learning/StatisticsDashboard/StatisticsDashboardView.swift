@@ -10,28 +10,28 @@ import SwiftUI
 struct StatisticsDashboardView: View {
   static let dayDetailFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
-    formatter.dateFormat = "yyyy-MM-dd（EEE）"
+    formatter.locale = Locale.current
+    formatter.dateFormat = "yyyy-MM-dd (EEE)"
     return formatter
   }()
 
   static let shortDateFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
+    formatter.locale = Locale.current
     formatter.dateFormat = "M/d"
     return formatter
   }()
 
   static let sameYearDayFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
-    formatter.dateFormat = NSLocalizedString("MMM d", comment: "")
+    formatter.locale = Locale.current
+    formatter.setLocalizedDateFormatFromTemplate("MMM d")
     return formatter
   }()
 
   static let otherYearDayFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
+    formatter.locale = Locale.current
     formatter.dateFormat = "yyyy/M/d"
     return formatter
   }()
@@ -54,7 +54,6 @@ struct StatisticsDashboardView: View {
   var onNavigateToVocabularyDay: ((Date) -> Void)? = nil
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var repository = LearningRepository.shared
   @State var studyTracker = StudyTimeTracker.shared
@@ -113,7 +112,7 @@ struct StatisticsDashboardView: View {
   }
 
   var elevatedCardBackground: Color {
-    LearningTheme.glassCardFill(for: colorScheme)
+    LearningTheme.glassCardFill(for: visualStyle)
   }
 
   var orderedWeekdaySymbols: [String] {
@@ -269,7 +268,7 @@ struct StatisticsDashboardView: View {
                   font: Self.metricValueFont,
                   color: LearningTheme.warningOrange
                 )
-                Text("W")
+                Text(NSLocalizedString("words", comment: ""))
                   .font(.caption.weight(.semibold).monospacedDigit())
                   .foregroundStyle(.secondary)
               } else {

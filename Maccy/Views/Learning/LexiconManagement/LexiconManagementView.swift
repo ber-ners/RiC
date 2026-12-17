@@ -13,7 +13,6 @@ private struct LexiconBannerState: Hashable {
 struct LexiconManagementView: View {
   var onStartWordbook: (() -> Void)? = nil
 
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
 

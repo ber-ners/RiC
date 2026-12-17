@@ -13,7 +13,7 @@ extension VocabularyDetailPane {
     let collectedMap = collectedVocabByNormalizedWord
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
     let primaryText = LearningTheme.primaryText(for: visualStyle)
-    let accent = LearningTheme.adaptiveSlate(for: colorScheme)
+    let accent = LearningTheme.adaptiveSlate(for: visualStyle)
 
     return VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 6) {

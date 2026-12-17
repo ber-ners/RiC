@@ -224,7 +224,7 @@ extension VocabularyDetailPane {
             .font(.system(size: 12.5, weight: .semibold))
             .foregroundStyle(
               visualStyle.isDarkCanvas
-                ? LearningTheme.primaryCTAForeground(for: visualStyle.preferredColorScheme)
+                ? LearningTheme.primaryCTAForeground(for: visualStyle)
                 : LearningTheme.accentBadgeForeground(for: visualStyle)
             )
             .padding(.horizontal, 13)
@@ -233,7 +233,7 @@ extension VocabularyDetailPane {
               RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
                 .fill(
                   visualStyle.isDarkCanvas
-                    ? LearningTheme.primaryCTAFill(for: visualStyle.preferredColorScheme)
+                    ? LearningTheme.primaryCTAFill(for: visualStyle)
                     : LearningTheme.accentBadgeFill(for: visualStyle)
                 )
             )

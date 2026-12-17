@@ -7,7 +7,6 @@ struct ReviewSessionView: View {
   var dailyReviewPlan: DailyReviewPlan? = nil
   var onRefreshDailyReview: (() -> DailyReviewPlan)? = nil
 
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @Environment(\.learningVisualStyle) var visualStyle
 

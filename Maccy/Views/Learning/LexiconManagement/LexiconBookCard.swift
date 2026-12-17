@@ -31,7 +31,7 @@ struct SplitBookTheme {
     }
   }
 
-  static func theme(for sourceId: UUID, builtinSlug: String?, colorScheme: ColorScheme, visualStyle: LearningVisualStyle) -> SplitBookTheme {
+  static func theme(for sourceId: UUID, builtinSlug: String?, visualStyle: LearningVisualStyle) -> SplitBookTheme {
     switch builtinSlug {
     case "cet4":
       return SplitBookTheme(
@@ -51,7 +51,7 @@ struct SplitBookTheme {
     case "ielts":
       return SplitBookTheme(
         top: LearningTheme.primaryAccent(for: visualStyle).opacity(0.82),
-        bottom: colorScheme == .dark
+        bottom: visualStyle.isDarkCanvas
           ? LearningTheme.darkAccent.opacity(0.55)
           : LearningTheme.deepJade.opacity(0.92)
       )
@@ -144,13 +144,12 @@ struct LexiconBookCard: View {
   let onRequestDelete: () -> Void
   let onUpdateBuiltin: () -> Void
 
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var isHovered = false
 
   var theme: SplitBookTheme {
-    SplitBookTheme.theme(for: source.id, builtinSlug: builtinInfo?.slug, colorScheme: colorScheme, visualStyle: visualStyle)
+    SplitBookTheme.theme(for: source.id, builtinSlug: builtinInfo?.slug, visualStyle: visualStyle)
   }
 
   var headerWatermark: String {
@@ -382,7 +381,7 @@ struct LexiconBookCard: View {
     )
     // 固定投影参数：hover 只改描边与位移，避免动画期间重绘阴影离屏缓存。
     .shadow(
-      color: LearningTheme.cardShadowColor(for: colorScheme),
+      color: LearningTheme.cardShadowColor(for: visualStyle),
       radius: 6,
       x: 0,
       y: 2

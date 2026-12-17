@@ -11,7 +11,6 @@ struct AccentAudioControlsView: View {
   let word: String
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var speech = SpeechSynthesizerService.shared
   @State private var hoveredAccent: SpeechAccent?
@@ -43,7 +42,7 @@ struct AccentAudioControlsView: View {
           }
           .foregroundStyle(
             playing
-              ? LearningTheme.primaryCTAForeground(for: colorScheme)
+              ? LearningTheme.primaryCTAForeground(for: visualStyle)
               : (isPreferred ? LearningTheme.accentBadgeForeground(for: visualStyle) : LearningTheme.secondaryText(for: visualStyle))
           )
           .padding(.horizontal, 10)

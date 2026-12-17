@@ -42,7 +42,6 @@ struct VocabularyDetailPane: View {
   let onDelete: () -> Void
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var apiKeyStore = DeepSeekAPIKeyStore.shared
   @State var integratedTab: IntegratedReadingDetailTab = .words

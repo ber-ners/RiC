@@ -283,7 +283,7 @@ extension StatisticsDashboardView {
             .foregroundStyle(
               LinearGradient(
                 colors: [
-                  trendDurationColor.opacity(colorScheme == .dark ? 0.26 : 0.20),
+                  trendDurationColor.opacity(visualStyle.isDarkCanvas ? 0.26 : 0.20),
                   trendDurationColor.opacity(0.01)
                 ],
                 startPoint: .top,
@@ -301,7 +301,7 @@ extension StatisticsDashboardView {
             .foregroundStyle(
               LinearGradient(
                 colors: [
-                  trendWordColor.opacity(colorScheme == .dark ? 0.24 : 0.17),
+                  trendWordColor.opacity(visualStyle.isDarkCanvas ? 0.24 : 0.17),
                   trendWordColor.opacity(0.01)
                 ],
                 startPoint: .top,
@@ -483,7 +483,7 @@ extension StatisticsDashboardView {
                     .foregroundStyle(trendWordColor)
                     .transition(.scale.combined(with: .opacity))
                 }
-                Text(String(format: "%@ · %@ W · %@", String(describing: Self.shortDateFormatter.string(from: item.date)), String(describing: wordCount), String(describing: formatDuration(seconds: item.studyDurationSeconds))))
+                Text(String(format: NSLocalizedString("%@ · %@ words · %@", comment: ""), String(describing: Self.shortDateFormatter.string(from: item.date)), String(describing: wordCount), String(describing: formatDuration(seconds: item.studyDurationSeconds))))
                   .font(.caption.weight(.medium).monospacedDigit())
                   .foregroundStyle(.primary)
                   .contentTransition(.numericText())
@@ -500,7 +500,7 @@ extension StatisticsDashboardView {
                     lineWidth: isFocusedPinned ? 1 : 0.75
                   )
               )
-              .shadow(color: LearningTheme.cardShadowColor(for: colorScheme), radius: 4, x: 0, y: 1)
+              .shadow(color: LearningTheme.cardShadowColor(for: visualStyle), radius: 4, x: 0, y: 1)
               .scaleEffect(trendClickPulse ? 1.03 : 1.0)
               .onTapGesture {
                 guard isFocusedPinned else { return }
@@ -544,7 +544,7 @@ extension StatisticsDashboardView {
           Circle()
             .strokeBorder(elevatedCardBackground, lineWidth: 2)
         )
-        .shadow(color: LearningTheme.cardShadowColor(for: colorScheme), radius: 2, x: 0, y: 1)
+        .shadow(color: LearningTheme.cardShadowColor(for: visualStyle), radius: 2, x: 0, y: 1)
     }
     .animation(
       LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion),

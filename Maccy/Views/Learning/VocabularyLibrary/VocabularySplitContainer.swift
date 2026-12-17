@@ -45,7 +45,6 @@ struct SplitColumnDivider: View {
   let defaultWidth: CGFloat
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var dragStartWidth: CGFloat?
   @State var isHovering: Bool = false

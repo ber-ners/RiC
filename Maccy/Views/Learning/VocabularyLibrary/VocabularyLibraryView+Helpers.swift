@@ -72,21 +72,21 @@ extension VocabularyLibraryView {
 
   static let sameYearDayFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
-    formatter.dateFormat = NSLocalizedString("MMM d", comment: "")
+    formatter.locale = Locale.current
+    formatter.setLocalizedDateFormatFromTemplate("MMM d")
     return formatter
   }()
 
   static let otherYearDayFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
-    formatter.dateFormat = NSLocalizedString("MMM d, yyyy", comment: "")
+    formatter.locale = Locale.current
+    formatter.setLocalizedDateFormatFromTemplate("MMM d, yyyy")
     return formatter
   }()
 
   static let daySectionFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
+    formatter.locale = Locale.current
     formatter.dateFormat = "yyyy-MM-dd · E"
     return formatter
   }()

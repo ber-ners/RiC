@@ -102,13 +102,22 @@ struct VocabularyDatePickerPopover: View {
 
   static let monthTitleFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
-    formatter.dateFormat = NSLocalizedString("MMM yyyy", comment: "")
+    formatter.locale = Locale.current
+    formatter.setLocalizedDateFormatFromTemplate("MMM yyyy")
     return formatter
   }()
 
   var monthTitle: String {
     Self.monthTitleFormatter.string(from: displayedMonth)
+  }
+
+  /// 柱状图 X 轴关键日期刻度（1 日、约 1/3、约 2/3 与月末），避免生硬缩写。
+  var axisDayMarkers: [Int] {
+    let count = max(monthDays.count, 1)
+    let marks = [1, max(1, count / 3), max(1, count * 2 / 3), count]
+    var seen: [Int] = []
+    for mark in marks where !seen.contains(mark) { seen.append(mark) }
+    return seen
   }
 
   var canGoNextMonth: Bool {
@@ -234,13 +243,10 @@ struct VocabularyDatePickerPopover: View {
 
         // X 轴关键日期刻度
         HStack {
-          Text("1d")
-          Spacer()
-          Text("10d")
-          Spacer()
-          Text("20d")
-          Spacer()
-          Text(String(format: "%@d", String(describing: daysInMonth.count)))
+          ForEach(axisDayMarkers, id: \.self) { day in
+            if day != axisDayMarkers.first { Spacer() }
+            Text(String(format: NSLocalizedString("Day %@", comment: ""), String(describing: day)))
+          }
         }
         .font(.system(size: 9.5).monospacedDigit())
         .foregroundStyle(secondaryText.opacity(0.75))

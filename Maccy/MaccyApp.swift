@@ -7,7 +7,7 @@ struct LexiContextApp: App {
   @State private var hiddenMenu: Bool = false
 
   init() {
-    NSScrollView.suppressAllScrollbarsGlobally()
+    // 滚动条统一交由系统 `.automatic` 行为管理，不再全局隐藏。
   }
 
   var body: some Scene {

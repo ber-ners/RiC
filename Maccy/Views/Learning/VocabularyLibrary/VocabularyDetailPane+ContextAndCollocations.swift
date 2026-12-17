@@ -87,7 +87,7 @@ extension VocabularyDetailPane {
           Button("Add") {
             submitNewSentence()
           }
-          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.adaptiveSlate(for: colorScheme)))
+          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.adaptiveSlate(for: visualStyle)))
           .disabled(newSentenceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
           Button("Cancel") {
@@ -138,7 +138,7 @@ extension VocabularyDetailPane {
                 } label: {
                   Image(systemName: playingNormal ? "stop.fill" : "speaker.wave.1")
                     .font(.caption2)
-                    .foregroundStyle(playingNormal ? LearningTheme.adaptiveSlate(for: colorScheme) : secondaryText)
+                    .foregroundStyle(playingNormal ? LearningTheme.adaptiveSlate(for: visualStyle) : secondaryText)
                 }
                 .buttonStyle(MarginPressButtonStyle())
                 .accessibilityLabel(playingNormal ? "Stop Speaking" : "Speak at Normal Speed")
@@ -148,7 +148,7 @@ extension VocabularyDetailPane {
                 } label: {
                   Text(playingSlow ? "Stop" : "0.8×")
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(playingSlow ? LearningTheme.adaptiveSlate(for: colorScheme) : secondaryText)
+                    .foregroundStyle(playingSlow ? LearningTheme.adaptiveSlate(for: visualStyle) : secondaryText)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1.5)
                     .background(

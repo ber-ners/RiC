@@ -199,7 +199,7 @@ extension StatisticsDashboardView {
       }
     } label: {
       tileShape
-        .fill(LearningTheme.heatmapColor(level: metric.intensityLevel, colorScheme: colorScheme))
+        .fill(LearningTheme.heatmapColor(level: metric.intensityLevel, style: visualStyle))
         .overlay {
           tileShape.strokeBorder(borderColor, lineWidth: isHovered || isPinned || isToday ? 1.3 : 0.5)
         }
@@ -260,7 +260,7 @@ extension StatisticsDashboardView {
         .foregroundStyle(.secondary)
       ForEach(0...4, id: \.self) { level in
         RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-          .fill(LearningTheme.heatmapColor(level: level, colorScheme: colorScheme))
+          .fill(LearningTheme.heatmapColor(level: level, style: visualStyle))
           .frame(width: 10, height: 10)
           .overlay(
             RoundedRectangle(cornerRadius: 2.5, style: .continuous)

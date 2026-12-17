@@ -1,5 +1,4 @@
 import AppKit
-import ObjectiveC.runtime
 import SwiftUI
 
 // MARK: - Unified Motion System (Margin-aligned)
@@ -38,6 +37,12 @@ enum LearningMotion {
 
   /// Margin 解析阻尼弹簧（response 0.5 / damping 0.86），克制的轻微回弹。
   static let softSpring: Animation = .spring(response: 0.5, dampingFraction: 0.86)
+  /// 复习卡片评分退场：按评分语义轻推离场。
+  static let reviewCardExit: Animation = .spring(response: 0.34, dampingFraction: 0.92)
+  /// 复习卡片新卡补位：柔顺回位。
+  static let reviewCardEnter: Animation = .spring(response: 0.44, dampingFraction: 0.88)
+  /// 答案内容逐段展开。
+  static let answerReveal: Animation = .easeOut(duration: 0.26)
 
   // MARK: Legacy Aliases (kept for call-site compatibility)
 
@@ -85,12 +90,12 @@ enum LearningFont {
 /// RiC 视觉风格：曜石深色、磨砂玻璃与纸感浅色三种 Margin 风格皮肤。
 /// 保留既有 `rawValue` 以兼容已保存的用户偏好（无需数据迁移）。
 nonisolated enum LearningVisualStyle: String, CaseIterable, Identifiable, Codable, Sendable {
-  /// 曜石深色（Margin Solid Dark）：炭灰画布 + 冷白文字 + 同色相半透明强调。
+  /// 曜石深色（Margin Solid Dark）：炭灰四级明度阶梯 + 冷白文字 + 同色相半透明强调。
   /// 保留既有偏好存储值 `obsidianJade`。
   case darkPink = "obsidianJade"
-  /// 磨砂玻璃（Margin Glass）：NSVisualEffectView 背景模糊 + 独立着色层，通透克制。
+  /// 磨砂玻璃（Margin Glass）：NSVisualEffectView 分层材质 + 独立着色层，通透克制。
   case auroraPinkGlass = "auroraPinkGlass"
-  /// 纸感浅色（Margin Light）：纯净白画布 + 浅灰侧栏 + 深青强调。
+  /// 纸感浅色（Margin Light）：温暖纸面 + 克制 hairline + 高对比排版。
   case integratedReading = "integratedReading"
 
   var id: String { rawValue }
@@ -146,10 +151,10 @@ extension EnvironmentValues {
 // MARK: - Unified Visual Tokens (Margin 4-layer palette)
 
 /// RiC 统一视觉规范：对齐 Margin 的四层色彩体系
-/// 1. 基础表面与细线（炭灰画布 / 浅灰侧栏 / 冷白细线）
-/// 2. 文字与嵌套表面（冷白主文字 / 蓝灰次文字 / 半透明嵌套层）
+/// 1. 基础表面与细线（四级明度阶梯 / 纸面 / 玻璃分层材质）
+/// 2. 文字与嵌套表面（主文字 / 次文字 / 半透明嵌套层）
 /// 3. 强调色与同色相半透明填充（16%/23% 悬停，28%/78% 边框）
-/// 4. 警示与状态色（暖橙 #f4a073 / 珊瑚红 #f47788 / 番茄绿 #3eb8a0）
+/// 4. 警示与状态色（暖橙 / 珊瑚红 / 番茄绿）
 enum LearningTheme {
   // MARK: Radius Scale (统一圆角梯度)
   static let microCornerRadius: CGFloat = 4
@@ -167,46 +172,57 @@ enum LearningTheme {
 
   // MARK: Layer 1 — Base Surfaces & Hairlines (Margin)
 
-  private nonisolated static let darkCanvasColor = NSColor(
-    srgbRed: 36.0 / 255, green: 38.0 / 255, blue: 40.0 / 255, alpha: 1 // #242628
+  // 曜石深色：侧栏 → 词表列 → 阅读画布 → 浮起卡片 四级明度阶梯
+  private nonisolated static let obsidianSidebarColor = NSColor(
+    srgbRed: 26.0 / 255, green: 28.0 / 255, blue: 30.0 / 255, alpha: 1 // #1A1C1E
   )
-  private nonisolated static let darkSidebarColor = NSColor(
-    srgbRed: 48.0 / 255, green: 52.0 / 255, blue: 55.0 / 255, alpha: 1 // #303437
+  private nonisolated static let obsidianListColor = NSColor(
+    srgbRed: 32.0 / 255, green: 34.0 / 255, blue: 37.0 / 255, alpha: 1 // #202225
   )
-  private nonisolated static let darkListColor = NSColor(
-    srgbRed: 42.0 / 255, green: 44.0 / 255, blue: 46.0 / 255, alpha: 1 // #2A2C2E
+  private nonisolated static let obsidianCanvasColor = NSColor(
+    srgbRed: 37.0 / 255, green: 40.0 / 255, blue: 43.0 / 255, alpha: 1 // #25282B
   )
-  private nonisolated static let darkCardColor = NSColor(
-    srgbRed: 47.0 / 255, green: 49.0 / 255, blue: 51.0 / 255, alpha: 1 // #2F3133
+  private nonisolated static let obsidianCardColor = NSColor(
+    srgbRed: 46.0 / 255, green: 50.0 / 255, blue: 54.0 / 255, alpha: 1 // #2E3236
   )
-  private nonisolated static let darkControlColor = NSColor(
-    srgbRed: 47.0 / 255, green: 49.0 / 255, blue: 51.0 / 255, alpha: 1 // #2F3133
+  private nonisolated static let obsidianControlColor = NSColor(
+    srgbRed: 46.0 / 255, green: 50.0 / 255, blue: 54.0 / 255, alpha: 1 // #2E3236
   )
-  private nonisolated static let darkControlHoverColor = NSColor(
-    srgbRed: 56.0 / 255, green: 60.0 / 255, blue: 63.0 / 255, alpha: 1 // #383C3F
-  )
-  private nonisolated static let lightSidebarColor = NSColor(
-    srgbRed: 244.0 / 255, green: 246.0 / 255, blue: 248.0 / 255, alpha: 1 // #F4F6F8
-  )
-  private nonisolated static let lightCanvasColor = NSColor(
-    srgbRed: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255, alpha: 1 // #FCFCFD
+  private nonisolated static let obsidianControlHoverColor = NSColor(
+    srgbRed: 56.0 / 255, green: 60.0 / 255, blue: 64.0 / 255, alpha: 1 // #383C40
   )
 
-  static let darkCanvas = Color(nsColor: darkCanvasColor)
-  static let darkSidebar = Color(nsColor: darkSidebarColor)
-  static let darkList = Color(nsColor: darkListColor)
-  static let darkCard = Color(nsColor: darkCardColor)
-  static let darkControl = Color(nsColor: darkControlColor)
-  static let darkControlHover = Color(nsColor: darkControlHoverColor)
-  static let lightSidebar = Color(nsColor: lightSidebarColor)
-  static let lightCanvas = Color(nsColor: lightCanvasColor)
+  // 纸感浅色：温暖纸面与克制细线
+  private nonisolated static let paperSidebarColor = NSColor(
+    srgbRed: 240.0 / 255, green: 235.0 / 255, blue: 226.0 / 255, alpha: 1 // #F0EBE2
+  )
+  private nonisolated static let paperListColor = NSColor(
+    srgbRed: 245.0 / 255, green: 241.0 / 255, blue: 233.0 / 255, alpha: 1 // #F5F1E9
+  )
+  private nonisolated static let paperCanvasColor = NSColor(
+    srgbRed: 251.0 / 255, green: 249.0 / 255, blue: 244.0 / 255, alpha: 1 // #FBF9F4
+  )
+  private nonisolated static let paperCardColor = NSColor(
+    srgbRed: 255.0 / 255, green: 254.0 / 255, blue: 251.0 / 255, alpha: 1 // #FFFEFB
+  )
+
+  static let darkCanvas = Color(nsColor: obsidianCanvasColor)
+  static let darkSidebar = Color(nsColor: obsidianSidebarColor)
+  static let darkList = Color(nsColor: obsidianListColor)
+  static let darkCard = Color(nsColor: obsidianCardColor)
+  static let darkControl = Color(nsColor: obsidianControlColor)
+  static let darkControlHover = Color(nsColor: obsidianControlHoverColor)
+  static let lightSidebar = Color(nsColor: paperSidebarColor)
+  static let lightList = Color(nsColor: paperListColor)
+  static let lightCanvas = Color(nsColor: paperCanvasColor)
+  static let lightCard = Color(nsColor: paperCardColor)
 
   // MARK: Layer 2 — Text & Nested Surfaces
 
-  static let primaryTextDark = Color(red: 238.0 / 255, green: 245.0 / 255, blue: 251.0 / 255) // #EEF5FB
-  static let secondaryTextDark = Color(red: 163.0 / 255, green: 173.0 / 255, blue: 187.0 / 255) // #A3ADBB
-  static let primaryTextLight = Color(red: 28.0 / 255, green: 30.0 / 255, blue: 34.0 / 255) // #1C1E22
-  static let secondaryTextLight = Color(red: 96.0 / 255, green: 104.0 / 255, blue: 116.0 / 255) // #606874
+  static let primaryTextDark = Color(red: 236.0 / 255, green: 240.0 / 255, blue: 244.0 / 255) // #ECF0F4
+  static let secondaryTextDark = Color(red: 158.0 / 255, green: 168.0 / 255, blue: 179.0 / 255) // #9EA8B3
+  static let primaryTextLight = Color(red: 32.0 / 255, green: 30.0 / 255, blue: 26.0 / 255) // #201E1A
+  static let secondaryTextLight = Color(red: 104.0 / 255, green: 98.0 / 255, blue: 88.0 / 255) // #686258
 
   /// 主文字色（按皮肤解析）。
   static func primaryText(for style: LearningVisualStyle) -> Color {
@@ -220,18 +236,26 @@ enum LearningTheme {
 
   /// 细线颜色（Margin hairline：深色冷白 14% / 浅色墨黑 12%）。
   static func hairline(for style: LearningVisualStyle, elevated: Bool = false) -> Color {
-    if style.isDarkCanvas {
+    switch style {
+    case .darkPink:
       return Color(red: 232.0 / 255, green: 238.0 / 255, blue: 244.0 / 255)
-        .opacity(elevated ? 0.20 : 0.14)
-    } else {
-      return Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255)
-        .opacity(elevated ? 0.18 : 0.12)
+        .opacity(elevated ? 0.18 : 0.11)
+    case .auroraPinkGlass:
+      return Color.white.opacity(elevated ? 0.20 : 0.12)
+    case .integratedReading:
+      return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255)
+        .opacity(elevated ? 0.16 : 0.10)
     }
   }
 
   /// 嵌套覆盖层（Margin nestedOverlay：深色白 5% / 浅色墨黑 5%）。
   static func nestedOverlay(for style: LearningVisualStyle, alpha: CGFloat = 0.05) -> Color {
-    style.isDarkCanvas ? Color.white.opacity(alpha) : Color(red: 15.0 / 255, green: 18.0 / 255, blue: 24.0 / 255).opacity(alpha)
+    switch style {
+    case .darkPink, .auroraPinkGlass:
+      return Color.white.opacity(alpha)
+    case .integratedReading:
+      return Color(red: 30.0 / 255, green: 26.0 / 255, blue: 18.0 / 255).opacity(alpha)
+    }
   }
 
   // MARK: Layer 3 — Accents & Same-Hue Translucent Fills
@@ -243,7 +267,7 @@ enum LearningTheme {
 
   static let darkAccent = Color(nsColor: darkAccentColor)
 
-  /// 掌握、打卡和收录高亮随外观切换（深色 teal / 浅色深青）。
+  /// 掌握、打卡和收录高亮：深色 teal / 浅色深青。
   static let accent = Color(nsColor: NSColor(name: nil) { appearance in
     appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
       ? darkAccentColor
@@ -254,9 +278,9 @@ enum LearningTheme {
   /// 石板蓝（Margin palette slate #8593a7）：沉稳强调 / 次级信息。
   static let slate = Color(red: 133.0 / 255, green: 147.0 / 255, blue: 167.0 / 255) // #8593A7
 
-  /// 深色工作台使用 teal，浅色纸感使用深青。
-  static func adaptiveSlate(for colorScheme: ColorScheme) -> Color {
-    colorScheme == .dark ? darkAccent : deepJade
+  /// 深色工作台使用 teal，浅色纸感使用深青（不再读取系统 colorScheme）。
+  static func adaptiveSlate(for style: LearningVisualStyle) -> Color {
+    style.isDarkCanvas ? darkAccent : deepJade
   }
 
   /// 柔天蓝（Margin palette sky #439fcf）：简单(Easy) / 新词 / 轻量提示。
@@ -284,7 +308,21 @@ enum LearningTheme {
 
   // MARK: - Multi-Style Workbench Tokens
 
-  /// 左侧导航栏背景色：玻璃皮肤透出窗口模糊底。
+  /// 曜石深色画布环境光（极克制的左上冷光 + 右下暖光）。
+  static func ambientGlow(for style: LearningVisualStyle) -> LinearGradient? {
+    guard style == .darkPink else { return nil }
+    return LinearGradient(
+      colors: [
+        Color(red: 92.0 / 255, green: 148.0 / 255, blue: 164.0 / 255).opacity(0.07),
+        Color.clear,
+        Color(red: 160.0 / 255, green: 132.0 / 255, blue: 96.0 / 255).opacity(0.04)
+      ],
+      startPoint: .topLeading,
+      endPoint: .bottomTrailing
+    )
+  }
+
+  /// 左侧导航栏背景色：玻璃皮肤透明（由 `.sidebar` 材质层承担）。
   static func sidebarBackground(for style: LearningVisualStyle) -> Color {
     switch style {
     case .darkPink:
@@ -299,12 +337,10 @@ enum LearningTheme {
   /// 左侧导航栏与主内容区之间的分割线色。
   static func sidebarSeparator(for style: LearningVisualStyle) -> Color {
     switch style {
-    case .darkPink:
+    case .darkPink, .integratedReading:
       return hairline(for: style)
     case .auroraPinkGlass:
-      return hairline(for: style).opacity(0.75)
-    case .integratedReading:
-      return hairline(for: style)
+      return Color.white.opacity(0.10)
     }
   }
 
@@ -327,11 +363,11 @@ enum LearningTheme {
   static func sidebarSelectedFill(for style: LearningVisualStyle) -> Color {
     switch style {
     case .darkPink:
-      return Color.white.opacity(0.09)
+      return Color.white.opacity(0.08)
     case .auroraPinkGlass:
-      return Color.white.opacity(0.10)
+      return Color.white.opacity(0.12)
     case .integratedReading:
-      return Color(red: 15.0 / 255, green: 18.0 / 255, blue: 24.0 / 255).opacity(0.07)
+      return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(0.08)
     }
   }
 
@@ -346,9 +382,9 @@ enum LearningTheme {
     case .darkPink:
       return darkControl
     case .auroraPinkGlass:
-      return Color.white.opacity(0.06)
+      return Color.white.opacity(0.07)
     case .integratedReading:
-      return Color(red: 233.0 / 255, green: 237.0 / 255, blue: 242.0 / 255) // #E9EDF2
+      return Color(red: 226.0 / 255, green: 219.0 / 255, blue: 206.0 / 255) // #E2DBCE
     }
   }
 
@@ -360,7 +396,7 @@ enum LearningTheme {
     case .auroraPinkGlass:
       return .clear
     case .integratedReading:
-      return lightCanvas
+      return lightList
     }
   }
 
@@ -379,12 +415,10 @@ enum LearningTheme {
   /// 列与列之间的分割线颜色。
   static func columnSeparatorColor(for style: LearningVisualStyle) -> Color {
     switch style {
-    case .darkPink:
+    case .darkPink, .integratedReading:
       return hairline(for: style)
     case .auroraPinkGlass:
-      return Color.white.opacity(0.12)
-    case .integratedReading:
-      return hairline(for: style)
+      return Color.white.opacity(0.11)
     }
   }
 
@@ -422,11 +456,11 @@ enum LearningTheme {
   static func selectedListRowFill(for style: LearningVisualStyle) -> Color {
     switch style {
     case .darkPink:
-      return Color.white.opacity(0.09)
+      return Color.white.opacity(0.08)
     case .auroraPinkGlass:
       return Color.white.opacity(0.12)
     case .integratedReading:
-      return Color(red: 15.0 / 255, green: 18.0 / 255, blue: 24.0 / 255).opacity(0.07)
+      return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(0.08)
     }
   }
 
@@ -440,15 +474,15 @@ enum LearningTheme {
     }
   }
 
-  /// 卡片容器填充色（深色嵌套层 / 玻璃半透明烟熏 / 浅色白）。
+  /// 卡片容器填充色（深色浮起层 / 玻璃半透明烟熏 / 浅色纸白）。
   static func surfaceCardFill(for style: LearningVisualStyle) -> Color {
     switch style {
     case .darkPink:
       return darkCard
     case .auroraPinkGlass:
-      return Color.white.opacity(0.055)
+      return Color.white.opacity(0.07)
     case .integratedReading:
-      return Color.white
+      return lightCard
     }
   }
 
@@ -457,15 +491,15 @@ enum LearningTheme {
     hairline(for: style, elevated: isHovered)
   }
 
-  /// 卡片高光折光边渐变（玻璃皮肤左上泛出轻微冷白折光边，其余为统一细线）。
+  /// 卡片高光折光边渐变（玻璃皮肤左上泛出极细冷白折光边，其余为统一细线）。
   static func cardRimGradient(for style: LearningVisualStyle, isHovered: Bool = false) -> LinearGradient {
     switch style {
     case .auroraPinkGlass:
       return LinearGradient(
         colors: [
-          Color.white.opacity(isHovered ? 0.24 : 0.16),
-          Color.white.opacity(isHovered ? 0.12 : 0.08),
-          Color.white.opacity(isHovered ? 0.06 : 0.04)
+          Color.white.opacity(isHovered ? 0.26 : 0.18),
+          Color.white.opacity(isHovered ? 0.10 : 0.06),
+          Color.white.opacity(isHovered ? 0.05 : 0.03)
         ],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
@@ -480,11 +514,11 @@ enum LearningTheme {
   static func nestedSurfaceFill(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
     switch style {
     case .darkPink:
-      return Color.white.opacity(isHovered ? 0.09 : 0.05)
+      return Color.white.opacity(isHovered ? 0.08 : 0.045)
     case .auroraPinkGlass:
-      return Color.white.opacity(isHovered ? 0.10 : 0.06)
+      return Color.white.opacity(isHovered ? 0.10 : 0.055)
     case .integratedReading:
-      return Color(red: 15.0 / 255, green: 18.0 / 255, blue: 24.0 / 255).opacity(isHovered ? 0.07 : 0.045)
+      return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(isHovered ? 0.07 : 0.04)
     }
   }
 
@@ -492,11 +526,11 @@ enum LearningTheme {
   static func nestedSurfaceBorder(for style: LearningVisualStyle) -> Color {
     switch style {
     case .darkPink:
-      return Color.white.opacity(0.10)
+      return Color.white.opacity(0.09)
     case .auroraPinkGlass:
       return Color.white.opacity(0.12)
     case .integratedReading:
-      return Color(red: 15.0 / 255, green: 18.0 / 255, blue: 24.0 / 255).opacity(0.10)
+      return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(0.09)
     }
   }
 
@@ -504,11 +538,11 @@ enum LearningTheme {
   static func controlSurfaceFill(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
     switch style {
     case .darkPink:
-      return Color.white.opacity(isHovered ? 0.10 : 0.06)
+      return Color.white.opacity(isHovered ? 0.09 : 0.055)
     case .auroraPinkGlass:
       return Color.white.opacity(isHovered ? 0.12 : 0.07)
     case .integratedReading:
-      return Color(red: 15.0 / 255, green: 18.0 / 255, blue: 24.0 / 255).opacity(isHovered ? 0.07 : 0.04)
+      return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(isHovered ? 0.065 : 0.04)
     }
   }
 
@@ -533,58 +567,58 @@ enum LearningTheme {
     Color.accentColor.opacity(0.12)
   }
 
-  // MARK: Adaptive Surfaces
+  // MARK: Adaptive Surfaces (style-driven; never read system colorScheme)
 
-  static func glassCardFill(for colorScheme: ColorScheme) -> Color {
-    colorScheme == .dark ? darkCard : Color.white
+  static func glassCardFill(for style: LearningVisualStyle) -> Color {
+    surfaceCardFill(for: style)
   }
 
-  static func glassControlFill(for colorScheme: ColorScheme, isHovered: Bool = false) -> Color {
-    if colorScheme == .dark {
-      return Color.white.opacity(isHovered ? 0.10 : 0.06)
-    } else {
-      return Color(red: 15.0 / 255, green: 18.0 / 255, blue: 24.0 / 255).opacity(isHovered ? 0.07 : 0.04)
+  static func glassControlFill(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
+    controlSurfaceFill(for: style, isHovered: isHovered)
+  }
+
+  static func specularRimGradient(for style: LearningVisualStyle, isHovered: Bool = false) -> LinearGradient {
+    switch style {
+    case .auroraPinkGlass:
+      return cardRimGradient(for: style, isHovered: isHovered)
+    case .darkPink, .integratedReading:
+      let border = hairline(for: style, elevated: isHovered)
+      return LinearGradient(colors: [border, border], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
   }
 
-  static func specularRimGradient(for colorScheme: ColorScheme, isHovered: Bool = false) -> LinearGradient {
-    if colorScheme == .dark {
-      let alpha = isHovered ? 0.20 : 0.14
-      let color = Color(red: 232.0 / 255, green: 238.0 / 255, blue: 244.0 / 255).opacity(alpha)
-      return LinearGradient(colors: [color, color], startPoint: .topLeading, endPoint: .bottomTrailing)
-    } else {
-      let color = Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(isHovered ? 0.18 : 0.12)
-      return LinearGradient(colors: [color, color], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-  }
-
-  static func cardShadowColor(for colorScheme: ColorScheme, isHovered: Bool = false) -> Color {
-    if colorScheme == .dark {
-      return Color.black.opacity(isHovered ? 0.28 : 0.20)
-    } else {
-      return Color.black.opacity(isHovered ? 0.10 : 0.06)
+  static func cardShadowColor(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
+    switch style {
+    case .darkPink:
+      return Color.black.opacity(isHovered ? 0.34 : 0.24)
+    case .auroraPinkGlass:
+      return Color.black.opacity(isHovered ? 0.26 : 0.16)
+    case .integratedReading:
+      return Color(red: 60.0 / 255, green: 50.0 / 255, blue: 34.0 / 255).opacity(isHovered ? 0.12 : 0.07)
     }
   }
 
   /// 主 CTA 按钮填充色（深色 teal / 浅色深青）。
-  static func primaryCTAFill(for colorScheme: ColorScheme, isHovered: Bool = false) -> Color {
-    if colorScheme == .dark {
+  static func primaryCTAFill(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
+    switch style {
+    case .darkPink, .auroraPinkGlass:
       return darkAccent.opacity(isHovered ? 1.0 : 0.92)
-    } else {
+    case .integratedReading:
       return deepJade.opacity(isHovered ? 1.0 : 0.92)
     }
   }
 
   /// 主 CTA 按钮文字前景色。
-  static func primaryCTAForeground(for colorScheme: ColorScheme) -> Color {
-    colorScheme == .dark
+  static func primaryCTAForeground(for style: LearningVisualStyle) -> Color {
+    style.isDarkCanvas
       ? Color(red: 10.0 / 255, green: 18.0 / 255, blue: 20.0 / 255)
       : Color.white
   }
 
-  /// 浅深双态自适应热力图色阶（0...4，Margin 同色相递进）。
-  static func heatmapColor(level: Int, colorScheme: ColorScheme) -> Color {
-    if colorScheme == .dark {
+  /// 三态自适应热力图色阶（0...4，Margin 同色相递进）。
+  static func heatmapColor(level: Int, style: LearningVisualStyle) -> Color {
+    switch style {
+    case .darkPink, .auroraPinkGlass:
       switch level {
       case 0:
         return Color.white.opacity(0.06)
@@ -597,10 +631,10 @@ enum LearningTheme {
       default:
         return darkAccent
       }
-    } else {
+    case .integratedReading:
       switch level {
       case 0:
-        return Color(red: 15.0 / 255, green: 18.0 / 255, blue: 24.0 / 255).opacity(0.055)
+        return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(0.055)
       case 1:
         return deepJade.opacity(0.24)
       case 2:
@@ -611,36 +645,5 @@ enum LearningTheme {
         return deepJade
       }
     }
-  }
-}
-
-// MARK: - Global Scrollbar Suppression
-
-extension NSScrollView {
-  @MainActor
-  private static let installNoScrollbarsOnce: Void = {
-    let originalSelector = #selector(NSScrollView.tile)
-    let swizzledSelector = #selector(NSScrollView.lexi_tileWithoutScrollbars)
-    guard
-      let originalMethod = class_getInstanceMethod(NSScrollView.self, originalSelector),
-      let swizzledMethod = class_getInstanceMethod(NSScrollView.self, swizzledSelector)
-    else { return }
-    method_exchangeImplementations(originalMethod, swizzledMethod)
-  }()
-
-  /// 全局隐藏所有 `NSScrollView`（含 SwiftUI `List` / `ScrollView` / `Form` / `TextEditor`）的滚动条与预留轨道宽度，同时保留滚轮与触控板滚动。
-  @MainActor
-  static func suppressAllScrollbarsGlobally() {
-    _ = installNoScrollbarsOnce
-  }
-
-  /// 交换 IMP 后，这里对 `lexi_tileWithoutScrollbars()` 的调用直接进入原始 `tile`，不存在递归；
-  /// 原先的 Set 重入保护在每次 tile 时都要做哈希与主线程状态访问，属于纯开销，已移除。
-  @objc private func lexi_tileWithoutScrollbars() {
-    if hasVerticalScroller { hasVerticalScroller = false }
-    if hasHorizontalScroller { hasHorizontalScroller = false }
-    lexi_tileWithoutScrollbars()
-    if hasVerticalScroller { hasVerticalScroller = false }
-    if hasHorizontalScroller { hasHorizontalScroller = false }
   }
 }

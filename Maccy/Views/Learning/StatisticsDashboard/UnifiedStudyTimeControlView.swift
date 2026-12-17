@@ -5,13 +5,12 @@ import SwiftUI
 struct UnifiedStudyTimeControlView: View {
   static let sessionTimeFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
+    formatter.locale = Locale.current
     formatter.dateFormat = "M/d HH:mm"
     return formatter
   }()
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var studyTracker = StudyTimeTracker.shared
   @Default(.autoTrackInAppStudyTime) var autoTrackInAppStudyTime
@@ -21,7 +20,7 @@ struct UnifiedStudyTimeControlView: View {
   @State var manualLogDate: Date = .now
 
   var elevatedCardBackground: Color {
-    LearningTheme.glassCardFill(for: colorScheme)
+    LearningTheme.glassCardFill(for: visualStyle)
   }
 
   var body: some View {
@@ -56,10 +55,10 @@ struct UnifiedStudyTimeControlView: View {
           } label: {
             Text("Save")
               .font(.caption.weight(.medium))
-              .foregroundStyle(LearningTheme.primaryCTAForeground(for: colorScheme))
+              .foregroundStyle(LearningTheme.primaryCTAForeground(for: visualStyle))
               .padding(.horizontal, 8)
               .padding(.vertical, 3)
-              .background(LearningTheme.primaryCTAFill(for: colorScheme), in: Capsule())
+              .background(LearningTheme.primaryCTAFill(for: visualStyle), in: Capsule())
           }
           .buttonStyle(MarginPressButtonStyle(scale: 0.95))
 

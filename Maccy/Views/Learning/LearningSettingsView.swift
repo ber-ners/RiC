@@ -19,41 +19,39 @@ enum SettingsV2Tab: String, CaseIterable, Identifiable {
   }
 }
 
-/// 设置系统 V2 主容器：四页独立 Tab 改为左侧固定纵向图标导航，主内容区独立滚动。
+/// 设置系统 V2 主容器：带标签的顶部胶囊分段栏 + 独立滚动内容区。
 struct LearningSettingsView: View {
   var onStartWordbook: (() -> Void)? = nil
   var onStartReview: (() -> Void)? = nil
   var dailyReviewPlan: DailyReviewPlan? = nil
   var onRefreshDailyReview: (() -> Void)? = nil
 
+  @Environment(\.learningVisualStyle) private var visualStyle
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var selectedTab: SettingsV2Tab = .general
 
-  private let railLeading: CGFloat = 16
-  private let railWidth: CGFloat = 42
-  private var contentLeadingInset: CGFloat { railLeading + railWidth + 4 }
-
   var body: some View {
-    ZStack(alignment: .leading) {
-      settingsContent
-
-      verticalTabRail
-        // 填充可视区域后按 leading（垂直居中）对齐，等价于固定定位的 top: 50% + translateY(-50%)。
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    }
-    .onAppear {
-      SettingsMigrationV2.migrateIfNeeded()
-      onRefreshDailyReview?()
-    }
-    .onChange(of: selectedTab) { _, newTab in
-      if newTab == .learning || newTab == .reviewAndData {
-        onRefreshDailyReview?()
-      }
-    }
-  }
-
-  private var settingsContent: some View {
     VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 10) {
+        Text(NSLocalizedString("设置", comment: ""))
+          .font(.system(size: 16, weight: .semibold))
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+        Spacer(minLength: 12)
+        LearningSegmentedControl(
+          options: SettingsV2Tab.allCases,
+          selection: $selectedTab,
+          title: \.localizedTitle,
+          image: { $0.systemImage }
+        )
+      }
+      .padding(.horizontal, 24)
+      .padding(.top, 16)
+      .padding(.bottom, 8)
+
+      Rectangle()
+        .fill(LearningTheme.hairline(for: visualStyle))
+        .frame(height: LearningTheme.thinBorderWidth)
+
       Group {
         switch selectedTab {
         case .general:
@@ -79,21 +77,17 @@ struct LearningSettingsView: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .animation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion), value: selectedTab)
-      // 页面切换过渡统一使用 navigation token。
     }
-    // 为悬浮导航预留横向空间，避免遮挡正文、卡片与左侧 Sidebar。
-    .padding(.leading, contentLeadingInset)
-  }
-
-  private var verticalTabRail: some View {
-    LearningSegmentedControl(
-      options: SettingsV2Tab.allCases,
-      selection: $selectedTab,
-      title: \.localizedTitle,
-      image: { $0.systemImage },
-      vertical: true
-    )
-    .padding(.leading, railLeading)
+    .background(visualStyle.isGlassAmbient ? Color.clear : LearningTheme.detailCanvasBackground(for: visualStyle))
+    .onAppear {
+      SettingsMigrationV2.migrateIfNeeded()
+      onRefreshDailyReview?()
+    }
+    .onChange(of: selectedTab) { _, newTab in
+      if newTab == .learning || newTab == .reviewAndData {
+        onRefreshDailyReview?()
+      }
+    }
   }
 }
 

@@ -26,7 +26,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   }
 
   func applicationWillFinishLaunching(_ notification: Notification) {
-    NSScrollView.suppressAllScrollbarsGlobally()
     SettingsMigrationV2.migrateIfNeeded()
 
     #if DEBUG
@@ -148,7 +147,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     panel.delegate = self
     let style = Defaults[.learningVisualStyle]
     panel.appearance = Self.windowAppearance(for: style)
-    panel.contentViewController?.view.window?.isOpaque = !style.isGlassAmbient
     panel.contentViewController = NSHostingController(
       rootView: MenuBarPopoverView(
         onOpenMainWindow: { [weak self] in
@@ -176,6 +174,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
       )
     )
+    // 必须在 contentViewController 赋值之后配置窗口：此时 view.window 才存在。
+    // 磨砂玻璃皮肤透出背后模糊，纯色皮肤保持不透明避免闪白。
+    if let window = panel.contentViewController?.view.window {
+      window.isOpaque = !style.isGlassAmbient
+      window.backgroundColor = style.isGlassAmbient ? .clear : Self.windowBackground(for: style)
+      window.appearance = Self.windowAppearance(for: style)
+    }
     popover = panel
   }
 
@@ -333,9 +338,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   private static func windowBackground(for style: LearningVisualStyle) -> NSColor {
     switch style {
     case .darkPink:
-      return NSColor(srgbRed: 36.0 / 255, green: 38.0 / 255, blue: 40.0 / 255, alpha: 1)
+      return NSColor(srgbRed: 37.0 / 255, green: 40.0 / 255, blue: 43.0 / 255, alpha: 1)
     case .integratedReading:
-      return NSColor(srgbRed: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255, alpha: 1)
+      return NSColor(srgbRed: 251.0 / 255, green: 249.0 / 255, blue: 244.0 / 255, alpha: 1)
     case .auroraPinkGlass:
       return .clear
     }
@@ -347,6 +352,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     mainWindow?.isOpaque = !style.isGlassAmbient
     mainWindow?.backgroundColor = Self.windowBackground(for: style)
     popover?.appearance = appearance
+    if let window = popover?.contentViewController?.view.window {
+      window.isOpaque = !style.isGlassAmbient
+      window.backgroundColor = style.isGlassAmbient ? .clear : Self.windowBackground(for: style)
+      window.appearance = appearance
+    }
   }
 }
 

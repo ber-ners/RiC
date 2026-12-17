@@ -275,7 +275,7 @@ struct GeneralSettingsPage: View {
   // MARK: - E. 版本与更新
 
   private var updateSection: some View {
-    SettingsSectionCard("版本与更新") {
+    SettingsSectionCard(NSLocalizedString("Version & Updates", comment: "")) {
       AppUpdateSettingsSection()
     }
   }

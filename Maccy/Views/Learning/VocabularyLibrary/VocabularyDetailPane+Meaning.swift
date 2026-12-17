@@ -146,7 +146,7 @@ extension VocabularyDetailPane {
 
   var unmatchedCandidateSection: some View {
     let hasConfiguredAI = apiKeyStore.hasConfiguredKey
-    let slateColor = LearningTheme.adaptiveSlate(for: colorScheme)
+    let slateColor = LearningTheme.adaptiveSlate(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
     let primaryText = LearningTheme.primaryText(for: visualStyle)
 

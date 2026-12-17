@@ -139,7 +139,7 @@ extension VocabularyDetailPane {
   var personalNoteSection: some View {
     let hasNote = !noteDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
-    let accent = LearningTheme.adaptiveSlate(for: colorScheme)
+    let accent = LearningTheme.adaptiveSlate(for: visualStyle)
 
     if hasNote || isEditingNote {
       VStack(alignment: .leading, spacing: 4) {
