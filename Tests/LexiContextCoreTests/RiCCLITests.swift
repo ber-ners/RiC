@@ -98,12 +98,14 @@ struct RiCCLITests {
     #expect((dataObject(doctor.json)["warnings"] as? [String])?.isEmpty == true)
 
     let lockURL = dataDirectory.appending(path: ".ric-write.lock")
-    var heldLock: RiCFileLock? = try RiCFileLock(url: lockURL, timeout: 0.2)
-    let lockedDoctor = await runCLI(["doctor"], dataDirectory: dataDirectory)
-    let lockedData = dataObject(lockedDoctor.json)
-    #expect(lockedData["writeLockHeld"] as? Bool == true)
-    #expect((lockedData["warnings"] as? [String])?.contains { $0.contains("write lock") } == true)
-    heldLock = nil
+    do {
+      let heldLock = try RiCFileLock(url: lockURL, timeout: 0.2)
+      let lockedDoctor = await runCLI(["doctor"], dataDirectory: dataDirectory)
+      let lockedData = dataObject(lockedDoctor.json)
+      #expect(lockedData["writeLockHeld"] as? Bool == true)
+      #expect((lockedData["warnings"] as? [String])?.contains { $0.contains("write lock") } == true)
+      withExtendedLifetime(heldLock) {}
+    }
     let unlockedDoctor = await runCLI(["doctor"], dataDirectory: dataDirectory)
     #expect(dataObject(unlockedDoctor.json)["writeLockHeld"] as? Bool == false)
   }
@@ -387,7 +389,10 @@ struct RiCCLITests {
     let dataDirectory = try makeTempDirectory()
     defer { try? FileManager.default.removeItem(at: dataDirectory) }
     _ = await runCLI(["init"], dataDirectory: dataDirectory)
-    _ = await runCLI(["vocab", "capture", "lucid", "--context", "A lucid explanation."], dataDirectory: dataDirectory)
+    _ = await runCLI(
+      ["vocab", "capture", "lucid", "--context", "A lucid explanation.", "--captured-at", "2026-12-17T08:00:00Z"],
+      dataDirectory: dataDirectory
+    )
 
     let queue = await runCLI(["review", "queue", "--now", "2026-12-17T09:00:00Z"], dataDirectory: dataDirectory)
     #expect(queue.exitCode == 0)
@@ -444,7 +449,7 @@ struct RiCCLITests {
     let dataDirectory = root.appending(path: "data")
     _ = await runCLI(["init"], dataDirectory: dataDirectory)
     _ = await runCLI(
-      ["vocab", "capture", "lucid", "--context", "A lucid explanation.", "--source-app", "Safari"],
+      ["vocab", "capture", "lucid", "--context", "A lucid explanation.", "--source-app", "Safari", "--captured-at", "2026-12-17T08:00:00Z"],
       dataDirectory: dataDirectory
     )
     _ = await runCLI(
