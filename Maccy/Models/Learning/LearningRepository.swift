@@ -379,10 +379,14 @@ final class LearningRepository {
   /// 另一进程（CLI）提交数据后，刷新长生命周期 context 并让各领域缓存失效。
   func handleExternalDataChange() {
     guard transactionDepth == 0 else { return }
+    // 先落盘本进程尚未保存的编辑；persistContext 在成功/失败路径内部都已 settle 捕获变更并按需回滚。
     if context.hasChanges {
       _ = persistContext(notify: false)
+    } else {
+      // 没有待保存编辑时，仍需清掉可能残留的捕获回滚标记。
+      vocabularyRepository.settleCaptureChanges(saved: false)
     }
-    vocabularyRepository.settleCaptureChanges(saved: false)
+    // settle 仅在有挂起标记时回滚；这里统一回滚一次，以丢弃陈旧对象、让下次 fetch 命中外部进程写入的新数据。
     context.rollback()
     dataVersion += 1
     vocabularyVersion += 1

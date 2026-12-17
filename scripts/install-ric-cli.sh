@@ -87,6 +87,36 @@ BIN_LINK="$BIN_DIR/ric"
 REL_TARGET="../libexec/ric/ric"
 BUNDLE_NAME="LexiContextCore_RiCCLIKit.bundle"
 
+# Escape a string for embedding in a JSON double-quoted value. Bash 3.2 on
+# macOS has no dependency-free alternative, so walk the string byte by byte.
+json_escape() {
+  local s=$1 out="" i c code
+  for ((i = 0; i < ${#s}; i++)); do
+    c=${s:i:1}
+    case "$c" in
+      \\) out="$out\\\\" ;;
+      \") out="$out\\\"" ;;
+      $'\n') out="$out\\n" ;;
+      $'\r') out="$out\\r" ;;
+      $'\t') out="$out\\t" ;;
+      *)
+        code="$(printf '%d' "'$c" 2>/dev/null || true)"
+        case "$code" in
+          ''|*[!0-9]*) out="$out$c" ;;
+          *)
+            if [ "$code" -lt 32 ]; then
+              out="$out$(printf '\\u%04x' "$code")"
+            else
+              out="$out$c"
+            fi
+            ;;
+        esac
+        ;;
+    esac
+  done
+  printf '%s' "$out"
+}
+
 if [ "$SKIP_BUILD" -eq 0 ]; then
   if ! command -v swift >/dev/null 2>&1; then
     echo "error: Swift 6 toolchain not found; install Xcode or Command Line Tools, or pass --skip-build with an existing .build/release" >&2
@@ -146,6 +176,7 @@ cleanup() {
     rm -rf "$STAGE_DIR" 2>/dev/null || true
   fi
   rm -f "$TMP_LINK" 2>/dev/null || true
+  rm -f "$SHARE_DIR"/.*.tmp.$$ 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -155,10 +186,10 @@ cp -R "$BUILT_BUNDLE" "$STAGE_DIR/$BUNDLE_NAME"
 cat > "$STAGE_DIR/INSTALL.json" <<EOF
 {
   "name": "ric",
-  "version": "$VERSION",
-  "prefix": "$PREFIX",
-  "binary": "$APP_DIR/ric",
-  "resourceBundle": "$APP_DIR/$BUNDLE_NAME",
+  "version": "$(json_escape "$VERSION")",
+  "prefix": "$(json_escape "$PREFIX")",
+  "binary": "$(json_escape "$APP_DIR/ric")",
+  "resourceBundle": "$(json_escape "$APP_DIR/$BUNDLE_NAME")",
   "installedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 EOF
@@ -201,6 +232,9 @@ if ! "$BIN_LINK" --version >/dev/null 2>&1; then
   exit 1
 fi
 rm -rf "$OLD_APP" 2>/dev/null || true
+if [ -n "$OLD_BIN" ]; then
+  rm -f "$OLD_BIN" 2>/dev/null || true
+fi
 
 for asset in SKILL.md LICENSE THIRD_PARTY_NOTICES.txt; do
   if [ -f "$REPO_ROOT/$asset" ]; then

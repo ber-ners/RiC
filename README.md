@@ -85,7 +85,7 @@ ric review queue --limit 10 --fields cardCount,dueTotal,cards
 ric schema                          # machine-readable command/option/error contract
 ```
 
-Reads and dry-runs open stores read-only; writes are schema-preflighted, serialized with a local lock, rolled back on failure, and notify a running app. See [`SKILL.md`](SKILL.md) for agent instructions, [`docs/CLI.md`](docs/CLI.md) for the command/JSON reference, and [`docs/INSTALL_AND_UPDATE.md`](docs/INSTALL_AND_UPDATE.md) for install, update, uninstall and App/CLI compatibility. The separate read-only [`ric-mcp`](ric-mcp/README.md) server remains available for MCP clients that only need read access.
+Reads and dry-runs open stores read-only as standalone commands and in all-read/dry-run batches; a mixed batch containing any real write uses one read-write session for all items. Writes are schema-preflighted, serialized with a local lock, rolled back on failure, and notify a running app. See [`SKILL.md`](SKILL.md) for agent instructions, [`docs/CLI.md`](docs/CLI.md) for the command/JSON reference, and [`docs/INSTALL_AND_UPDATE.md`](docs/INSTALL_AND_UPDATE.md) for install, update, uninstall and App/CLI compatibility. The separate read-only [`ric-mcp`](ric-mcp/README.md) server remains available for MCP clients that only need read access.
 
 ---
 

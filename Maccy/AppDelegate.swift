@@ -114,6 +114,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     return true
   }
 
+  func applicationWillTerminate(_ notification: Notification) {
+    // 释放分布式通知观察者，避免进程退出阶段仍收到 SIG 之外的 IPC 通知。
+    if let externalDataChangeObserver {
+      DistributedNotificationCenter.default().removeObserver(externalDataChangeObserver)
+      self.externalDataChangeObserver = nil
+    }
+  }
+
   // MARK: - Setup
 
   private func setupStatusItem() {

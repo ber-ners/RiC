@@ -720,9 +720,13 @@ public final class RiCDatabase {
     dryRun: Bool = false
   ) async throws -> LexiconImportResultDTO {
     let (_, repository) = try requireLexicon()
-    let resolvedName = (name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
-      ? name!
-      : url.deletingPathExtension().lastPathComponent
+    let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let resolvedName: String
+    if let trimmedName, !trimmedName.isEmpty {
+      resolvedName = trimmedName
+    } else {
+      resolvedName = url.deletingPathExtension().lastPathComponent
+    }
     if dryRun {
       guard FileManager.default.isReadableFile(atPath: url.path) else {
         throw RiCDataError.invalidArgument("Lexicon file is not readable: \(url.path)")
@@ -1318,17 +1322,27 @@ public final class RiCDatabase {
 
   public func reviewHistory(_ query: RiCReviewHistoryQuery) throws -> ReviewHistoryDTO {
     let (context, _, _, _) = try requireLearning()
-    let all = try context.fetch(FetchDescriptor<ReviewLog>())
+    // Push the date bounds into the fetch so date-scoped queries don't materialize
+    // every log row. Distant sentinels keep an unbounded query behavior-identical.
+    let from = query.from ?? Date.distantPast
+    let to = query.to ?? Date.distantFuture
+    let predicate = #Predicate<ReviewLog> { log in
+      log.reviewedAt >= from && log.reviewedAt <= to
+    }
+    let descriptor = FetchDescriptor<ReviewLog>(predicate: predicate)
+    let candidates = try context.fetch(descriptor)
+    let total = try context.fetchCount(FetchDescriptor<ReviewLog>())
     let wordFilter = query.word?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    let filtered = all.filter { log in
+    // `word` traverses a relationship with lowercased()/contains() and `rating` uses
+    // resolvedRating's fallback-to-.good semantics, so both stay in Swift to keep
+    // results identical (neither is safe to express in a #Predicate).
+    let filtered = candidates.filter { log in
       if let wordFilter, !wordFilter.isEmpty {
         let vocab = log.vocabulary
         let matches = (vocab?.word.lowercased().contains(wordFilter) ?? false)
           || (vocab?.displayWord.lowercased().contains(wordFilter) ?? false)
         if !matches { return false }
       }
-      if let from = query.from, log.reviewedAt < from { return false }
-      if let to = query.to, log.reviewedAt > to { return false }
       if let rating = query.rating, log.resolvedRating != rating { return false }
       return true
     }
@@ -1337,7 +1351,7 @@ public final class RiCDatabase {
     let safeOffset = max(query.offset, 0)
     let page = Array(sorted.dropFirst(safeOffset).prefix(safeLimit))
     return ReviewHistoryDTO(
-      total: all.count,
+      total: total,
       matched: filtered.count,
       offset: safeOffset,
       limit: safeLimit,

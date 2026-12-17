@@ -554,9 +554,35 @@ enum RiCBackupManager {
     guard let output, let input, let backup = sqlite3_backup_init(output, "main", input, "main") else {
       throw RiCDataError.writeFailed("Unable to initialize SQLite online backup")
     }
-    let result = sqlite3_backup_step(backup, -1)
+    let pageSize: Int32 = 4096
+    let maxRetries = 100
+    var retries = 0
+    var stepResult = SQLITE_OK
+    backupLoop: while true {
+      let code = sqlite3_backup_step(backup, pageSize)
+      switch code {
+      case SQLITE_OK:
+        continue
+      case SQLITE_DONE:
+        stepResult = code
+        break backupLoop
+      case SQLITE_BUSY, SQLITE_LOCKED:
+        retries += 1
+        guard retries <= maxRetries else {
+          stepResult = code
+          break backupLoop
+        }
+        usleep(50_000)
+      default:
+        stepResult = code
+        break backupLoop
+      }
+    }
     let finish = sqlite3_backup_finish(backup)
-    try check(result, expected: SQLITE_DONE)
+    if stepResult == SQLITE_BUSY || stepResult == SQLITE_LOCKED {
+      throw RiCDataError.databaseLocked(path: source.path, detail: "Database is busy while creating backup")
+    }
+    try check(stepResult, expected: SQLITE_DONE)
     try check(finish)
     try check(sqlite3_exec(output, "PRAGMA journal_mode = DELETE;", nil, nil, nil))
     var stmt: OpaquePointer?

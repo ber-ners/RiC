@@ -85,7 +85,7 @@ ric review queue --limit 10 --fields cardCount,dueTotal,cards
 ric schema                          # 机器可读的命令/选项/错误契约
 ```
 
-读取与 dry-run 以只读方式打开数据库；写入前做 schema 预检、使用本地锁串行化、失败回滚，并在成功后通知运行中的应用刷新。Agent 使用说明见 [`SKILL.md`](SKILL.md)，命令与 JSON 参考见 [`docs/CLI.md`](docs/CLI.md)，安装、更新、卸载与 App/CLI 版本兼容见 [`docs/INSTALL_AND_UPDATE.md`](docs/INSTALL_AND_UPDATE.md)。独立的只读 [`ric-mcp`](ric-mcp/README.md) 服务仍可用于只需只读访问的 MCP 客户端。
+读取与 dry-run 单独执行、以及全部为读取/dry-run 的批次以只读方式打开数据库；含真实写入的混合批次则整批使用单一读写会话。写入前做 schema 预检、使用本地锁串行化、失败回滚，并在成功后通知运行中的应用刷新。Agent 使用说明见 [`SKILL.md`](SKILL.md)，命令与 JSON 参考见 [`docs/CLI.md`](docs/CLI.md)，安装、更新、卸载与 App/CLI 版本兼容见 [`docs/INSTALL_AND_UPDATE.md`](docs/INSTALL_AND_UPDATE.md)。独立的只读 [`ric-mcp`](ric-mcp/README.md) 服务仍可用于只需只读访问的 MCP 客户端。
 
 ---
 

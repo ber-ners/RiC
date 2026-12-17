@@ -303,6 +303,7 @@ final class VocabularyRepository {
   private func saveCaptureChanges() -> Bool {
     let saved = save()
     settleCaptureChanges(saved: saved)
+    if !saved { context.rollback() }
     return saved
   }
 

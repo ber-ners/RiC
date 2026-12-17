@@ -165,9 +165,12 @@ final class LexiconSourceRepository {
       columnMapping: columnMapping,
       onProgress: onProgress
     )
-    let resolvedName = (name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
-      ? name!
-      : url.deletingPathExtension().lastPathComponent
+    let resolvedName: String
+    if let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmedName.isEmpty {
+      resolvedName = trimmedName
+    } else {
+      resolvedName = url.deletingPathExtension().lastPathComponent
+    }
     guard let source = registerLexiconSource(
       id: summary.sourceId,
       name: resolvedName,

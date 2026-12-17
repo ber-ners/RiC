@@ -5,7 +5,7 @@
 - **Read/write offline:** vocabulary, lexicons, reviews, statistics, exports, backups.
 - **Always structured:** JSON envelopes on stdout; machine-readable schema via `ric schema`.
 - **Local-first:** no network requests, no API keys, no telemetry, no daemon.
-- **Safe by default:** read-only preflight validation, read-only sessions for queries/dry-runs, explicit `ric init`, `flock`-serialized writes, rollback on save failure, explicit `--yes` for deletes.
+- **Safe by default:** read-only preflight validation, read-only sessions for queries/dry-runs (with the mixed-batch exception documented in [Batch protocol](#batch-protocol)), explicit `ric init`, `flock`-serialized writes, rollback on save failure, explicit `--yes` for deletes.
 
 > `ric` (this CLI, read/write through the business layer) is distinct from [`ric-mcp/`](../ric-mcp/README.md), the optional standalone read-only MCP server.
 
@@ -123,8 +123,9 @@ Both stores are validated **read-only before any SwiftData open**:
 
 The CLI **never creates, migrates, repairs, or deletes stores during preflight**. Missing stores produce `DATABASE_NOT_INITIALIZED` (exit 4). Only `ric init` creates missing stores, and only after validating any existing ones; existing files are never overwritten or migrated. Corrupt or incompatible stores are left untouched for recovery via the app or verified backups.
 
-- Read commands and dry-runs open the stores **read-only** (`allowsSave: false` for SwiftData; read-only SQLite handle for `LexiconStore`), so they cannot create WAL/SHM writes or mutate data.
+- Read commands and dry-runs open the stores **read-only** (`allowsSave: false` for SwiftData; read-only SQLite handle for `LexiconStore`), so they cannot create WAL/SHM writes or mutate data. This holds for standalone commands and for a batch whose items are all reads/dry-runs.
 - Write commands open read-write, reconcile interrupted lexicon transitions once (`prepareForWrite`), perform the operation through repositories, and roll back on save failure.
+- **Mixed-batch exception:** all items in a batch share one `RiCDatabase` session. A batch containing any non-dry-run write opens a single read-write session under the write lock for **every** item, including items that are themselves reads or dry-runs; those read/dry-run items therefore execute in a read-write session in that case. See [Batch protocol](#batch-protocol).
 
 ### `ric init`
 
@@ -207,7 +208,7 @@ Input is a JSON array or NDJSON (one object per non-empty line; auto-detected by
 
 - `command` accepts dot or space paths (`vocab.capture`, `vocab capture`, aliases). Use either `args` or `positional` + `options` (not both).
 - Option keys map to long flags; leading dashes are optional. Values may be strings, numbers, booleans, or string arrays. `"dry-run": false` encodes `--dry-run=false`; `dryRun: true` is shorthand for `--dry-run` (both as a top-level item field and inside `options`).
-- All items share one `RiCDatabase` session. If any item will write, the session opens read-write once under the write lock; otherwise it opens read-only.
+- All items share one `RiCDatabase` session. Session mode is chosen once for the whole batch: a batch whose valid items are all reads/dry-runs (including a batch run with global `--dry-run`) opens **read-only** with no write lock; a batch containing **any** non-dry-run write opens **one read-write session under the write lock** for all items. In a mixed batch, read/dry-run items therefore also run in that read-write session (no per-item session split) — they still do not write data themselves, but the stores are not opened read-only for them.
 - Nested `batch` and `init`, `doctor`, `schema`, `version`, `backup.*`, `help` are rejected per item. Destructive items need their own `yes:true` unless dry-run.
 - Output `data`: `{"dryRun":bool,"requested":N,"processed":N,"succeeded":N,"failed":N,"results":[{"index":0,"command":"vocab.capture","ok":true,"exitCode":0,"data":{...}}]}`. `dryRun` here reflects the top-level `batch --dry-run` flag; per-item dry-runs still report `dryRun:true` inside each item's own `data`. `batch --dry-run` forces dry-run on mutating items and on `export`, so no RiC stores are changed and `export --output` does not write files; mutating commands without dry-run support are rejected. Failures carry `error` instead of `data`. Top-level exit is 0 only if all processed items succeed; otherwise the first failing item's exit code, with an error envelope that still includes `data.results`.
 - `--stop-on-error` halts after the first failure; unprocessed items are omitted from `results`.
@@ -215,11 +216,11 @@ Input is a JSON array or NDJSON (one object per non-empty line; auto-detected by
 ## Concurrency, consistency, and app synchronization
 
 - **CLI↔CLI writes:** serialized by an advisory `flock` on `<data-dir>/.ric-write.lock` (10-second timeout, then `DATABASE_LOCKED` exit 5). Lock file is created in the data directory on first write (including `init`/`backup create`).
-- **Reads/dry-runs:** read-only; no write lock and no side effects.
+- **Reads/dry-runs:** read-only when run as standalone commands or in a batch that contains no writes (including a `batch --dry-run`); no write lock and no side effects. In a mixed batch containing any non-dry-run write, the shared session is read-write, so read/dry-run items in that batch also run read-write (see [Batch protocol](#batch-protocol)).
 - **Writes:** SwiftData changes save with rollback on failure; lexicon installs/imports/deletes use staged SQLite generations and transition records with reconciliation before writes, mirroring the app.
 - **CLI↔app:** after a successful non-dry-run write (and after `init` creating stores), the CLI posts the local Darwin notification `com.lexicontext.app.dataDidChange` with no userInfo/payload. The app's `AppDelegate` observes it and calls `LearningRepository.shared.handleExternalDataChange()`, which settles pending changes, rolls back stale SwiftData state, and bumps domain data versions so views refresh. The app does not take the CLI lock; for heavy writes prefer running the CLI when the app is idle, and treat `DATABASE_LOCKED`/`WRITE_FAILED` as retryable after checking state.
 - **App not running:** the CLI works standalone against the same SQLite files; the app reads current data on next launch. No background daemon is required.
-- **Dry-run guarantee:** dry-runs open read-only and return `would*` actions; no notification is posted and no files are written. `export --dry-run` validates options and previews metadata without writing `--output`.
+- **Dry-run guarantee:** dry-runs return `would*` actions, do not mutate data, post no notification, and write no files. Standalone dry-runs and all-dry-run batches open the stores read-only; in a mixed batch containing a real write, dry-run items execute in the batch's single read-write session (under the write lock) but still perform no writes. `export --dry-run` validates options and previews metadata without writing `--output`, both standalone and inside a batch.
 
 ## Privacy and security boundaries
 
