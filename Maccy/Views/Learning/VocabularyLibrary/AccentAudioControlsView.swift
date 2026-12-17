@@ -11,7 +11,10 @@ struct AccentAudioControlsView: View {
   let word: String
 
   @Environment(\.learningVisualStyle) var visualStyle
+  @Environment(\.colorScheme) var colorScheme
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var speech = SpeechSynthesizerService.shared
+  @State private var hoveredAccent: SpeechAccent?
 
   var body: some View {
     let accentColor = LearningTheme.sectionAccent(for: visualStyle)
@@ -21,6 +24,7 @@ struct AccentAudioControlsView: View {
         let token = "word:\(vocabId.uuidString):\(accent.rawValue)"
         let playing = speech.isPlaying(token: token)
         let isPreferred = speech.preferredAccent == accent
+        let isHovered = hoveredAccent == accent
         Button {
           speech.preferredAccent = accent
           speech.toggleSpeak(
@@ -39,8 +43,8 @@ struct AccentAudioControlsView: View {
           }
           .foregroundStyle(
             playing
-              ? Color.white
-              : (isPreferred ? LearningTheme.accentBadgeForeground(for: visualStyle) : .secondary)
+              ? LearningTheme.primaryCTAForeground(for: colorScheme)
+              : (isPreferred ? LearningTheme.accentBadgeForeground(for: visualStyle) : LearningTheme.secondaryText(for: visualStyle))
           )
           .padding(.horizontal, 10)
           .padding(.vertical, 5)
@@ -48,21 +52,30 @@ struct AccentAudioControlsView: View {
             playing
               ? accentColor
               : (isPreferred
-                  ? LearningTheme.accentBadgeFill(for: visualStyle)
-                  : LearningTheme.controlSurfaceFill(for: visualStyle)),
+                  ? LearningTheme.accentBadgeFill(for: visualStyle, isHovered: isHovered)
+                  : LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isHovered)),
             in: Capsule()
           )
           .overlay(
             Capsule()
               .strokeBorder(
                 playing || isPreferred
-                  ? LearningTheme.accentBadgeBorder(for: visualStyle)
+                  ? LearningTheme.accentBadgeBorder(for: visualStyle, isHovered: isHovered)
                   : LearningTheme.controlSurfaceBorder(for: visualStyle),
-                lineWidth: 0.75
+                lineWidth: LearningTheme.thinBorderWidth
               )
           )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MarginPressButtonStyle())
+        .onHover { hovering in
+          withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+            if hovering {
+              hoveredAccent = accent
+            } else if hoveredAccent == accent {
+              hoveredAccent = nil
+            }
+          }
+        }
         .accessibilityLabel(playing ? "Stop Speaking" : String(format: "Speak %@", String(describing: accent.displayName)))
       }
     }

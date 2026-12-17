@@ -122,17 +122,17 @@ Reads and dry-runs open stores read-only as standalone commands and in all-read/
 </p>
 
 ### Three workbench themes
-Switch seamlessly at the bottom of the sidebar between **Aurora Pink Glass** (`粉雾玻璃`, shown at the top), **Dark Pink** (`黑粉工作台`), and the light **Integrated Reading** theme (`精读一体工作台`).
+Switch seamlessly at the bottom of the sidebar between **Frosted Glass** (window vibrancy + slate tint, shown at the top), **Obsidian Dark** (charcoal canvas, cool-white text and teal accents), and the light **Paper Light** theme (clean white canvas with deep-teal accents).
 
 <table>
 <tr>
 <td align="center" width="50%">
-  <img src="docs/images/theme-dark-pink.png" alt="Dark Pink Workbench Theme"/>
-  <br/><sub><b>Dark Pink (黑粉工作台)</b></sub>
+  <img src="docs/images/theme-dark-pink.png" alt="Obsidian Dark Theme"/>
+  <br/><sub><b>Obsidian Dark (曜石深色)</b></sub>
 </td>
 <td align="center" width="50%">
-  <img src="docs/images/theme-light-reading.png" alt="Integrated Reading Light Theme"/>
-  <br/><sub><b>Integrated Reading (精读一体工作台)</b></sub>
+  <img src="docs/images/theme-light-reading.png" alt="Paper Light Theme"/>
+  <br/><sub><b>Paper Light (纸感浅色)</b></sub>
 </td>
 </tr>
 </table>

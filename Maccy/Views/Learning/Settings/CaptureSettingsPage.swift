@@ -101,7 +101,7 @@ struct CaptureSettingsPage: View {
           if let shortcut = KeyboardShortcuts.getShortcut(for: .captureSelection) {
             KeycapBadge(shortcut.description)
           } else {
-            SubtleTagPill("No Shortcut Set", tint: LearningTheme.amber)
+            SubtleTagPill("No Shortcut Set", tint: LearningTheme.warningOrange)
           }
 
           SettingsStatusPill(
@@ -122,7 +122,7 @@ struct CaptureSettingsPage: View {
         HStack(spacing: 8) {
           Text("Accessibility permission is required to read selections in other apps.")
             .font(.caption)
-            .foregroundStyle(LearningTheme.amber)
+            .foregroundStyle(LearningTheme.warningOrange)
           Spacer()
           Button("Grant Access") {
             Accessibility.openSystemSettings()
@@ -409,7 +409,7 @@ struct CaptureSettingsPage: View {
               }
             }
             .buttonStyle(
-              LearningGlassPillButtonStyle(tint: exists ? LearningTheme.sectionAccent(for: visualStyle) : nil)
+              LearningGlassPillButtonStyle(tint: exists ? LearningTheme.primaryAccent(for: visualStyle) : nil)
             )
           }
         }
@@ -443,7 +443,7 @@ struct CaptureSettingsPage: View {
             Button("Add Rule") {
               addCustomRegex()
             }
-            .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.sectionAccent(for: visualStyle)))
+            .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.primaryAccent(for: visualStyle)))
             .disabled(!canAddNewRegex)
           }
 
@@ -658,7 +658,7 @@ struct CaptureSettingsPage: View {
         VStack(alignment: .leading, spacing: 4) {
           Text(String(format: "Verdict: Passed (%@)", String(describing: Self.textKindLabel(cand.textKind))))
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Color(red: 0.34, green: 0.72, blue: 0.52))
+            .foregroundStyle(LearningTheme.pomodoroGreen)
           Text(String(format: "Surface: %@  |  Lemma: %@  |  Inferred POS: %@", String(describing: cand.surfaceForm), String(describing: cand.lemma ?? cand.normalizedWord), String(describing: cand.inferredPartOfSpeech ?? "—")))
             .font(.caption2.monospaced())
             .foregroundStyle(.secondary)
@@ -667,7 +667,7 @@ struct CaptureSettingsPage: View {
         VStack(alignment: .leading, spacing: 4) {
           Text(String(format: "Verdict: Skipped (%@)", String(describing: reason.localizedDescription)))
             .font(.caption.weight(.semibold))
-            .foregroundStyle(LearningTheme.amber)
+            .foregroundStyle(LearningTheme.warningOrange)
           Text(String(format: "Reason code: %@", String(describing: reason.rawValue)))
             .font(.caption2.monospaced())
             .foregroundStyle(.secondary)
@@ -677,6 +677,7 @@ struct CaptureSettingsPage: View {
     .padding(10)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(LearningTheme.nestedSurfaceFill(for: visualStyle), in: boxShape)
+    .overlay(boxShape.strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth))
   }
 
   // MARK: - Helpers

@@ -31,7 +31,7 @@ struct SplitBookTheme {
     }
   }
 
-  static func theme(for sourceId: UUID, builtinSlug: String?, colorScheme: ColorScheme) -> SplitBookTheme {
+  static func theme(for sourceId: UUID, builtinSlug: String?, colorScheme: ColorScheme, visualStyle: LearningVisualStyle) -> SplitBookTheme {
     switch builtinSlug {
     case "cet4":
       return SplitBookTheme(
@@ -45,15 +45,15 @@ struct SplitBookTheme {
       )
     case "ky":
       return SplitBookTheme(
-        top: LearningTheme.amber.opacity(0.86),
+        top: LearningTheme.warningOrange.opacity(0.86),
         bottom: Color(red: 0.68, green: 0.34, blue: 0.22).opacity(0.92)
       )
     case "ielts":
       return SplitBookTheme(
-        top: LearningTheme.accent.opacity(0.82),
+        top: LearningTheme.primaryAccent(for: visualStyle).opacity(0.82),
         bottom: colorScheme == .dark
           ? LearningTheme.darkAccent.opacity(0.55)
-          : Color(red: 0.16, green: 0.50, blue: 0.42).opacity(0.92)
+          : LearningTheme.deepJade.opacity(0.92)
       )
     case "toefl":
       return SplitBookTheme(
@@ -107,7 +107,7 @@ struct SplitBookTheme {
           bottom: LearningTheme.indigo.opacity(0.96)
         ),
         SplitBookTheme(
-          top: LearningTheme.amber.opacity(0.82),
+          top: LearningTheme.warningOrange.opacity(0.82),
           bottom: LearningTheme.coral.opacity(0.85)
         ),
         SplitBookTheme(
@@ -116,7 +116,7 @@ struct SplitBookTheme {
         ),
         SplitBookTheme(
           top: LearningTheme.softBlue.opacity(0.78),
-          bottom: LearningTheme.accent.opacity(0.82)
+          bottom: LearningTheme.primaryAccent(for: visualStyle).opacity(0.82)
         )
       ]
       let idx = abs(sourceId.uuidString.hashValue) % presets.count
@@ -145,11 +145,12 @@ struct LexiconBookCard: View {
   let onUpdateBuiltin: () -> Void
 
   @Environment(\.colorScheme) var colorScheme
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var isHovered = false
 
   var theme: SplitBookTheme {
-    SplitBookTheme.theme(for: source.id, builtinSlug: builtinInfo?.slug, colorScheme: colorScheme)
+    SplitBookTheme.theme(for: source.id, builtinSlug: builtinInfo?.slug, colorScheme: colorScheme, visualStyle: visualStyle)
   }
 
   var headerWatermark: String {
@@ -225,7 +226,7 @@ struct LexiconBookCard: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2.5)
-                .background(LearningTheme.accent.opacity(0.9), in: Capsule())
+                .background(LearningTheme.primaryAccent(for: visualStyle).opacity(0.9), in: Capsule())
             } else {
               Text("#\(index + 1)")
                 .font(.caption2.weight(.semibold).monospacedDigit())
@@ -324,7 +325,7 @@ struct LexiconBookCard: View {
         HStack(alignment: .center, spacing: 6) {
           if isDailyWordbook, let onStartWordbook {
             Button("Start Learning", action: onStartWordbook)
-              .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.accent))
+              .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.primaryAccent(for: visualStyle)))
           } else if !isDailyWordbook {
             Button("Set as Wordbook", action: onSetDailyWordbook)
               .buttonStyle(LearningGlassPillButtonStyle())
@@ -349,7 +350,7 @@ struct LexiconBookCard: View {
           .labelsHidden()
           .toggleStyle(.switch)
           .controlSize(.mini)
-          .tint(LearningTheme.accent)
+          .tint(LearningTheme.primaryAccent(for: visualStyle))
           .disabled(isBusy)
           .accessibilityLabel("Used for word lookup and definition matching")
           .help("Used for word lookup and definition matching")
@@ -360,11 +361,13 @@ struct LexiconBookCard: View {
       .frame(height: 98, alignment: .leading)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background {
-        // 书架是 LazyVGrid：每张卡用实时 material 会在悬停/重排时逐帧离屏采样背景。
-        ZStack {
-          Rectangle().fill(Color.white.opacity(colorScheme == .dark ? 0.10 : 0.18))
-          Rectangle().fill(LearningTheme.glassCardFill(for: colorScheme))
-        }
+        // 书架是 LazyVGrid：使用 Margin 静态表面，避免实时材质采样。
+        Rectangle().fill(LearningTheme.surfaceCardFill(for: visualStyle))
+      }
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(LearningTheme.hairline(for: visualStyle))
+          .frame(height: 0.75)
       }
     }
     .clipShape(splitBookCardShape)
@@ -372,8 +375,8 @@ struct LexiconBookCard: View {
       splitBookCardShape
         .strokeBorder(
           isDailyWordbook
-            ? AnyShapeStyle(LearningTheme.accent.opacity(0.65))
-            : AnyShapeStyle(LearningTheme.specularRimGradient(for: colorScheme, isHovered: isHovered)),
+            ? AnyShapeStyle(LearningTheme.primaryAccent(for: visualStyle).opacity(isHovered ? 0.78 : 0.6))
+            : AnyShapeStyle(LearningTheme.cardRimGradient(for: visualStyle, isHovered: isHovered)),
           lineWidth: isDailyWordbook ? 1.2 : LearningTheme.hairlineWidth
         )
     )
@@ -385,7 +388,7 @@ struct LexiconBookCard: View {
       y: 2
     )
     .offset(y: isHovered ? -2 : 0)
-    .animation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion), value: isHovered)
+    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
     .onHover { hovering in
       isHovered = hovering
     }

@@ -303,7 +303,7 @@
 "Daily Review" = "日常复习";
 "Daily Study Time Goal" = "每日学习时长目标";
 "Daily Wordbook" = "每日词书";
-"Dark Pink Workbench" = "黑粉工作台";
+"Dark Pink Workbench" = "曜石深色";
 "Data Sent to DeepSeek" = "发送给 DeepSeek 的数据范围";
 "Data Storage Location" = "数据存储位置";
 "Date" = "日期";
@@ -480,7 +480,7 @@
 "Installing update and restarting…" = "正在安装更新并重启…";
 "Installed version %@ is newer than the released version." = "当前版本 %@ 高于线上版本。";
 "Instant Offline Lookup" = "离线即时检索";
-"Integrated Close-Reading Workbench" = "精读一体工作台";
+"Integrated Close-Reading Workbench" = "纸感浅色";
 "Invalid DeepSeek endpoint. Check the Base URL in Preferences." = "DeepSeek 接口地址无效，请检查偏好设置中的 Base URL。";
 "Invalid regular expression: %@" = "正则语法无效：%@";
 "Invalid syntax: %@" = "语法无效：%@";
@@ -676,7 +676,7 @@
 "Phrase · No definition yet" = "短语 · 暂无释义";
 "Phrase" = "短语";
 "Pick daily new words from installed wordbooks (CET-6, IELTS, TOEFL, etc.) that have not been collected yet" = "从已安装的词书（如 CET-6、IELTS、TOEFL 等）按日挑选尚未收录的新词";
-"Pink Mist Glass" = "粉雾玻璃";
+"Pink Mist Glass" = "磨砂玻璃";
 "Play a very soft sound with capture-success notifications (requires capture notifications to be enabled)" = "发送捕获成功通知时伴随极轻提示音（需先开启捕获成功通知）";
 "Postgraduate Exam English Core (Kaoyan)" = "考研英语核心 (考研)";
 "Postgraduate Exam" = "考研";

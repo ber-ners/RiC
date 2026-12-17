@@ -95,6 +95,7 @@
 		C40000000000000000000114 /* StudyTimeTracker+Persistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000115 /* StudyTimeTracker+Persistence.swift */; };
 		C40000000000000000000116 /* LearningDesignBackdrops.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000117 /* LearningDesignBackdrops.swift */; };
 		C40000000000000000000118 /* LearningDesignComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000119 /* LearningDesignComponents.swift */; };
+		C400000000000000000001A0 /* LearningMotionPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = C400000000000000000001A1 /* LearningMotionPrimitives.swift */; };
 		C40000000000000000000120 /* CSVColumnMappingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000121 /* CSVColumnMappingSheet.swift */; };
 		C40000000000000000000122 /* LexiconBookCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000123 /* LexiconBookCard.swift */; };
 		C40000000000000000000124 /* LexiconCardDragSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000125 /* LexiconCardDragSupport.swift */; };
@@ -267,6 +268,7 @@
 		C40000000000000000000115 /* StudyTimeTracker+Persistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StudyTimeTracker+Persistence.swift"; path = "Models/Learning/StudyTimeTracker+Persistence.swift"; sourceTree = "<group>"; };
 		C40000000000000000000117 /* LearningDesignBackdrops.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LearningDesignBackdrops.swift"; path = "Views/Learning/LearningDesignBackdrops.swift"; sourceTree = "<group>"; };
 		C40000000000000000000119 /* LearningDesignComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LearningDesignComponents.swift"; path = "Views/Learning/LearningDesignComponents.swift"; sourceTree = "<group>"; };
+		C400000000000000000001A1 /* LearningMotionPrimitives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LearningMotionPrimitives.swift"; path = "Views/Learning/LearningMotionPrimitives.swift"; sourceTree = "<group>"; };
 		C40000000000000000000121 /* CSVColumnMappingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CSVColumnMappingSheet.swift"; path = "Views/Learning/LexiconManagement/CSVColumnMappingSheet.swift"; sourceTree = "<group>"; };
 		C40000000000000000000123 /* LexiconBookCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LexiconBookCard.swift"; path = "Views/Learning/LexiconManagement/LexiconBookCard.swift"; sourceTree = "<group>"; };
 		C40000000000000000000125 /* LexiconCardDragSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LexiconCardDragSupport.swift"; path = "Views/Learning/LexiconManagement/LexiconCardDragSupport.swift"; sourceTree = "<group>"; };
@@ -489,6 +491,7 @@
 				A1B2C3D4000000000001001F /* LearningDesignSystem.swift */,
 				C40000000000000000000117 /* LearningDesignBackdrops.swift */,
 				C40000000000000000000119 /* LearningDesignComponents.swift */,
+				C400000000000000000001A1 /* LearningMotionPrimitives.swift */,
 				C40000000000000000000121 /* CSVColumnMappingSheet.swift */,
 				C40000000000000000000123 /* LexiconBookCard.swift */,
 				C40000000000000000000125 /* LexiconCardDragSupport.swift */,
@@ -760,6 +763,7 @@
 				C40000000000000000000114 /* StudyTimeTracker+Persistence.swift in Sources */,
 				C40000000000000000000116 /* LearningDesignBackdrops.swift in Sources */,
 				C40000000000000000000118 /* LearningDesignComponents.swift in Sources */,
+				C400000000000000000001A0 /* LearningMotionPrimitives.swift in Sources */,
 				C40000000000000000000120 /* CSVColumnMappingSheet.swift in Sources */,
 				C40000000000000000000122 /* LexiconBookCard.swift in Sources */,
 				C40000000000000000000124 /* LexiconCardDragSupport.swift in Sources */,

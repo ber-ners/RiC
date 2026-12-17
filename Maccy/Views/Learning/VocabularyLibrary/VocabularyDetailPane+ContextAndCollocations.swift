@@ -11,6 +11,8 @@ extension VocabularyDetailPane {
 
   var contextSentencesSection: some View {
     let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
 
     return VStack(alignment: .leading, spacing: 12) {
       HStack {
@@ -19,11 +21,11 @@ extension VocabularyDetailPane {
           .foregroundStyle(accent)
         Text("\(vocabulary.captures.count)")
           .font(.caption.weight(.medium).monospacedDigit())
-          .foregroundStyle(Color.primary.opacity(0.55))
+          .foregroundStyle(secondaryText)
         Spacer()
         if !showAddSentenceField {
           Button {
-            withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+            withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
               showAddSentenceField = true
             }
             isNewSentenceFocused = true
@@ -31,15 +33,14 @@ extension VocabularyDetailPane {
             Label("Add Original Sentence", systemImage: "plus")
               .font(.caption)
           }
-          .buttonStyle(.plain)
-          .foregroundStyle(accent)
+          .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
         }
       }
 
       if sortedCaptures.isEmpty {
         Text("No original sentence captured")
           .font(.caption)
-          .foregroundStyle(.tertiary)
+          .foregroundStyle(secondaryText.opacity(0.75))
           .padding(.vertical, 2)
       } else {
         VStack(alignment: .leading, spacing: 10) {
@@ -77,7 +78,7 @@ extension VocabularyDetailPane {
             .background(LearningTheme.controlSurfaceFill(for: visualStyle), in: RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous))
             .overlay(
               RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-                .strokeBorder(LearningTheme.sectionAccent(for: visualStyle).opacity(0.50), lineWidth: 1)
+                .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle, isFocused: isNewSentenceFocused), lineWidth: isNewSentenceFocused ? LearningTheme.hairlineWidth : LearningTheme.thinBorderWidth)
             )
             .onSubmit {
               submitNewSentence()
@@ -90,7 +91,7 @@ extension VocabularyDetailPane {
           .disabled(newSentenceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
           Button("Cancel") {
-            withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+            withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
               newSentenceText = ""
               showAddSentenceField = false
             }
@@ -105,7 +106,7 @@ extension VocabularyDetailPane {
         VStack(alignment: .leading, spacing: 8) {
           Text("Lexicon Example")
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(secondaryText.opacity(0.75))
             .padding(.top, 4)
 
           ForEach(lexiconExamples, id: \.sentence) { item in
@@ -128,7 +129,7 @@ extension VocabularyDetailPane {
               HStack(spacing: 8) {
                 Text(item.sourceName)
                   .font(.caption2)
-                  .foregroundStyle(.tertiary)
+                  .foregroundStyle(secondaryText.opacity(0.75))
 
                 Spacer()
 
@@ -137,9 +138,9 @@ extension VocabularyDetailPane {
                 } label: {
                   Image(systemName: playingNormal ? "stop.fill" : "speaker.wave.1")
                     .font(.caption2)
-                    .foregroundStyle(playingNormal ? LearningTheme.adaptiveSlate(for: colorScheme) : .secondary)
+                    .foregroundStyle(playingNormal ? LearningTheme.adaptiveSlate(for: colorScheme) : secondaryText)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MarginPressButtonStyle())
                 .accessibilityLabel(playingNormal ? "Stop Speaking" : "Speak at Normal Speed")
 
                 Button {
@@ -147,15 +148,17 @@ extension VocabularyDetailPane {
                 } label: {
                   Text(playingSlow ? "Stop" : "0.8×")
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(playingSlow ? LearningTheme.adaptiveSlate(for: colorScheme) : .secondary)
+                    .foregroundStyle(playingSlow ? LearningTheme.adaptiveSlate(for: colorScheme) : secondaryText)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1.5)
                     .background(
-                      playingSlow ? LearningTheme.adaptiveSlate(for: colorScheme).opacity(0.14) : Color.primary.opacity(0.05),
-                      in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                      playingSlow
+                        ? LearningTheme.accentBadgeFill(for: visualStyle)
+                        : LearningTheme.controlSurfaceFill(for: visualStyle),
+                      in: RoundedRectangle(cornerRadius: LearningTheme.microCornerRadius, style: .continuous)
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MarginPressButtonStyle())
                 .accessibilityLabel("Slow Speech")
 
                 Button {
@@ -171,8 +174,12 @@ extension VocabularyDetailPane {
             }
             .padding(10)
             .background(
-              Color.primary.opacity(colorScheme == .dark ? 0.04 : 0.025),
+              LearningTheme.nestedSurfaceFill(for: visualStyle),
               in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(LearningTheme.nestedSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
             )
           }
         }
@@ -180,21 +187,22 @@ extension VocabularyDetailPane {
     }
   }
 
-  // MARK: - 4. High-Frequency Collocations (Option B Core — Clickable Audio Pills)
+  // MARK: - 4. High-Frequency Collocations (Margin clickable audio pills)
 
   func collocationsSection(phrases: [String]) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    return VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 6) {
         Text("High-Frequency Collocations")
           .font(.caption.weight(.semibold))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(secondaryText)
         Text("\(phrases.count)")
           .font(.caption2.monospacedDigit())
-          .foregroundStyle(.tertiary)
+          .foregroundStyle(secondaryText.opacity(0.7))
         Spacer()
         Text("Click to Pronounce")
           .font(.caption2)
-          .foregroundStyle(.tertiary)
+          .foregroundStyle(secondaryText.opacity(0.7))
       }
 
       WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
@@ -214,11 +222,11 @@ extension VocabularyDetailPane {
             HStack(spacing: 5) {
               Text(phrase)
                 .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(isPlaying ? accent : .primary)
+                .foregroundStyle(isPlaying ? accent : LearningTheme.primaryText(for: visualStyle))
                 .lineLimit(1)
               Image(systemName: isPlaying ? "stop.fill" : "speaker.wave.1")
                 .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(isPlaying ? accent : .secondary)
+                .foregroundStyle(isPlaying ? accent : secondaryText)
                 .symbolEffect(.variableColor.iterative, isActive: isPlaying)
             }
             .padding(.horizontal, 10)
@@ -235,11 +243,11 @@ extension VocabularyDetailPane {
                   isPlaying
                     ? LearningTheme.accentBadgeBorder(for: visualStyle)
                     : LearningTheme.controlSurfaceBorder(for: visualStyle),
-                  lineWidth: 0.75
+                  lineWidth: LearningTheme.thinBorderWidth
                 )
             )
           }
-          .buttonStyle(.plain)
+          .buttonStyle(MarginPressButtonStyle())
           .accessibilityLabel(isPlaying ? "Stop Speaking" : String(format: "Speak phrase: %@", String(describing: phrase)))
         }
       }

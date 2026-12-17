@@ -14,7 +14,7 @@
 
 <br/>
 
-<img src="docs/images/vocabulary-workbench.png" alt="RiC 词汇库界面（粉雾玻璃主题）" width="880"/>
+<img src="docs/images/vocabulary-workbench.png" alt="RiC 词汇库界面（磨砂玻璃主题）" width="880"/>
 
 <br/><sub><i>划词收录 → 本地查词 → FSRS 原句复习</i></sub>
 
@@ -122,17 +122,17 @@ ric schema                          # 机器可读的命令/选项/错误契约
 </p>
 
 ### 三套工作台视觉主题
-可在左侧导航栏底部随时切换：**粉雾玻璃**（顶部主图）、**黑粉工作台**与浅色的**精读一体工作台**。
+可在左侧导航栏底部随时切换：**磨砂玻璃**（窗口级背景模糊 + 冷灰着色，顶部主图）、**曜石深色**（炭灰画布、冷白文字与青色强调）与浅色的**纸感浅色**（纯净白画布配深青强调）。
 
 <table>
 <tr>
 <td align="center" width="50%">
-  <img src="docs/images/theme-dark-pink.png" alt="黑粉工作台主题"/>
-  <br/><sub><b>黑粉工作台（深色高对比）</b></sub>
+  <img src="docs/images/theme-dark-pink.png" alt="曜石深色主题"/>
+  <br/><sub><b>曜石深色（炭灰高对比）</b></sub>
 </td>
 <td align="center" width="50%">
-  <img src="docs/images/theme-light-reading.png" alt="精读一体工作台浅色主题"/>
-  <br/><sub><b>精读一体工作台（浅色专注阅读）</b></sub>
+  <img src="docs/images/theme-light-reading.png" alt="纸感浅色主题"/>
+  <br/><sub><b>纸感浅色（浅色专注阅读）</b></sub>
 </td>
 </tr>
 </table>

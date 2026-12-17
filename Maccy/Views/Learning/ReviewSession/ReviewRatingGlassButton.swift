@@ -1,7 +1,7 @@
 import Defaults
 import SwiftUI
 
-// MARK: - Tactile Frosted Glass FSRS Rating Button
+// MARK: - Margin-Style FSRS Rating Button
 
 struct ReviewRatingGlassButton: View {
   let rating: FSRSRating
@@ -14,7 +14,6 @@ struct ReviewRatingGlassButton: View {
   @State var isHovered = false
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: LearningTheme.cardCornerRadius, style: .continuous)
     Button(action: action) {
       VStack(spacing: 3) {
         HStack(spacing: 5) {
@@ -29,34 +28,57 @@ struct ReviewRatingGlassButton: View {
       }
       .frame(maxWidth: .infinity)
       .padding(.vertical, 8)
-      .background {
-        // 静态磨砂近似：评分按钮在切卡时批量出现，实时 material + 动画投影会造成离屏合成抖动。
-        ZStack {
-          shape.fill(Color.white.opacity(colorScheme == .dark ? 0.08 : 0.16))
-          shape.fill(tint.opacity(isHovered ? (colorScheme == .dark ? 0.26 : 0.22) : (colorScheme == .dark ? 0.16 : 0.14)))
-        }
-      }
-      .overlay(
-        shape.strokeBorder(
-          tint.opacity(isHovered ? 0.52 : 0.30),
-          lineWidth: LearningTheme.hairlineWidth
-        )
-      )
-      .shadow(
-        color: LearningTheme.cardShadowColor(for: colorScheme),
-        radius: 2,
-        x: 0,
-        y: 1
-      )
-      .offset(y: isHovered ? -1 : 0)
-      .contentShape(shape)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(
+      ReviewRatingButtonStyle(
+        tint: tint,
+        isHovered: isHovered,
+        colorScheme: colorScheme,
+        reduceMotion: reduceMotion
+      )
+    )
     .onHover { hovering in
       withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
         isHovered = hovering
       }
     }
+  }
+}
+
+/// Margin 同色相半透明评分按钮样式：静态填充 + 细描边，按压缩放 0.95，无上浮位移。
+private struct ReviewRatingButtonStyle: ButtonStyle {
+  let tint: Color
+  let isHovered: Bool
+  let colorScheme: ColorScheme
+  let reduceMotion: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    let shape = RoundedRectangle(cornerRadius: LearningTheme.cardCornerRadius, style: .continuous)
+    let fillOpacity: Double = colorScheme == .dark
+      ? (isHovered ? 0.23 : 0.16)
+      : (isHovered ? 0.20 : 0.13)
+    let borderOpacity: Double = colorScheme == .dark
+      ? (isHovered ? 0.45 : 0.28)
+      : (isHovered ? 0.36 : 0.26)
+
+    configuration.label
+      .background {
+        // 静态半透明近似：评分按钮在切卡时批量出现，避免实时 material + 动画投影造成离屏合成抖动。
+        shape.fill(tint.opacity(fillOpacity))
+      }
+      .overlay(
+        shape.strokeBorder(
+          tint.opacity(borderOpacity),
+          lineWidth: LearningTheme.thinBorderWidth
+        )
+      )
+      .contentShape(shape)
+      .scaleEffect(configuration.isPressed ? 0.95 : 1)
+      .opacity(configuration.isPressed ? 0.9 : 1)
+      .animation(
+        LearningMotion.resolve(LearningMotion.press, reduceMotion: reduceMotion),
+        value: configuration.isPressed
+      )
   }
 }
 

@@ -9,6 +9,7 @@ struct ReviewSessionView: View {
 
   @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
+  @Environment(\.learningVisualStyle) var visualStyle
 
   @State var repository = LearningRepository.shared
   @State var speech = SpeechSynthesizerService.shared
@@ -42,6 +43,7 @@ struct ReviewSessionView: View {
 
   // 内联个人笔记编辑与防抖落盘
   @State var showNoteEditor: Bool = false
+  @State var isNoteSectionHovered: Bool = false
   @State var noteDraft: String = ""
   @State var syncedNoteItemId: String?
   @State var noteSaveTask: Task<Void, Never>?
@@ -146,7 +148,7 @@ struct ReviewSessionView: View {
         // 保持卡片子树身份稳定，避免每张卡都重建 ViewThatFits / 玻璃材质层。
         // 卡片切换改用 withAnimation 驱动的原地更新与轻量不透明度过渡。
         reviewStage(for: item)
-          .transition(.opacity.combined(with: .scale(scale: 0.985)))
+          .transition(.opacity)
       } else {
         completionStage
           .transition(.opacity)
@@ -207,12 +209,12 @@ struct ReviewSessionView: View {
   // MARK: - Top Control Bar & Hairline Progress
 
   var topControlBar: some View {
-    VStack(spacing: 12) {
+    VStack(spacing: 8) {
       if scope == .wordbook, let book = repository.wordbookService.activeWordbookSource() {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
           Label("Daily Wordbook", systemImage: "book.closed.fill")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(LearningTheme.accent)
+            .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
           Text(book.name)
             .font(.headline)
           Spacer(minLength: 0)
@@ -228,7 +230,7 @@ struct ReviewSessionView: View {
           }
         }
       }
-      HStack(spacing: 12) {
+      HStack(spacing: 10) {
         if scope == .dailyCapture {
           Text(progressLabel)
             .font(.caption.monospacedDigit())
@@ -255,15 +257,15 @@ struct ReviewSessionView: View {
                 .controlSize(.mini)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 4.5)
+            .padding(.vertical, 4)
             .background(
               Capsule()
-                .fill(LearningTheme.glassControlFill(for: colorScheme))
+                .fill(LearningTheme.controlSurfaceFill(for: visualStyle))
             )
             .overlay(
               Capsule()
                 .strokeBorder(
-                  LearningTheme.specularRimGradient(for: colorScheme),
+                  LearningTheme.hairline(for: visualStyle),
                   lineWidth: LearningTheme.thinBorderWidth
                 )
             )
@@ -278,10 +280,11 @@ struct ReviewSessionView: View {
         }
       }
 
+      // 细线进度条：进度推进统一走 LearningMotion.progress（HairlineProgressBar 内置）。
       HairlineProgressBar(
         progress: progressFraction,
-        tint: LearningTheme.accent,
-        height: 4
+        tint: LearningTheme.primaryAccent(for: visualStyle),
+        height: 3
       )
 
       if scope == .dailyCapture && queueLoadTask == nil {
@@ -300,9 +303,13 @@ struct ReviewSessionView: View {
           Spacer(minLength: 0)
         }
       }
+
+      Rectangle()
+        .fill(LearningTheme.hairline(for: visualStyle))
+        .frame(height: LearningTheme.thinBorderWidth)
     }
     .padding(.horizontal, 24)
-    .padding(.top, 20)
+    .padding(.top, 18)
     .padding(.bottom, 10)
   }
 
@@ -316,7 +323,9 @@ struct ReviewSessionView: View {
           .foregroundStyle(.secondary)
       }
 
-      Divider()
+      Rectangle()
+        .fill(LearningTheme.hairline(for: visualStyle))
+        .frame(height: LearningTheme.thinBorderWidth)
 
       VStack(alignment: .leading, spacing: 8) {
         Text("Daily Limit")
@@ -343,7 +352,9 @@ struct ReviewSessionView: View {
         }
       }
 
-      Divider()
+      Rectangle()
+        .fill(LearningTheme.hairline(for: visualStyle))
+        .frame(height: LearningTheme.thinBorderWidth)
 
       Toggle("Auto-Speak", isOn: $autoSpeakOnCard)
         .font(.callout)
@@ -356,7 +367,9 @@ struct ReviewSessionView: View {
         .buttonStyle(LearningGlassPillButtonStyle())
       }
 
-      Divider()
+      Rectangle()
+        .fill(LearningTheme.hairline(for: visualStyle))
+        .frame(height: LearningTheme.thinBorderWidth)
 
       Button(role: .destructive) {
         showWordbookSettings = false
@@ -383,19 +396,25 @@ struct ReviewSessionView: View {
     })
     let dueCount = remaining.count - firstReviewCount - retryCount
 
-    return HStack(spacing: 12) {
+    return HStack(spacing: 10) {
       Text(String(format: "%@ words due for review", String(describing: dueCount)))
+      Text("·")
+        .foregroundStyle(.tertiary)
       Text(String(format: "%@ words in first review", String(describing: firstReviewCount)))
       if retryCount > 0 {
+        Text("·")
+          .foregroundStyle(.tertiary)
         Text(String(format: "%@ words to practice again", String(describing: retryCount)))
       }
       Spacer(minLength: 0)
       if dailyLimitDeferredCount > 0 && !remaining.isEmpty {
         Text(String(format: "%@ more words are deferred by today’s limit", String(describing: dailyLimitDeferredCount)))
+          .foregroundStyle(.tertiary)
       }
     }
-    .font(.caption.monospacedDigit())
+    .font(.caption2.monospacedDigit())
     .foregroundStyle(.secondary)
+    .lineLimit(1)
   }
 
   // MARK: - Focused Flashcard Stage
@@ -619,8 +638,9 @@ struct ReviewSessionView: View {
 
       if isRevealed {
         VStack(alignment: .leading, spacing: 12) {
-          Divider()
-            .opacity(0.5)
+          Rectangle()
+            .fill(LearningTheme.hairline(for: visualStyle))
+            .frame(height: LearningTheme.thinBorderWidth)
             .padding(.top, 2)
 
           // 音标 + 词库来源
@@ -666,7 +686,7 @@ struct ReviewSessionView: View {
           // 可选展开「个人笔记」区域
           personalNoteSection(for: item)
         }
-        .transition(.opacity.combined(with: .move(edge: .top)))
+        .transition(.opacity.combined(with: .offset(y: -4)))
       }
     }
   }
@@ -712,11 +732,12 @@ struct ReviewSessionView: View {
   func personalNoteSection(for item: ReviewQueueItem) -> some View {
     let trimmedNote = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
     let boxShape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
+    let isActive = showNoteEditor || isNoteSectionHovered
 
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 6) {
         Button {
-          withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+          withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
             showNoteEditor.toggle()
             if !showNoteEditor {
               flushNoteImmediately()
@@ -736,7 +757,7 @@ struct ReviewSessionView: View {
                 .lineLimit(1)
             }
           }
-          .foregroundStyle(.secondary)
+          .foregroundStyle(showNoteEditor ? LearningTheme.primaryAccent(for: visualStyle) : .secondary)
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -757,10 +778,10 @@ struct ReviewSessionView: View {
           .lineLimit(1...4)
           .focused($isNoteFocused)
           .padding(9)
-          .background(LearningTheme.glassControlFill(for: colorScheme, isHovered: isNoteFocused), in: boxShape)
+          .background(LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isNoteFocused), in: boxShape)
           .overlay(
             boxShape.strokeBorder(
-              isNoteFocused ? LearningTheme.accent.opacity(0.55) : LearningTheme.hairlineBorder,
+              LearningTheme.controlSurfaceBorder(for: visualStyle, isFocused: isNoteFocused),
               lineWidth: isNoteFocused ? 1 : LearningTheme.thinBorderWidth
             )
           )
@@ -776,14 +797,25 @@ struct ReviewSessionView: View {
           .onChange(of: noteDraft) { _, _ in
             scheduleNoteDebouncedSave(for: item)
           }
-          .transition(.opacity)
+          .transition(.opacity.combined(with: .offset(y: -3)))
       }
     }
     .padding(10)
-    .background(LearningTheme.glassControlFill(for: colorScheme), in: boxShape)
-    .overlay(
-      boxShape.strokeBorder(LearningTheme.hairlineBorder, lineWidth: LearningTheme.thinBorderWidth)
+    .background(
+      LearningTheme.nestedOverlay(for: visualStyle, alpha: isActive ? 0.07 : 0.045),
+      in: boxShape
     )
+    .overlay(
+      boxShape.strokeBorder(
+        LearningTheme.hairline(for: visualStyle, elevated: isActive),
+        lineWidth: LearningTheme.thinBorderWidth
+      )
+    )
+    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isNoteSectionHovered)
+    .animation(LearningMotion.resolve(LearningMotion.focus, reduceMotion: reduceMotion), value: isNoteFocused)
+    .onHover { hovering in
+      isNoteSectionHovered = hovering
+    }
   }
 
 }

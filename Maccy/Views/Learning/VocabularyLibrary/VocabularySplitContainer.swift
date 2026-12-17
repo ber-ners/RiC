@@ -52,9 +52,12 @@ struct SplitColumnDivider: View {
 
   private var dividerColor: Color {
     if isHovering || dragStartWidth != nil {
-      return LearningTheme.sectionAccent(for: visualStyle).opacity(0.65)
+      return LearningTheme.sectionAccent(for: visualStyle).opacity(0.55)
     }
-    return visualStyle.isGlassAmbient ? .clear : LearningTheme.columnSeparatorColor(for: visualStyle)
+    if visualStyle.isGlassAmbient {
+      return LearningTheme.hairline(for: visualStyle).opacity(0.75)
+    }
+    return LearningTheme.columnSeparatorColor(for: visualStyle)
   }
 
   var body: some View {
@@ -62,6 +65,7 @@ struct SplitColumnDivider: View {
       Rectangle()
         .fill(dividerColor)
         .frame(width: 1)
+        .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovering)
     }
     .frame(width: 7)
     .contentShape(Rectangle())
@@ -95,7 +99,7 @@ struct SplitColumnDivider: View {
         }
     )
     .onTapGesture(count: 2) {
-      withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+      withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
         width = min(max(defaultWidth, minWidth), maxWidth)
       }
     }

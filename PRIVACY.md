@@ -18,8 +18,8 @@ RiC 是一款本地优先的 macOS 菜单栏应用。本文逐项说明它读取
 | Saved words, context and study data returned to a configured MCP client / 向已配置的 MCP 客户端返回收录词、语境与学习数据 | Optional local `ric-mcp` server reads the two SQLite files / 可选的本地 `ric-mcp` 服务读取这两个 SQLite 文件 | Not stored by `ric-mcp`; tool results are returned over stdio only / `ric-mcp` 不保存数据，工具结果仅通过 stdio 返回 | Only if the MCP client sends tool results to a model provider / 仅当 MCP 客户端把工具结果发给模型服务时 |
 | Vocabulary, lexicon, review and statistics data read or written by the optional `ric` CLI / 可选 `ric` CLI 读取或写入的词汇、词库、复习与统计数据 | Commands you or your agent run locally via `ric` (or a `--data-dir`/`RIC_DATA_DIR` override) / 你或你的 Agent 通过 `ric` 本地执行的命令（或 `--data-dir`/`RIC_DATA_DIR` 覆盖目录） | Same `Learning.sqlite` / `Lexicon.sqlite` under `~/Library/Application Support/LexiContext/`; CLI backups (`Learning.sqlite.manual-*`) and exports stay where you write them; `.ric-write.lock` coordinates CLI writes / 仍为 `~/Library/Application Support/LexiContext/` 下的 `Learning.sqlite` / `Lexicon.sqlite`；CLI 备份（`Learning.sqlite.manual-*`）与导出文件保存在你指定的本地位置；`.ric-write.lock` 用于串行化 CLI 写入 | Only if you or your agent runtime sends CLI output to a model provider / 仅当你或你的 Agent 运行环境把 CLI 输出发送给模型服务时 |
 
-> The interface layout preference (standard vs. compact) has been removed; RiC now always uses the standard layout. It was a local `UserDefaults` setting only — no data flow or permission changed.
-> 界面布局偏好（标准 / 紧凑）已移除，RiC 现固定使用标准布局。该设置原本仅保存在本地 `UserDefaults`，不涉及任何数据流或权限变化。
+> The interface layout preference (standard vs. compact) has been removed; RiC now always uses the standard layout. The appearance theme choice (Obsidian Dark / Frosted Glass / Paper Light) is a local `UserDefaults` setting only. Frosted Glass uses a local `NSVisualEffectView` window blur; it reads no data and makes no network request. No data flow or permission changed.
+> 界面布局偏好（标准 / 紧凑）已移除，RiC 现固定使用标准布局。外观主题选择（曜石深色 / 磨砂玻璃 / 纸感浅色）仅保存在本地 `UserDefaults`；磨砂玻璃使用本地 `NSVisualEffectView` 窗口模糊，不读取任何数据、不发起网络请求。不涉及任何数据流或权限变化。
 
 ## 1. Clipboard listening / 剪贴板监听
 

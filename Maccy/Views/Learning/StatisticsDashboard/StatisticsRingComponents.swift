@@ -161,6 +161,7 @@ struct StatisticsRingSidebar: View {
   let studySeconds: Int
   let periodStart: Date
 
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var chartHoverID: String?
@@ -185,11 +186,11 @@ struct StatisticsRingSidebar: View {
         }
         StatisticsRingStudyDuration(baseSeconds: studySeconds, periodStart: periodStart)
       }
-      .animation(LearningMotion.resolve(.easeInOut(duration: 0.32), reduceMotion: reduceMotion), value: period)
+      .animation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion), value: period)
     }
     .padding(14)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(colorScheme == .dark ? Color.white.opacity(0.022) : Color.primary.opacity(0.018))
+    .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035))
     .onChange(of: period) { _, _ in
       chartHoverID = nil
       legendHoverID = nil
@@ -198,9 +199,10 @@ struct StatisticsRingSidebar: View {
   }
 
   func ring(active: RingSlice?) -> some View {
-    ZStack {
+    let totalValue = active?.count ?? data.totalCount
+    return ZStack {
       Circle()
-        .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.065), lineWidth: 16)
+        .strokeBorder(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07), lineWidth: 16)
         .padding(14)
         .opacity(data.totalCount == 0 ? 1 : 0)
 
@@ -219,10 +221,11 @@ struct StatisticsRingSidebar: View {
       }
 
       VStack(spacing: 2) {
-        Text((active?.count ?? data.totalCount).formatted())
-          .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
-          .foregroundStyle(.primary)
-          .contentTransition(.numericText(value: Double(active?.count ?? data.totalCount)))
+        MarginNumericText(
+          value: totalValue,
+          font: .system(size: 20, weight: .bold, design: .rounded).monospacedDigit(),
+          color: LearningTheme.primaryText(for: visualStyle)
+        )
         if let active {
           Text(active.label)
             .font(.caption2.weight(.semibold))
@@ -274,38 +277,44 @@ struct StatisticsRingSidebar: View {
         Text(slice.count.formatted())
           .contentTransition(.numericText(value: Double(slice.count)))
           .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
-          .foregroundStyle(.primary)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           .lineLimit(1)
       }
       .padding(.horizontal, 7.5)
       .padding(.vertical, 5)
       .background(
         isSelected
-          ? slice.color.opacity(colorScheme == .dark ? 0.16 : 0.12)
-          : Color.primary.opacity(colorScheme == .dark ? 0.035 : 0.03),
+          ? slice.color.opacity(0.16)
+          : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035),
         in: pillShape
       )
       .overlay {
         pillShape.strokeBorder(
-          isSelected ? slice.color.opacity(0.45) : Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.055),
+          isSelected
+            ? slice.color.opacity(0.45)
+            : LearningTheme.hairline(for: visualStyle),
           lineWidth: isSelected ? 0.9 : 0.5
         )
       }
       .contentShape(pillShape)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(MarginPressButtonStyle(scale: 0.96))
     .accessibilityAddTraits(pinnedID == slice.id ? .isSelected : [])
     .onHover { hovering in
-      if hovering {
-        legendHoverID = slice.id
-      } else if legendHoverID == slice.id {
-        legendHoverID = nil
+      withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+        if hovering {
+          legendHoverID = slice.id
+        } else if legendHoverID == slice.id {
+          legendHoverID = nil
+        }
       }
     }
   }
 
   func togglePin(_ id: String?) {
-    pinnedID = pinnedID == id ? nil : id
+    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+      pinnedID = pinnedID == id ? nil : id
+    }
   }
 }
 
@@ -313,11 +322,13 @@ struct StatisticsRingStudyDuration: View {
   let baseSeconds: Int
   let periodStart: Date
 
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.colorScheme) var colorScheme
   @State var studyTracker = StudyTimeTracker.shared
 
   var body: some View {
     let total = baseSeconds + studyTracker.liveUnsavedSeconds(since: periodStart)
+    let pillShape = RoundedRectangle(cornerRadius: 7, style: .continuous)
 
     HStack(spacing: 4) {
       Text("Study Duration")
@@ -333,7 +344,10 @@ struct StatisticsRingStudyDuration: View {
     .minimumScaleFactor(0.75)
     .padding(.horizontal, 7.5)
     .padding(.vertical, 5)
-    .background(Color.primary.opacity(colorScheme == .dark ? 0.035 : 0.03), in: .rect(cornerRadius: 7))
+    .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035), in: pillShape)
+    .overlay(
+      pillShape.strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: 0.5)
+    )
     .accessibilityElement(children: .combine)
   }
 }

@@ -41,7 +41,7 @@ extension VocabularyDetailPane {
     let trimmed = newSentenceText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return }
     repository.vocabularyRepository.addContextSentence(trimmed, to: vocabulary)
-    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
       newSentenceText = ""
       showAddSentenceField = false
     }
@@ -94,9 +94,10 @@ extension VocabularyDetailPane {
     VStack(alignment: .leading, spacing: 2) {
       Text(label)
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       Text(value)
         .font(.caption.weight(.medium).monospacedDigit())
+        .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         .lineLimit(1)
     }
   }

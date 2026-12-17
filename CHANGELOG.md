@@ -38,6 +38,13 @@ RiC 的所有重要变更都记录于此。格式参考 [Keep a Changelog](https
 
 ### Changed / 变更
 
+- Refactored the visual design, motion system, and backdrops toward a restrained Margin-style 4-layer palette: three appearance skins are now **Obsidian Dark** (charcoal canvas `#242628`, cool-white text `#EEF5FB`, teal accent `#49A3B0`), **Frosted Glass** (window-level `NSVisualEffectView` blur decoupled from a slate tint layer), and **Paper Light** (white canvas `#FCFCFD`, light-gray sidebar `#F4F6F8`, deep-teal accent). Existing stored preference values are preserved so no migration is needed.
+  视觉设计、动效体系与背景向克制的 Margin 四层色彩体系重构：三套外观皮肤现为**曜石深色**（炭灰画布 `#242628`、冷白文字 `#EEF5FB`、青色强调 `#49A3B0`）、**磨砂玻璃**（窗口级 `NSVisualEffectView` 背景模糊与冷灰着色层解耦）与**纸感浅色**（纯白画布 `#FCFCFD`、浅灰侧栏 `#F4F6F8`、深青强调）。保留既有偏好存储值，无需数据迁移。
+- Introduced a unified motion token scale (press `0.08s`, hover `0.12s`, focus `0.18s`, selection `0.20s`, disclosure `0.22s`, reveal `0.24s`, navigation `0.26s`, reflow `0.28s`, drop `0.30s`, morph/progress/digit-flip `0.32s`, dock unfurl `0.60s`, plus a restrained soft spring), new shared motion primitives (`MarginPressButtonStyle`, `marginHoverHighlight`, `MarginNumericText`, `MarginAnimatedProgress`), and refined hover/press/selection feedback across the main window, menu-bar popover, review session, vocabulary library, statistics dashboard, lexicon management, and settings. Reduce Motion is respected throughout; all functionality and data flows are unchanged.
+  新增统一动效时长梯度（press `0.08s`、hover `0.12s`、focus `0.18s`、selection `0.20s`、disclosure `0.22s`、reveal `0.24s`、navigation `0.26s`、reflow `0.28s`、drop `0.30s`、morph/进度/数字翻牌 `0.32s`、面板展开 `0.60s` 及克制的柔和弹簧），新增共享动效原语（`MarginPressButtonStyle`、`marginHoverHighlight`、`MarginNumericText`、`MarginAnimatedProgress`），并打磨主窗口、菜单栏面板、复习会话、词汇库、学习统计、词库管理与设置页的悬停/按压/选中反馈。全程遵循「减弱动态效果」；功能与数据流保持不变。
+- Updated the appearance theme names and swatches in Settings and localized strings (English + Simplified Chinese) to match the new skins.
+  更新设置页外观主题名称与色板示意，并同步中英文本地化文案。
+
 - Update-check status, settings labels and install errors (including `AppUpdateError` messages) are now fully localized (English + Simplified Chinese) instead of hardcoded Chinese.
   更新检查状态、设置页标签与安装错误文案（含 `AppUpdateError` 错误信息）已完成中英双语本地化，不再硬编码中文。
 - DeepSeek base URLs now accept only `https://` for non-local hosts; plain `http://` is limited to localhost / `127.0.0.1` / `::1` for local development, so the API key is not sent over cleartext to remote endpoints.

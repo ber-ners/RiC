@@ -13,6 +13,8 @@ struct LexiconCardDragModifier: ViewModifier {
   let isEnabled: Bool
   let onDropCard: @MainActor (UUID) -> Void
 
+  @Environment(\.learningVisualStyle) var visualStyle
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var isTargeted = false
 
   @ViewBuilder
@@ -22,10 +24,18 @@ struct LexiconCardDragModifier: ViewModifier {
         .overlay {
           if isTargeted {
             splitBookCardShape
-              .strokeBorder(LearningTheme.accent, lineWidth: 2)
+              .fill(LearningTheme.accentBadgeFill(for: visualStyle, isHovered: true))
+              .overlay(
+                splitBookCardShape
+                  .strokeBorder(
+                    LearningTheme.accentBadgeBorder(for: visualStyle, isHovered: true),
+                    lineWidth: 2
+                  )
+              )
               .allowsHitTesting(false)
           }
         }
+        .animation(LearningMotion.resolve(LearningMotion.drop, reduceMotion: reduceMotion), value: isTargeted)
         .onDrop(
           of: [contentType],
           delegate: LexiconCardDropDelegate(
@@ -46,7 +56,11 @@ struct LexiconCardDragModifier: ViewModifier {
         .font(.system(size: 14, weight: .semibold))
         .foregroundStyle(.primary)
         .frame(width: 32, height: 32)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+        .background(LearningTheme.surfaceCardFill(for: visualStyle), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(
+          RoundedRectangle(cornerRadius: 8)
+            .strokeBorder(LearningTheme.hairline(for: visualStyle, elevated: true), lineWidth: LearningTheme.thinBorderWidth)
+        )
         .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 8))
     }
     if #available(macOS 26.0, *) {

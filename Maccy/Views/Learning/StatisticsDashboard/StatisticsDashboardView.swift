@@ -113,9 +113,7 @@ struct StatisticsDashboardView: View {
   }
 
   var elevatedCardBackground: Color {
-    visualStyle.isGlassAmbient
-      ? LearningTheme.surfaceCardFill(for: visualStyle)
-      : LearningTheme.glassCardFill(for: colorScheme)
+    LearningTheme.glassCardFill(for: colorScheme)
   }
 
   var orderedWeekdaySymbols: [String] {
@@ -147,7 +145,7 @@ struct StatisticsDashboardView: View {
     .onAppear {
       analyticsDay = calendar.startOfDay(for: .now)
       if trendRevealProgress < 1 {
-        withAnimation(LearningMotion.resolve(.spring(duration: 0.62, bounce: 0.08), reduceMotion: reduceMotion)) {
+        withAnimation(LearningMotion.resolve(LearningMotion.progress, reduceMotion: reduceMotion)) {
           trendRevealProgress = 1
         }
       }
@@ -186,7 +184,7 @@ struct StatisticsDashboardView: View {
       do {
         let updated = try await repository.statisticsService.computeSourceAndTagInsights(for: day, calendar: calendar)
         guard !Task.isCancelled, key == sourceInsightsCacheKey else { return }
-        withAnimation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion)) {
+        withAnimation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion)) {
           cachedSourceInsights = updated
           loadedSourceDay = day
         }
@@ -203,7 +201,7 @@ struct StatisticsDashboardView: View {
     guard !calendar.isDate(targetDate, inSameDayAs: sourceInsightsDate) else { return }
 
     sourceDirectionRef.direction = targetDate < sourceInsightsDate ? -1 : 1
-    withAnimation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
       sourceInsightsDate = targetDate
     }
   }
@@ -227,58 +225,65 @@ struct StatisticsDashboardView: View {
     let daily = s.heatmapDays.first { calendar.isDate($0.date, inSameDayAs: day) }
     let monthStart = calendar.dateInterval(of: .month, for: today)?.start
 
-    return elevatedCard(padding: 14) {
-      HStack(spacing: 0) {
+    return elevatedCard(padding: 12) {
+      HStack(spacing: 6) {
         DayChevronButton(systemImage: "chevron.left", accessibilityLabel: "Previous Day", isEnabled: day > firstDay) {
           shiftMetricsDate(from: day, by: -1, firstDay: firstDay, today: today)
         }
 
-        HStack(spacing: 0) {
-            dailyMetricCell(
-              label: NSLocalizedString("New Words", comment: ""),
-              value: "\(isToday ? s.todayNewWords : daily?.newWordsCount ?? 0)",
-              suffix: isToday ? "/ \(dailyNewWordLimit)" : nil
-            )
+        HStack(spacing: 8) {
+          dailyMetricCell(
+            label: NSLocalizedString("New Words", comment: ""),
+            value: isToday ? s.todayNewWords : daily?.newWordsCount ?? 0,
+            suffix: isToday ? "/ \(dailyNewWordLimit)" : nil,
+            tint: LearningTheme.softBlue
+          )
 
-            metricVerticalDivider
+          dailyMetricCell(
+            label: NSLocalizedString("Review", comment: ""),
+            value: isToday ? s.todayReviews : daily?.reviewsCount ?? 0,
+            suffix: isToday ? "/ \(dailyReviewLimit)" : nil,
+            tint: LearningTheme.pomodoroGreen
+          )
 
-            dailyMetricCell(
-              label: NSLocalizedString("Review", comment: ""),
-              value: "\(isToday ? s.todayReviews : daily?.reviewsCount ?? 0)",
-              suffix: isToday ? "/ \(dailyReviewLimit)" : nil
-            )
+          StudyDurationCell(
+            label: NSLocalizedString("Study Duration", comment: ""),
+            baseSeconds: isToday ? s.streakAndFocus.todayStudySeconds : daily?.studyDurationSeconds ?? 0,
+            includesLiveTime: isToday,
+            tint: Self.activityAccent
+          )
 
-            metricVerticalDivider
+          StudyDurationCell(
+            label: NSLocalizedString("Study Time This Month", comment: ""),
+            baseSeconds: s.streakAndFocus.monthStudySeconds,
+            liveSince: monthStart,
+            tint: Self.activityAccent
+          )
 
-            StudyDurationCell(
-              label: NSLocalizedString("Study Duration", comment: ""),
-              baseSeconds: isToday ? s.streakAndFocus.todayStudySeconds : daily?.studyDurationSeconds ?? 0,
-              includesLiveTime: isToday
-            )
-
-            metricVerticalDivider
-
-            StudyDurationCell(
-              label: NSLocalizedString("Study Time This Month", comment: ""),
-              baseSeconds: s.streakAndFocus.monthStudySeconds,
-              liveSince: monthStart
-            )
-
-            metricVerticalDivider
-
-            VStack(alignment: .leading, spacing: 4) {
-              Text("Due for Review Today")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-              Text(s.dueCount > 0 ? String(format: "%@ W", String(describing: s.dueCount)) : "Reset to Zero")
-                .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
-                .foregroundStyle(s.dueCount > 0 ? .primary : Self.activityAccent)
-                .contentTransition(.numericText())
-                .animation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion), value: s.dueCount)
-                .lineLimit(1)
+          VStack(alignment: .leading, spacing: 4) {
+            StatisticsMetricLabel(text: "Due for Review Today", tint: s.dueCount > 0 ? LearningTheme.warningOrange : LearningTheme.pomodoroGreen)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+              if s.dueCount > 0 {
+                MarginNumericText(
+                  value: s.dueCount,
+                  font: Self.metricValueFont,
+                  color: LearningTheme.warningOrange
+                )
+                Text("W")
+                  .font(.caption.weight(.semibold).monospacedDigit())
+                  .foregroundStyle(.secondary)
+              } else {
+                Text("Reset to Zero")
+                  .font(Self.metricValueFont)
+                  .foregroundStyle(LearningTheme.pomodoroGreen)
+                  .contentTransition(.numericText())
+                  .animation(LearningMotion.resolve(LearningMotion.digitFlip, reduceMotion: reduceMotion), value: s.dueCount)
+              }
             }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+          }
+          .statisticsMetricCard()
         }
         .frame(maxWidth: .infinity)
 
@@ -310,24 +315,24 @@ struct StatisticsDashboardView: View {
   func shiftMetricsDate(from day: Date, by offset: Int, firstDay: Date, today: Date) {
     guard let target = calendar.date(byAdding: .day, value: offset, to: day),
           target >= firstDay, target <= today else { return }
-    withAnimation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
       selectStatisticsDate(target)
     }
   }
 
-  func dailyMetricCell(label: String, value: String, suffix: String?) -> some View {
+  static var metricValueFont: Font { .system(size: 19, weight: .bold, design: .rounded).monospacedDigit() }
+
+  func dailyMetricCell(label: String, value: Int, suffix: String?, tint: Color) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(label)
-        .font(.caption)
-        .foregroundStyle(.secondary)
+      StatisticsMetricLabel(text: label, tint: tint)
 
       HStack(alignment: .firstTextBaseline, spacing: 3) {
-        Text(value)
-          .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
-          .foregroundStyle(.primary)
-          .contentTransition(.numericText())
-          .animation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion), value: value)
-          .lineLimit(1)
+        MarginNumericText(
+          value: value,
+          font: Self.metricValueFont,
+          color: LearningTheme.primaryText(for: visualStyle)
+        )
+        .lineLimit(1)
         if let suffix {
           Text(suffix)
             .font(.caption.monospacedDigit())
@@ -336,14 +341,7 @@ struct StatisticsDashboardView: View {
         }
       }
     }
-    .padding(.horizontal, 14)
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  var metricVerticalDivider: some View {
-    Rectangle()
-      .fill(LearningTheme.hairlineBorder)
-      .frame(width: 1, height: 34)
+    .statisticsMetricCard()
   }
 
 }

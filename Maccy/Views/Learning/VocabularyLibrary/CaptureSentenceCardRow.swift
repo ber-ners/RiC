@@ -32,6 +32,7 @@ struct CaptureSentenceCardRow: View {
     let playingNormal = speech.isPlaying(token: normalToken)
     let playingSlow = speech.isPlaying(token: slowToken)
     let slateColor = LearningTheme.adaptiveSlate(for: colorScheme)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
 
     VStack(alignment: .leading, spacing: 6) {
       if let sentence = capture.contextSentence, !sentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -45,7 +46,7 @@ struct CaptureSentenceCardRow: View {
       } else {
         Text(capture.surfaceForm)
           .font(.body)
-          .foregroundStyle(.primary)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           .textSelection(.enabled)
       }
 
@@ -53,7 +54,7 @@ struct CaptureSentenceCardRow: View {
         if capture.resolvedCaptureMode == .lexiconPlan {
           Text("Wordbook Study Example")
             .font(.caption2.weight(.medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(secondaryText)
         }
         if isPrimary {
           Button(action: onTogglePrimary) {
@@ -65,16 +66,16 @@ struct CaptureSentenceCardRow: View {
             }
             .foregroundStyle(LearningTheme.amber)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(MarginPressButtonStyle())
           .accessibilityLabel("Clear Primary Example")
         } else if hasSentence {
           Button(action: onTogglePrimary) {
             Label("Set as Primary Example", systemImage: "star")
               .font(.caption2)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
           }
-          .buttonStyle(.plain)
-          .opacity(isHovered ? 1 : 0.6)
+          .buttonStyle(MarginPressButtonStyle())
+          .opacity(isHovered ? 1 : 0.65)
         }
 
         if isHighlightedDay {
@@ -85,17 +86,17 @@ struct CaptureSentenceCardRow: View {
 
         if let app = capture.sourceAppName, !app.isEmpty {
           HStack(spacing: 4) {
-            SourceAppIconView(bundleId: capture.sourceAppBundleId, appName: app, size: 12, fallbackTint: .secondary)
+            SourceAppIconView(bundleId: capture.sourceAppBundleId, appName: app, size: 12, fallbackTint: secondaryText)
             Text(app)
               .font(.caption2)
-              .foregroundStyle(.tertiary)
+              .foregroundStyle(secondaryText.opacity(0.75))
               .lineLimit(1)
           }
         }
 
         Text(capture.capturedAt.formatted(date: isHighlightedDay ? .omitted : .abbreviated, time: .shortened))
           .font(.caption2.monospacedDigit())
-          .foregroundStyle(.tertiary)
+          .foregroundStyle(secondaryText.opacity(0.75))
 
         Spacer()
 
@@ -110,10 +111,10 @@ struct CaptureSentenceCardRow: View {
           } label: {
             Image(systemName: playingNormal ? "stop.fill" : "speaker.wave.1")
               .font(.caption2)
-              .foregroundStyle(playingNormal ? slateColor : .secondary)
+              .foregroundStyle(playingNormal ? slateColor : secondaryText)
           }
-          .buttonStyle(.plain)
-          .opacity(isHovered || playingNormal ? 1 : 0.65)
+          .buttonStyle(MarginPressButtonStyle())
+          .opacity(isHovered || playingNormal ? 1 : 0.7)
           .accessibilityLabel(playingNormal ? "Stop Speaking" : "Speak Original Sentence")
 
           Button {
@@ -126,26 +127,32 @@ struct CaptureSentenceCardRow: View {
           } label: {
             Text(playingSlow ? "Stop" : "0.8×")
               .font(.system(size: 10, weight: .medium, design: .monospaced))
-              .foregroundStyle(playingSlow ? slateColor : .secondary)
+              .foregroundStyle(playingSlow ? slateColor : secondaryText)
               .padding(.horizontal, 5)
               .padding(.vertical, 1.5)
               .background(
-                playingSlow ? slateColor.opacity(0.14) : Color.primary.opacity(0.05),
-                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                playingSlow
+                  ? LearningTheme.accentBadgeFill(for: visualStyle)
+                  : LearningTheme.controlSurfaceFill(for: visualStyle),
+                in: RoundedRectangle(cornerRadius: LearningTheme.microCornerRadius, style: .continuous)
+              )
+              .overlay(
+                RoundedRectangle(cornerRadius: LearningTheme.microCornerRadius, style: .continuous)
+                  .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
               )
           }
-          .buttonStyle(.plain)
-          .opacity(isHovered || playingSlow ? 1 : 0.7)
+          .buttonStyle(MarginPressButtonStyle())
+          .opacity(isHovered || playingSlow ? 1 : 0.75)
           .accessibilityLabel(playingSlow ? "Stop Slow Speech" : "Slow-Read Original Sentence")
         }
 
         Button(role: .destructive, action: onDelete) {
           Image(systemName: "trash")
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(secondaryText)
         }
-        .buttonStyle(.plain)
-        .opacity(isHovered ? 1 : 0.3)
+        .buttonStyle(MarginPressButtonStyle())
+        .opacity(isHovered ? 1 : 0.35)
         .accessibilityLabel("Delete This Sentence")
       }
     }
@@ -156,7 +163,12 @@ struct CaptureSentenceCardRow: View {
     )
     .overlay(
       RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .strokeBorder(LearningTheme.nestedSurfaceBorder(for: visualStyle), lineWidth: 0.75)
+        .strokeBorder(
+          isHovered
+            ? LearningTheme.sectionAccent(for: visualStyle).opacity(0.35)
+            : LearningTheme.nestedSurfaceBorder(for: visualStyle),
+          lineWidth: LearningTheme.thinBorderWidth
+        )
     )
     .onHover { hovering in
       withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {

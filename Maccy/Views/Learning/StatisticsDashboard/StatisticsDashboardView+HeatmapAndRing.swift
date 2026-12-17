@@ -22,7 +22,7 @@ extension StatisticsDashboardView {
   func panHeatmapMonth(by delta: Int) {
     let next = min(max(0, heatmapMonthOffset + delta), maxHeatmapMonthOffset)
     guard next != heatmapMonthOffset else { return }
-    withAnimation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
       hoveredDay = nil
       pinnedDay = nil
       heatmapMonthOffset = next
@@ -49,7 +49,7 @@ extension StatisticsDashboardView {
       .frame(maxWidth: .infinity, alignment: .topLeading)
 
       Rectangle()
-        .fill(LearningTheme.hairlineBorder)
+        .fill(LearningTheme.hairline(for: visualStyle))
         .frame(width: 1)
 
       StatisticsRingSidebar(
@@ -96,12 +96,21 @@ extension StatisticsDashboardView {
         )
 
         if canPanLater {
-          Button("Newest") {
+          Button {
             panHeatmapMonth(by: -clampedOffset)
+          } label: {
+            Text("Newest")
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(Self.activityAccent)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 4)
+              .background(Self.activityAccent.opacity(0.10), in: Capsule())
+              .overlay(
+                Capsule()
+                  .strokeBorder(Self.activityAccent.opacity(0.26), lineWidth: LearningTheme.thinBorderWidth)
+              )
           }
-          .buttonStyle(.borderless)
-          .font(.caption.weight(.semibold))
-          .padding(.horizontal, 3)
+          .buttonStyle(MarginPressButtonStyle(scale: 0.95))
         }
       }
 
@@ -113,19 +122,30 @@ extension StatisticsDashboardView {
       .labelsHidden()
       .controlSize(.small)
       .frame(width: 104)
+      .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: heatmapMetric)
     }
   }
 
   func heatmapNavigationButton(icon: String, label: String, enabled: Bool, delta: Int) -> some View {
-    Button {
+    let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+    return Button {
       panHeatmapMonth(by: delta)
     } label: {
       Image(systemName: icon)
         .font(.system(size: 10, weight: .semibold))
         .frame(width: 24, height: 24)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+        .background(
+          shape.fill(
+            enabled
+              ? LearningTheme.controlSurfaceFill(for: visualStyle)
+              : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.03)
+          )
+        )
+        .overlay(
+          shape.strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+        )
     }
-    .buttonStyle(.plain)
+    .buttonStyle(MarginPressButtonStyle(scale: 0.94))
     .foregroundStyle(enabled ? .secondary : .quaternary)
     .disabled(!enabled)
     .accessibilityLabel(label)
@@ -170,11 +190,11 @@ extension StatisticsDashboardView {
     let isPinned = pinnedDay?.date == metric.date
     let tileShape = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
     let borderColor = isPinned || isToday ? Self.activityAccent
-      : isHovered ? Color.primary
-      : metric.intensityLevel == 0 ? Color.primary.opacity(0.075) : .clear
+      : isHovered ? LearningTheme.primaryText(for: visualStyle).opacity(0.85)
+      : metric.intensityLevel == 0 ? LearningTheme.hairline(for: visualStyle) : .clear
 
     return Button {
-      withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
         pinnedDay = isPinned ? nil : metric
       }
     } label: {
@@ -184,8 +204,9 @@ extension StatisticsDashboardView {
           tileShape.strokeBorder(borderColor, lineWidth: isHovered || isPinned || isToday ? 1.3 : 0.5)
         }
         .contentShape(tileShape)
+        .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(MarginPressButtonStyle(scale: 0.9))
     .accessibilityLabel(Self.dayDetailFormatter.string(from: metric.date))
     .accessibilityValue(String(format: "%@ new, %@ reviews, %@ captures", String(describing: metric.newWordsCount), String(describing: metric.reviewsCount), String(describing: metric.capturesCount)))
     .onHover { hovering in
@@ -244,9 +265,7 @@ extension StatisticsDashboardView {
           .overlay(
             RoundedRectangle(cornerRadius: 2.5, style: .continuous)
               .stroke(
-                level == 0
-                  ? (colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08))
-                  : Color.clear,
+                level == 0 ? LearningTheme.hairline(for: visualStyle) : Color.clear,
                 lineWidth: 0.5
               )
           )
@@ -275,8 +294,9 @@ extension StatisticsDashboardView {
 
       if (day.newWordsCount > 0 || day.capturesCount > 0),
          let onNavigateToVocabularyDay {
-        Divider()
-          .opacity(0.55)
+        Rectangle()
+          .fill(LearningTheme.hairline(for: visualStyle))
+          .frame(height: 0.75)
 
         Button {
           pinnedDay = nil
@@ -288,7 +308,7 @@ extension StatisticsDashboardView {
               .font(.system(size: 9.5, weight: .semibold))
           }
           .font(.caption.weight(.semibold))
-          .foregroundStyle(LearningTheme.adaptiveSlate(for: colorScheme))
+          .foregroundStyle(LearningTheme.sectionAccent(for: visualStyle))
           .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .buttonStyle(.plain)
@@ -310,63 +330,31 @@ extension StatisticsDashboardView {
     }
   }
 
-  // MARK: - 右侧交互式环状图（同色系粉色渐变，与黑粉/精读主题完全统一）
+  // MARK: - 右侧交互式环状图（Margin 语义色：teal / softBlue / indigo / amber）
 
   func ringGradientColors(step: Int) -> (start: Color, end: Color, accent: Color) {
-    if colorScheme == .dark {
-      switch step {
-      case 0:
-        return (
-          Color(red: 0.99, green: 0.56, blue: 0.77),
-          Color(red: 0.945, green: 0.467, blue: 0.686),
-          Color(red: 0.96, green: 0.50, blue: 0.72)
-        )
-      case 1:
-        return (
-          Color(red: 0.89, green: 0.41, blue: 0.64),
-          Color(red: 0.77, green: 0.31, blue: 0.54),
-          Color(red: 0.84, green: 0.37, blue: 0.60)
-        )
-      case 2:
-        return (
-          Color(red: 0.67, green: 0.29, blue: 0.49),
-          Color(red: 0.53, green: 0.21, blue: 0.39),
-          Color(red: 0.62, green: 0.26, blue: 0.45)
-        )
-      default:
-        return (
-          Color(red: 0.46, green: 0.22, blue: 0.36),
-          Color(red: 0.34, green: 0.16, blue: 0.27),
-          Color(red: 0.44, green: 0.22, blue: 0.35)
-        )
-      }
-    } else {
-      switch step {
-      case 0:
-        return (
-          Color(red: 0.10, green: 0.56, blue: 0.43),
-          Color(red: 0.06, green: 0.46, blue: 0.35),
-          LearningTheme.deepJade
-        )
-      case 1:
-        return (
-          Color(red: 0.24, green: 0.68, blue: 0.53),
-          Color(red: 0.16, green: 0.58, blue: 0.44),
-          Color(red: 0.20, green: 0.63, blue: 0.48)
-        )
-      case 2:
-        return (
-          Color(red: 0.46, green: 0.79, blue: 0.66),
-          Color(red: 0.35, green: 0.72, blue: 0.58),
-          Color(red: 0.40, green: 0.75, blue: 0.62)
-        )
-      default:
-        return (
-          Color(red: 0.72, green: 0.90, blue: 0.82),
-          Color(red: 0.62, green: 0.84, blue: 0.75),
-          Color(red: 0.66, green: 0.86, blue: 0.78)
-        )
-      }
+    let accent = LearningTheme.primaryAccent(for: visualStyle)
+    switch step {
+    case 0:
+      return (accent.opacity(0.92), accent.opacity(0.72), accent)
+    case 1:
+      return (
+        LearningTheme.softBlue.opacity(0.92),
+        LearningTheme.softBlue.opacity(0.68),
+        LearningTheme.softBlue
+      )
+    case 2:
+      return (
+        LearningTheme.indigo.opacity(0.92),
+        LearningTheme.indigo.opacity(0.68),
+        LearningTheme.indigo
+      )
+    default:
+      return (
+        LearningTheme.amber.opacity(0.92),
+        LearningTheme.amber.opacity(0.68),
+        LearningTheme.amber
+      )
     }
   }
 
