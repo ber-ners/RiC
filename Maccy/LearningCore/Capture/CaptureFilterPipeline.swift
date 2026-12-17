@@ -452,7 +452,12 @@ nonisolated public struct CaptureFilterPipeline: Sendable {
       if nlpBySurface[token] == nil {
         let (posTag, _) = tagger.tag(at: tokenRange.lowerBound, unit: .word, scheme: .lexicalClass)
         let rawLemma = lemmaTag?.rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lemma = (rawLemma?.isEmpty == false) ? rawLemma!.lowercased() : nil
+        let lemma: String?
+        if let rawLemma, !rawLemma.isEmpty {
+          lemma = rawLemma.lowercased()
+        } else {
+          lemma = nil
+        }
         nlpBySurface[token] = (lemma, posTag)
       }
       return true

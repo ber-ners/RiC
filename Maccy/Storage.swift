@@ -1073,8 +1073,7 @@ final class Storage {
 
     // 第二层降级使用临时目录下的磁盘数据库，失败模式与 `:memory:` 不同（不依赖堆内 schema 初始化）。
     do {
-      let fallbackURL = URL(fileURLWithPath: NSTemporaryDirectory())
-        .appending(path: "Lexicon-Fallback-\(UUID().uuidString).sqlite")
+      let fallbackURL = Self.makeTemporaryFallbackDatabaseURL(prefix: "Lexicon-Fallback")
       return (try LexiconStore(databaseURL: fallbackURL), warning)
     } catch {
       storageLogger.fault("All lexicon fallbacks failed: \(error.localizedDescription, privacy: .public)")
@@ -1092,8 +1091,7 @@ final class Storage {
     for _ in 0..<3 {
       guard let container = try? ModelContainer(for: schema, configurations: [config]) else { continue }
       let lexicon = (try? LexiconStore(inMemory: true))
-        ?? (try? LexiconStore(databaseURL: URL(fileURLWithPath: NSTemporaryDirectory())
-          .appending(path: "RiC-MemoryFallback-\(UUID().uuidString).sqlite")))
+        ?? (try? LexiconStore(databaseURL: Self.makeTemporaryFallbackDatabaseURL(prefix: "RiC-MemoryFallback")))
       if let lexicon {
         return (container, lexicon)
       }
@@ -1103,6 +1101,34 @@ final class Storage {
     // 用 try! 作为最终兜底（而非 fatalError）：前面已穷尽内存与临时磁盘路径，
     // 只有在连全新内存库都无法分配时才会触发，概率极低。
     return (try! ModelContainer(for: schema, configurations: [config]), try! LexiconStore(inMemory: true))
+  }
+
+  private static func makeTemporaryFallbackDatabaseURL(prefix: String) -> URL {
+    let directory = FileManager.default.temporaryDirectory
+    pruneStaleTemporaryFallbackDatabases(in: directory)
+    return directory.appending(path: "\(prefix)-\(UUID().uuidString).sqlite")
+  }
+
+  private static func pruneStaleTemporaryFallbackDatabases(in directory: URL) {
+    let fm = FileManager.default
+    let prefixes = ["Lexicon-Fallback-", "RiC-MemoryFallback-"]
+    let cutoff = Date.now.addingTimeInterval(-24 * 60 * 60)
+    guard let entries = try? fm.contentsOfDirectory(
+      at: directory,
+      includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey],
+      options: []
+    ) else { return }
+
+    for entry in entries {
+      let name = entry.lastPathComponent
+      // 前缀匹配即可覆盖 .sqlite 及 -wal / -shm / -journal 等 sidecar。
+      guard prefixes.contains(where: { name.hasPrefix($0) }) else { continue }
+      let values = try? entry.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey])
+      let dates = [values?.contentModificationDate, values?.creationDate].compactMap { $0 }
+      // 保留 24 小时窗口，避免误删另一进程或当前实例仍在使用的临时降级库。
+      guard !dates.isEmpty, dates.allSatisfy({ $0 < cutoff }) else { continue }
+      try? fm.removeItem(at: entry)
+    }
   }
 
   private static func sqliteSidecarSize(at baseURL: URL) -> Int64 {

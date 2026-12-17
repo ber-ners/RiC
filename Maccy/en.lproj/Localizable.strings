@@ -396,6 +396,7 @@
 "Extracting keywords and looking up local/AI definitions…" = "Extracting keywords and looking up local/AI definitions…";
 "Extracting words…" = "Extracting words…";
 "FSRS review scheduling, in-app study timer, local backups and data export" = "FSRS review scheduling, in-app study timer, local backups and data export";
+"Failed to parse release data: %@" = "Failed to parse release data: %@";
 "Failed to Save Data" = "Failed to Save Data";
 "Failed to schedule restore: %@" = "Failed to schedule restore: %@";
 "Failed to select app: %@" = "Failed to select app: %@";
@@ -440,6 +441,7 @@
 "Gaokao" = "Gaokao";
 "General" = "General";
 "Generate Fallback Definitions for Unmatched Entries" = "Generate Fallback Definitions for Unmatched Entries";
+"GitHub API rate limited (HTTP 403). Try again later." = "GitHub API rate limited (HTTP 403). Try again later.";
 "GitHub API rate limited; retry after %@. No requests will be repeated in the meantime." = "GitHub API rate limited; retry after %@. No requests will be repeated in the meantime.";
 "Global Selection Capture" = "Global Selection Capture";
 "Global Shortcut" = "Global Shortcut";
@@ -558,6 +560,7 @@
 "Move Up %@" = "Move Up %@";
 "Needs Accessibility" = "Needs Accessibility";
 "Network connection failed: %@" = "Network connection failed: %@";
+"Network request failed (HTTP %@)." = "Network request failed (HTTP %@).";
 "New Words Only" = "New Words Only";
 "New Words Today" = "New Words Today";
 "New Words" = "New Words";
@@ -720,6 +723,7 @@
 "Relearning" = "Relearning";
 "Release Notes" = "Release Notes";
 "Release information is invalid or the tag is unsafe." = "Release information is invalid or the tag is unsafe.";
+"Release is missing tag_name." = "Release is missing tag_name.";
 "Rematch complete: lexicon definitions filled in for %@ previously unmatched words." = "Rematch complete: lexicon definitions filled in for %@ previously unmatched words.";
 "Rematch complete: no new matching entries." = "Rematch complete: no new matching entries.";
 "Rematch" = "Rematch";
@@ -751,6 +755,7 @@
 "Rule Note (Optional)" = "Rule Note (Optional)";
 "S %.1f → %.1f days" = "S %.1f → %.1f days";
 "SHA-256 verification failed; installation aborted." = "SHA-256 verification failed; installation aborted.";
+"SHA-256 verification failed: expected %@, got %@. Do not install this file." = "SHA-256 verification failed: expected %@, got %@. Do not install this file.";
 "SHA-256 verification failed (expected %@…, got %@…); installation aborted." = "SHA-256 verification failed (expected %@…, got %@…); installation aborted.";
 "SHA-256 mismatch: expected %@…, got %@…. Installation aborted." = "SHA-256 mismatch: expected %@…, got %@…. Installation aborted.";
 "SHA-256 verified (%@…); installer saved to Downloads." = "SHA-256 verified (%@…); installer saved to Downloads.";
@@ -888,6 +893,7 @@
 "The word column (word) was not found in the header." = "The word column (word) was not found in the header.";
 "This built-in lexicon is being updated." = "This built-in lexicon is being updated.";
 "This regular expression is already in the list" = "This regular expression is already in the list";
+"This release does not include a .zip installer." = "This release does not include a .zip installer.";
 "This will delete “%@” and its %@ indexed entries. Definitions of collected words are not affected." = "This will delete “%@” and its %@ indexed entries. Definitions of collected words are not affected.";
 "Thu" = "Thu";
 "Thursday" = "Thursday";
@@ -918,6 +924,7 @@
 "US Pronunciation" = "US Pronunciation";
 "US" = "US";
 "UUID or Hexadecimal Hash" = "UUID or Hexadecimal Hash";
+"Unexpected installer size (%@ bytes); download rejected." = "Unexpected installer size (%@ bytes); download rejected.";
 "Uninstall Built-in Lexicon" = "Uninstall Built-in Lexicon";
 "Uninstall Lexicon" = "Uninstall Lexicon";
 "Uninstall built-in lexicon “%@”?" = "Uninstall built-in lexicon “%@”?";

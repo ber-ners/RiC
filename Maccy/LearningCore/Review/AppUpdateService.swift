@@ -466,24 +466,226 @@ nonisolated public enum AppUpdateError: Error, LocalizedError, Sendable {
   public var errorDescription: String? {
     switch self {
     case .invalidHTTPStatus(let code):
-      return "网络请求失败（HTTP \(code)）。"
+      return String(
+        format: NSLocalizedString(
+          "Network request failed (HTTP %@).",
+          comment: "Update error: non-200 HTTP status"
+        ),
+        String(code)
+      )
     case .rateLimited:
-      return "GitHub API 已达到速率限制（HTTP 403），请稍后再试。"
+      return NSLocalizedString(
+        "GitHub API rate limited (HTTP 403). Try again later.",
+        comment: "Update error: GitHub API rate limit"
+      )
     case .invalidDownloadSize(let size):
-      return "安装包大小异常（\(size) 字节），已拒绝下载。"
+      return String(
+        format: NSLocalizedString(
+          "Unexpected installer size (%@ bytes); download rejected.",
+          comment: "Update error: installer size out of bounds"
+        ),
+        String(size)
+      )
     case .invalidReleasePayload(let detail):
-      return "Release 数据解析失败：\(detail)"
+      return String(
+        format: NSLocalizedString(
+          "Failed to parse release data: %@",
+          comment: "Update error: invalid release JSON"
+        ),
+        detail
+      )
     case .missingTagName:
-      return "Release 缺少 tag_name 字段。"
+      return NSLocalizedString(
+        "Release is missing tag_name.",
+        comment: "Update error: release tag missing"
+      )
     case .noInstallerAsset:
-      return "该 Release 未附带 .zip 安装包。"
+      return NSLocalizedString(
+        "This release does not include a .zip installer.",
+        comment: "Update error: release has no installer asset"
+      )
     case .checksumMismatch(let expected, let actual):
-      return "SHA-256 校验失败：期望 \(expected)，实际 \(actual)。请勿安装该文件。"
+      return String(
+        format: NSLocalizedString(
+          "SHA-256 verification failed: expected %@, got %@. Do not install this file.",
+          comment: "Update error: installer checksum mismatch"
+        ),
+        expected,
+        actual
+      )
     }
   }
 }
 
 // MARK: - Network Service
+
+/// 下载安装包的流式落盘代理：按系统回调分块写入临时文件，并在超过 `maxBytes` 时立即取消任务。
+/// 状态由 `NSLock` 保护；所有 URLSession 代理回调由会话的串行回调队列驱动。
+nonisolated private final class InstallerDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+  private let lock = NSLock()
+  private let maxBytes: Int64
+  private let tempURL: URL
+  private var continuation: CheckedContinuation<URL, Error>?
+  private var session: URLSession?
+  private var task: URLSessionDataTask?
+  private var handle: FileHandle?
+  private var written: Int64 = 0
+  private var pendingError: Error?
+  private var finished = false
+  private var cancellationRequested = false
+
+  init(maxBytes: Int64) {
+    self.maxBytes = maxBytes
+    self.tempURL = FileManager.default.temporaryDirectory
+      .appendingPathComponent("RiCUpdate-\(UUID().uuidString).zip")
+    super.init()
+  }
+
+  func setSession(_ session: URLSession) {
+    lock.lock()
+    self.session = session
+    lock.unlock()
+  }
+
+  func start(continuation: CheckedContinuation<URL, Error>, task: URLSessionDataTask) {
+    lock.lock()
+    self.continuation = continuation
+    self.task = task
+    let cancelled = cancellationRequested
+    lock.unlock()
+    task.resume()
+    if cancelled { task.cancel() }
+  }
+
+  func cancel() {
+    lock.lock()
+    cancellationRequested = true
+    let task = task
+    lock.unlock()
+    task?.cancel()
+  }
+
+  private func recordError(_ error: Error) {
+    lock.lock()
+    if pendingError == nil { pendingError = error }
+    lock.unlock()
+  }
+
+  func urlSession(
+    _ session: URLSession,
+    dataTask: URLSessionDataTask,
+    didReceive response: URLResponse,
+    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+  ) {
+    guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+      let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+      recordError(AppUpdateError.invalidHTTPStatus(code))
+      completionHandler(.cancel)
+      return
+    }
+
+    // 响应头若声明了长度，先做一次早期拒绝，避免开始写入明显越界的响应。
+    let expected = http.expectedContentLength
+    if expected >= 0, !AppUpdateService.isValidDownloadSize(expected, maxBytes: maxBytes) {
+      recordError(AppUpdateError.invalidDownloadSize(expected))
+      completionHandler(.cancel)
+      return
+    }
+
+    do {
+      try Data().write(to: tempURL)
+      let handle = try FileHandle(forWritingTo: tempURL)
+      lock.lock()
+      let failed = pendingError != nil
+      if !failed { self.handle = handle }
+      lock.unlock()
+      if failed {
+        try? handle.close()
+        try? FileManager.default.removeItem(at: tempURL)
+        completionHandler(.cancel)
+        return
+      }
+    } catch {
+      try? FileManager.default.removeItem(at: tempURL)
+      recordError(error)
+      completionHandler(.cancel)
+      return
+    }
+    completionHandler(.allow)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    lock.lock()
+    if pendingError != nil {
+      lock.unlock()
+      dataTask.cancel()
+      return
+    }
+    let next = written + Int64(data.count)
+    guard next <= maxBytes else {
+      if pendingError == nil {
+        pendingError = AppUpdateError.invalidDownloadSize(next)
+      }
+      lock.unlock()
+      dataTask.cancel()
+      return
+    }
+    let handle = self.handle
+    written = next
+    lock.unlock()
+
+    do {
+      try handle?.write(contentsOf: data)
+    } catch {
+      recordError(error)
+      dataTask.cancel()
+    }
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    lock.lock()
+    if finished {
+      lock.unlock()
+      return
+    }
+    finished = true
+    let continuation = self.continuation
+    self.continuation = nil
+    let pendingError = self.pendingError
+    let handle = self.handle
+    self.handle = nil
+    let savedSession = self.session
+    self.session = nil
+    self.task = nil
+    lock.unlock()
+
+    try? handle?.close()
+    savedSession?.invalidateAndCancel()
+
+    guard let continuation else { return }
+
+    if let pendingError {
+      try? FileManager.default.removeItem(at: tempURL)
+      continuation.resume(throwing: pendingError)
+      return
+    }
+    if let error {
+      try? FileManager.default.removeItem(at: tempURL)
+      continuation.resume(throwing: error)
+      return
+    }
+
+    let attributes = try? FileManager.default.attributesOfItem(atPath: tempURL.path)
+    let actualSize = (attributes?[.size] as? NSNumber)?.int64Value
+    guard let actualSize, AppUpdateService.isValidDownloadSize(actualSize, maxBytes: maxBytes) else {
+      let rejected = actualSize ?? 0
+      try? FileManager.default.removeItem(at: tempURL)
+      continuation.resume(throwing: AppUpdateError.invalidDownloadSize(rejected))
+      return
+    }
+    continuation.resume(returning: tempURL)
+  }
+}
 
 /// GitHub Releases API 与安装包下载。纯逻辑判断均在上文，便于单元测试脱离网络。
 nonisolated public enum AppUpdateService {
@@ -508,63 +710,30 @@ nonisolated public enum AppUpdateService {
     return try ReleaseParser.parse(data)
   }
 
-  /// 下载到临时文件而非直接读入内存，并在读取前限制大小。
+  /// 流式下载安装包到临时文件，全程不把整个文件读入内存，并在超过 `maxBytes` 时立即中止。
   ///
-  /// 使用 `URLSession.bytes(for:)` 逐字节流式写入临时文件：一旦累计字节数超过 `maxBytes`
-  /// 或响应头声明的 `expectedContentLength` 越界，立刻中止下载，避免无界写入磁盘。
-  /// 成功时返回临时文件 URL（调用方负责移动/删除）；失败时清理已写入的部分文件。
+  /// 使用 `URLSessionDataDelegate` 分块写盘：一旦累计字节数超过 `maxBytes` 或响应头声明的
+  /// `expectedContentLength` 越界，立刻取消任务并清理临时文件。成功时返回临时文件 URL
+  /// （调用方负责移动/删除）；失败时清理自己创建的临时文件。
   public static func downloadInstaller(
     from url: URL,
     maxBytes: Int64 = 256 * 1024 * 1024
   ) async throws -> URL {
     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
     request.setValue("RiC-App", forHTTPHeaderField: "User-Agent")
-    let (bytes, response) = try await URLSession.shared.bytes(for: request)
-    guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-      throw AppUpdateError.invalidHTTPStatus((response as? HTTPURLResponse)?.statusCode ?? -1)
-    }
 
-    // 响应头若声明了长度，先做一次早期拒绝，避免开始写入明显越界的响应。
-    let expected = http.expectedContentLength
-    if expected >= 0, !isValidDownloadSize(expected, maxBytes: maxBytes) {
-      throw AppUpdateError.invalidDownloadSize(expected)
-    }
+    let delegate = InstallerDownloadDelegate(maxBytes: maxBytes)
+    let configuration = URLSessionConfiguration.ephemeral
+    let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    delegate.setSession(session)
+    let task = session.dataTask(with: request)
 
-    let tempURL = FileManager.default.temporaryDirectory
-      .appendingPathComponent("RiCUpdate-\(UUID().uuidString).zip")
-    do {
-      // 先创建空文件，确保失败路径中 removeItem 的目标一定存在。
-      try Data().write(to: tempURL)
-      let handle = try FileHandle(forWritingTo: tempURL)
-      defer { try? handle.close() }
-
-      var buffer: [UInt8] = []
-      buffer.reserveCapacity(64 * 1024)
-      var written: Int64 = 0
-
-      for try await byte in bytes {
-        written += 1
-        guard written <= maxBytes else {
-          // 超出上限即中止，不再继续消费网络流。
-          throw AppUpdateError.invalidDownloadSize(written)
-        }
-        buffer.append(byte)
-        if buffer.count >= 64 * 1024 {
-          try handle.write(contentsOf: Data(buffer))
-          buffer.removeAll(keepingCapacity: true)
-        }
+    return try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        delegate.start(continuation: continuation, task: task)
       }
-      if !buffer.isEmpty {
-        try handle.write(contentsOf: Data(buffer))
-      }
-
-      guard written > 50_000, written <= maxBytes else {
-        throw AppUpdateError.invalidDownloadSize(written)
-      }
-      return tempURL
-    } catch {
-      try? FileManager.default.removeItem(at: tempURL)
-      throw error
+    } onCancel: {
+      delegate.cancel()
     }
   }
 

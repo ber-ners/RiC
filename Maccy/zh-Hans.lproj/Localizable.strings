@@ -396,6 +396,7 @@
 "Extracting keywords and looking up local/AI definitions…" = "正在提取关键词并检索本地/AI 释义…";
 "Extracting words…" = "正在提取单词…";
 "FSRS review scheduling, in-app study timer, local backups and data export" = "FSRS 复习计划、应用内学习计时、本地备份与数据导出";
+"Failed to parse release data: %@" = "Release 数据解析失败：%@";
 "Failed to Save Data" = "数据保存失败";
 "Failed to schedule restore: %@" = "预约恢复失败：%@";
 "Failed to select app: %@" = "选择应用失败：%@";
@@ -440,6 +441,7 @@
 "Gaokao" = "高考";
 "General" = "通用";
 "Generate Fallback Definitions for Unmatched Entries" = "为未匹配词条生成辅助释义";
+"GitHub API rate limited (HTTP 403). Try again later." = "GitHub API 已达到速率限制（HTTP 403），请稍后再试。";
 "GitHub API rate limited; retry after %@. No requests will be repeated in the meantime." = "GitHub API 已被限流，请于 %@ 后重试；期间不会重复请求。";
 "Global Selection Capture" = "全局划词捕获";
 "Global Shortcut" = "全局快捷键";
@@ -558,6 +560,7 @@
 "Move Up %@" = "上移 %@";
 "Needs Accessibility" = "需辅助功能";
 "Network connection failed: %@" = "网络连接失败：%@";
+"Network request failed (HTTP %@)." = "网络请求失败（HTTP %@）。";
 "New Words Only" = "仅新词";
 "New Words Today" = "今日新词";
 "New Words" = "新词";
@@ -720,6 +723,7 @@
 "Relearning" = "重学中";
 "Release Notes" = "更新说明";
 "Release information is invalid or the tag is unsafe." = "Release 信息无效或 tag 不安全。";
+"Release is missing tag_name." = "Release 缺少 tag_name 字段。";
 "Rematch complete: lexicon definitions filled in for %@ previously unmatched words." = "重新匹配完成：成功为 %@ 个历史未匹配生词补全了词库释义。";
 "Rematch complete: no new matching entries." = "重新匹配完成：暂无新的可匹配词条。";
 "Rematch" = "重新匹配";
@@ -751,6 +755,7 @@
 "Rule Note (Optional)" = "规则备注（可选）";
 "S %.1f → %.1f days" = "S %.1f → %.1f 天";
 "SHA-256 verification failed; installation aborted." = "SHA-256 校验失败，已拒绝安装。";
+"SHA-256 verification failed: expected %@, got %@. Do not install this file." = "SHA-256 校验失败：期望 %@，实际 %@。请勿安装该文件。";
 "SHA-256 verification failed (expected %@…, got %@…); installation aborted." = "SHA-256 校验失败（期望 %@…，实际 %@…），已拒绝安装。";
 "SHA-256 mismatch: expected %@…, got %@…. Installation aborted." = "SHA-256 校验失败：期望 %@…，实际 %@…。已拒绝安装。";
 "SHA-256 verified (%@…); installer saved to Downloads." = "SHA-256 校验通过（%@…），安装包已保存到下载文件夹。";
@@ -888,6 +893,7 @@
 "The word column (word) was not found in the header." = "未在表头中找到单词列（word）。";
 "This built-in lexicon is being updated." = "该内置词库正在更新。";
 "This regular expression is already in the list" = "该正则表达式已在列表中";
+"This release does not include a .zip installer." = "该 Release 未附带 .zip 安装包。";
 "This will delete “%@” and its %@ indexed entries. Definitions of collected words are not affected." = "将删除「%@」及其 %@ 条索引词目，已收录的生词释义不受影响。";
 "Thu" = "四";
 "Thursday" = "周四";
@@ -918,6 +924,7 @@
 "US Pronunciation" = "美音";
 "US" = "美";
 "UUID or Hexadecimal Hash" = "UUID 或十六进制哈希";
+"Unexpected installer size (%@ bytes); download rejected." = "安装包大小异常（%@ 字节），已拒绝下载。";
 "Uninstall Built-in Lexicon" = "卸载内置词库";
 "Uninstall Lexicon" = "卸载词库";
 "Uninstall built-in lexicon “%@”?" = "卸载内置词库「%@」？";

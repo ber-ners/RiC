@@ -300,6 +300,9 @@ final class VocabularyRepository {
     }
   }
 
+  // 不能直接简化为 `save()`：仅 LearningRepository 的 persistContext 会 settle/rollback；
+  // RiCDatabase（CLI）的 save 闭包与测试注入的 save 不负责 settleCaptureChanges，
+  // 因此这里仍需在保存后统一 settle，并在失败时回滚本批次捕获。
   private func saveCaptureChanges() -> Bool {
     let saved = save()
     settleCaptureChanges(saved: saved)
@@ -317,8 +320,13 @@ final class VocabularyRepository {
     if let existing = findVocabulary(byKey: canonicalKey) {
       rememberBeforeCapture(existing)
       let normalizedSentence = candidate.contextSentence?.trimmingCharacters(in: .whitespacesAndNewlines)
-      let duplicateSentence = normalizedSentence != nil && existing.captures.contains {
-        $0.contextSentence?.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(normalizedSentence!) == .orderedSame
+      let duplicateSentence: Bool
+      if let normalizedSentence {
+        duplicateSentence = existing.captures.contains {
+          $0.contextSentence?.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(normalizedSentence) == .orderedSame
+        }
+      } else {
+        duplicateSentence = false
       }
 
       existing.encounterCount += 1
@@ -413,9 +421,12 @@ final class VocabularyRepository {
     let canonicalKey = (matchResult?.entry.normalizedWord ?? cleanedWord).lowercased()
     let sentenceTrimmed = contextSentence?.trimmingCharacters(in: .whitespacesAndNewlines)
     let validSentence = sentenceTrimmed?.isEmpty == false ? sentenceTrimmed : nil
-    let resolvedAppName = (sourceAppName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
-      ? sourceAppName!
-      : NSLocalizedString("Add Manually", comment: "")
+    let resolvedAppName: String
+    if let sourceAppName, !sourceAppName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      resolvedAppName = sourceAppName
+    } else {
+      resolvedAppName = NSLocalizedString("Add Manually", comment: "")
+    }
 
     if let existing = findVocabulary(byKey: canonicalKey) {
       rememberBeforeCapture(existing)

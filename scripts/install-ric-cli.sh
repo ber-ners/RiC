@@ -236,6 +236,10 @@ if [ -n "$OLD_BIN" ]; then
   rm -f "$OLD_BIN" 2>/dev/null || true
 fi
 
+# Remove stale rollback leftovers from previously interrupted upgrades.
+# Only touch our own .ric-old.* entries; never follow symlinks.
+find "$LIBEXEC_DIR" "$BIN_DIR" -maxdepth 1 -name '.ric-old.*' -exec rm -rf {} + 2>/dev/null || true
+
 for asset in SKILL.md LICENSE THIRD_PARTY_NOTICES.txt; do
   if [ -f "$REPO_ROOT/$asset" ]; then
     cp "$REPO_ROOT/$asset" "$SHARE_DIR/.$asset.tmp.$$"

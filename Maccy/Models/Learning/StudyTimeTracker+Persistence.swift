@@ -11,7 +11,7 @@ private enum LegacyMigrationError: Error, LocalizedError, Sendable {
   var errorDescription: String? {
     switch self {
     case .fileTooLarge(let bytes):
-      return String(format: "Skipped legacy study sessions file larger than 50 MB (%d bytes).", bytes)
+      return "Skipped legacy study sessions file larger than 50 MB (\(bytes) bytes)."
     }
   }
 }
@@ -186,7 +186,6 @@ extension StudyTimeTracker {
     let fileSize = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
     let maxLegacyMigrationBytes = 50 * 1024 * 1024
     guard fileSize <= maxLegacyMigrationBytes else {
-      studyTimeLogger.error("Skipping oversized legacy study sessions file (\(fileSize) bytes) at \(url.path, privacy: .public)")
       throw LegacyMigrationError.fileTooLarge(bytes: fileSize)
     }
 

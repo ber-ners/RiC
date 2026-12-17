@@ -125,6 +125,24 @@ struct AppUpdateServiceTests {
     #expect(try ChecksumVerifier.verifyFile(at: tempURL, matches: "abc") == false)
   }
 
+  @Test func streamingFileVerificationHandlesMultipleChunks() throws {
+    // 2.5 MB 超过 1 MB 分块大小，确保 sha256HexOfFile 走多轮增量读取而非一次性读完。
+    let chunk = Data((0..<65_536).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ 7) })
+    var payload = Data(capacity: 2_500_000)
+    for _ in 0..<38 { payload.append(chunk) }
+    payload.append(chunk.prefix(2_500_000 - 38 * 65_536))
+    #expect(payload.count == 2_500_000)
+
+    let expected = ChecksumVerifier.sha256Hex(payload)
+    let tempURL = FileManager.default.temporaryDirectory
+      .appendingPathComponent("RiCMultiChunkChecksum-\(UUID().uuidString).zip")
+    defer { try? FileManager.default.removeItem(at: tempURL) }
+    try payload.write(to: tempURL)
+
+    #expect(try ChecksumVerifier.sha256HexOfFile(at: tempURL) == expected)
+    #expect(try ChecksumVerifier.verifyFile(at: tempURL, matches: expected))
+  }
+
   @Test func strictVersionTagRejectsURLInjection() {
     #expect(UpdateTrustResolver.isSafeVersionTag("v0.3.0"))
     #expect(UpdateTrustResolver.isSafeVersionTag("1.2"))

@@ -222,9 +222,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let window = NSApp.keyWindow, let responder = window.firstResponder else { return false }
         // NSTextField 编辑时 firstResponder 通常是 window 的 field editor（NSTextView）。
         if responder is NSTextView { return true }
-        // field editor 的 delegate 是正在编辑的 NSTextField / NSSecureTextField。
-        if let editor = responder as? NSTextView, editor.delegate is NSTextField { return true }
-        if let editor = window.fieldEditor(false, for: nil), editor === responder { return true }
         // 输入法预编辑中的 marked text 不应被拦截。
         if let client = responder as? NSTextInputClient, client.hasMarkedText() { return true }
         return false

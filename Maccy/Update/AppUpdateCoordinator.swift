@@ -243,31 +243,45 @@ final class AppUpdateCoordinator: ObservableObject {
 
   /// 从临时文件复制/流式落盘到「下载」文件夹，全程不构造大 `Data`。
   /// 先在同目录写入临时文件再原子改名，避免中途失败留下半成品；保留重名时追加 2,3,... 的行为。
+  /// 通过「直接 move 并在目标已存在时换名重试」避免先检查再写入的 TOCTOU 竞态。
   private func saveToDownloads(from source: URL, name: String) throws -> URL {
     let fileManager = FileManager.default
     let directory = try fileManager.url(
       for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true
     )
-    var destination = directory.appendingPathComponent(name)
     let stem = (name as NSString).deletingPathExtension
     let ext = (name as NSString).pathExtension
-    var index = 2
-    while fileManager.fileExists(atPath: destination.path) {
-      destination = directory.appendingPathComponent(
-        ext.isEmpty ? "\(stem) \(index)" : "\(stem) \(index).\(ext)"
-      )
-      index += 1
-    }
     let staging = directory.appendingPathComponent(
-      ".\(destination.lastPathComponent).\(UUID().uuidString).tmp"
+      ".\(name).\(UUID().uuidString).tmp"
     )
     do {
       try fileManager.copyItem(at: source, to: staging)
-      try fileManager.moveItem(at: staging, to: destination)
+      let maxAttempts = 10_000
+      var index = 1
+      while true {
+        let candidateName: String
+        if index == 1 {
+          candidateName = name
+        } else {
+          candidateName = ext.isEmpty ? "\(stem) \(index)" : "\(stem) \(index).\(ext)"
+        }
+        let destination = directory.appendingPathComponent(candidateName)
+        do {
+          try fileManager.moveItem(at: staging, to: destination)
+          return destination
+        } catch {
+          let nsError = error as NSError
+          guard nsError.domain == NSCocoaErrorDomain,
+                nsError.code == NSFileWriteFileExistsError,
+                index < maxAttempts else {
+            throw error
+          }
+          index += 1
+        }
+      }
     } catch {
       try? fileManager.removeItem(at: staging)
       throw error
     }
-    return destination
   }
 }
