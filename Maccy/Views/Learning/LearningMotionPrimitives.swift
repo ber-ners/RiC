@@ -8,12 +8,14 @@ struct MarginPressButtonStyle: ButtonStyle {
   var scale: CGFloat = 0.95
   var opacity: CGFloat = 0.9
 
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .scaleEffect(configuration.isPressed ? scale : 1)
+      .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
       .opacity(configuration.isPressed ? opacity : 1)
       .animation(
-        configuration.isPressed ? LearningMotion.press : LearningMotion.hover,
+        LearningMotion.resolve(configuration.isPressed ? LearningMotion.press : LearningMotion.hover, reduceMotion: reduceMotion),
         value: configuration.isPressed
       )
   }
@@ -100,13 +102,14 @@ struct MarginAnimatedProgress: View {
 
 /// 侧栏选中胶囊的几何优先动画容器：切换时仅滑动选中指示，不重排内容。
 struct MarginSelectionCapsule: View {
+  @Environment(\.learningVisualStyle) private var visualStyle
   let isSelected: Bool
   var cornerRadius: CGFloat = 8
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     if isSelected {
-      shape.fill(LearningTheme.sidebarSelectedFill(for: .darkPink))
+      shape.fill(LearningTheme.sidebarSelectedFill(for: visualStyle))
     }
   }
 }

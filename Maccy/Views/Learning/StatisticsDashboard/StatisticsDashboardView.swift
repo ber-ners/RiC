@@ -10,32 +10,31 @@ import SwiftUI
 struct StatisticsDashboardView: View {
   static let dayDetailFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
-    formatter.dateFormat = "yyyy-MM-dd（EEE）"
+    formatter.locale = Locale.current
+    formatter.dateFormat = "yyyy-MM-dd (EEE)"
     return formatter
   }()
 
   static let shortDateFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
+    formatter.locale = Locale.current
     formatter.dateFormat = "M/d"
     return formatter
   }()
 
   static let sameYearDayFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
-    formatter.dateFormat = NSLocalizedString("MMM d", comment: "")
+    formatter.locale = Locale.current
+    formatter.setLocalizedDateFormatFromTemplate("MMM d")
     return formatter
   }()
 
   static let otherYearDayFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
+    formatter.locale = Locale.current
     formatter.dateFormat = "yyyy/M/d"
     return formatter
   }()
-
 
   static let weekdaySymbols = [NSLocalizedString("Sunday", comment: ""), NSLocalizedString("Monday", comment: ""), NSLocalizedString("Tuesday", comment: ""), NSLocalizedString("Wednesday", comment: ""), NSLocalizedString("Thursday", comment: ""), NSLocalizedString("Friday", comment: ""), NSLocalizedString("Saturday", comment: "")]
 
@@ -54,30 +53,20 @@ struct StatisticsDashboardView: View {
   var onNavigateToVocabularyDay: ((Date) -> Void)? = nil
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var repository = LearningRepository.shared
   @State var studyTracker = StudyTimeTracker.shared
   @Default(.dailyReviewLimit) var dailyReviewLimit
   @Default(.dailyNewWordLimit) var dailyNewWordLimit
 
-  @State var heatmapMonthOffset: Int = 0
   @State var heatmapMetric: HeatmapMetricKind = .totalActivity
-  @State var hoveredDay: HeatmapDayMetric?
-  @State var pinnedDay: HeatmapDayMetric?
-  @State var activityPeriod: StatisticsActivityPeriod = .today
-  @State var selectedTrendDate: Date?
   @State var pinnedTrendDate: Date?
-  @State var trendClickPulse: Bool = false
-  @State var trendPulseTask: Task<Void, Never>?
+  @State var trendSelectionResetToken: Int = 0
   @State var trendDayOffset: Int = 0
-  @State var trendRevealProgress: Double = 0
   @State var metricsDate: Date?
   @State var sourceInsightsDate: Date = Calendar.current.startOfDay(for: .now)
   @State var showSourceDatePopover: Bool = false
   @State var sourceDirectionRef = SourceTransitionDirectionRef()
-  @State var sourceContentHeight: CGFloat?
-  @State var lastMeasuredSourceDate: Date?
 
   @State var cachedSnapshot: LearningAnalyticsSnapshot? = StatisticsDashboardView.lastSnapshot
   @State private var analyticsDay = Calendar.current.startOfDay(for: .now)
@@ -112,15 +101,6 @@ struct StatisticsDashboardView: View {
     return SourceAndTagInsights(topSourceApps: [], fullSentenceCaptureRate: 0, topLexiconTags: [])
   }
 
-  var elevatedCardBackground: Color {
-    LearningTheme.glassCardFill(for: colorScheme)
-  }
-
-  var orderedWeekdaySymbols: [String] {
-    let shift = max(0, (calendar.firstWeekday - 1) % 7)
-    return (0..<7).map { Self.weekdaySymbols[($0 + shift) % 7] }
-  }
-
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 14) {
@@ -144,17 +124,8 @@ struct StatisticsDashboardView: View {
     .scrollIndicators(.hidden)
     .onAppear {
       analyticsDay = calendar.startOfDay(for: .now)
-      if trendRevealProgress < 1 {
-        withAnimation(LearningMotion.resolve(LearningMotion.progress, reduceMotion: reduceMotion)) {
-          trendRevealProgress = 1
-        }
-      }
     }
-    .onDisappear {
-      trendPulseTask?.cancel()
-      trendPulseTask = nil
-      // 保留统计服务与投影缓存，避免每次切换标签都重新全量计算并闪 ProgressView。
-    }
+    // 保留统计服务与投影缓存，避免每次切换标签都重新全量计算并闪 ProgressView。
     .task(id: currentCacheKey) {
       let key = currentCacheKey
       do {
@@ -167,9 +138,6 @@ struct StatisticsDashboardView: View {
         cachedSnapshot = updated
         Self.lastSnapshot = updated
         analyticsError = nil
-        if let pinned = pinnedDay {
-          pinnedDay = updated.heatmapDays.first(where: { $0.date == pinned.date })
-        }
       } catch {
         guard !Task.isCancelled else { return }
         analyticsError = NSLocalizedString("Study statistics are temporarily unavailable.", comment: "")
@@ -184,7 +152,8 @@ struct StatisticsDashboardView: View {
       do {
         let updated = try await repository.statisticsService.computeSourceAndTagInsights(for: day, calendar: calendar)
         guard !Task.isCancelled, key == sourceInsightsCacheKey else { return }
-        withAnimation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion)) {
+        // 数据到达直接提交，不做整卡动画事务，避免与日期切换过渡叠加造成二次重排。
+        if loadedSourceDay != day || cachedSourceInsights != updated {
           cachedSourceInsights = updated
           loadedSourceDay = day
         }
@@ -227,7 +196,7 @@ struct StatisticsDashboardView: View {
 
     return elevatedCard(padding: 12) {
       HStack(spacing: 6) {
-        DayChevronButton(systemImage: "chevron.left", accessibilityLabel: "Previous Day", isEnabled: day > firstDay) {
+        DayChevronButton(systemImage: "chevron.left", accessibilityLabel: NSLocalizedString("Previous Day", comment: ""), isEnabled: day > firstDay) {
           shiftMetricsDate(from: day, by: -1, firstDay: firstDay, today: today)
         }
 
@@ -261,7 +230,7 @@ struct StatisticsDashboardView: View {
           )
 
           VStack(alignment: .leading, spacing: 4) {
-            StatisticsMetricLabel(text: "Due for Review Today", tint: s.dueCount > 0 ? LearningTheme.warningOrange : LearningTheme.pomodoroGreen)
+            StatisticsMetricLabel(text: NSLocalizedString("Due for Review Today", comment: ""), tint: s.dueCount > 0 ? LearningTheme.warningOrange : LearningTheme.pomodoroGreen)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
               if s.dueCount > 0 {
                 MarginNumericText(
@@ -269,15 +238,13 @@ struct StatisticsDashboardView: View {
                   font: Self.metricValueFont,
                   color: LearningTheme.warningOrange
                 )
-                Text("W")
+                Text(NSLocalizedString("words", comment: ""))
                   .font(.caption.weight(.semibold).monospacedDigit())
                   .foregroundStyle(.secondary)
               } else {
                 Text("Reset to Zero")
                   .font(Self.metricValueFont)
                   .foregroundStyle(LearningTheme.pomodoroGreen)
-                  .contentTransition(.numericText())
-                  .animation(LearningMotion.resolve(LearningMotion.digitFlip, reduceMotion: reduceMotion), value: s.dueCount)
               }
             }
             .lineLimit(1)
@@ -287,7 +254,7 @@ struct StatisticsDashboardView: View {
         }
         .frame(maxWidth: .infinity)
 
-        DayChevronButton(systemImage: "chevron.right", accessibilityLabel: "Next Day", isEnabled: !isToday) {
+        DayChevronButton(systemImage: "chevron.right", accessibilityLabel: NSLocalizedString("Next Day", comment: ""), isEnabled: !isToday) {
           shiftMetricsDate(from: day, by: 1, firstDay: firstDay, today: today)
         }
       }
@@ -308,7 +275,7 @@ struct StatisticsDashboardView: View {
     let earliestOffset = max(0, daysAgo - (Self.trendDays - 1))
     trendDayOffset = min(max(trendDayOffset, earliestOffset), min(daysAgo, maxTrendDayOffset))
     metricsDate = day
-    selectedTrendDate = nil
+    trendSelectionResetToken &+= 1
     pinnedTrendDate = pinInTrend ? day : nil
   }
 

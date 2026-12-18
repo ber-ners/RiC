@@ -41,7 +41,7 @@ struct ReviewDataSettingsPage: View {
 
   private static let backupDateFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
+    formatter.locale = Locale.current
     formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
     return formatter
   }()

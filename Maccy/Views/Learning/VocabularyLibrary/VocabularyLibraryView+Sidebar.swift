@@ -24,11 +24,11 @@ extension VocabularyLibraryView {
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
     let hairline = LearningTheme.hairline(for: visualStyle)
 
-    return VStack(spacing: 8) {
+    return VStack(spacing: 6) {
       // 1. 日期范围切换控件（按天 / 全部 + 前后翻天 + 日历弹出）
       dateNavigationBar(scopedCount: scopedSnapshot.count, activeDays: activeDays, calendarActiveDays: calendarActiveDays)
         .padding(.horizontal, 12)
-        .padding(.top, 10)
+        .padding(.top, 8)
 
       // 2. 全站统一磨砂玻璃搜索框
       LearningSearchField(
@@ -67,23 +67,8 @@ extension VocabularyLibraryView {
               .font(.system(size: 8.5, weight: .semibold))
               .foregroundStyle(secondaryText.opacity(0.7))
           }
-          .padding(.horizontal, 8)
+          .padding(.horizontal, 6)
           .padding(.vertical, 4)
-          .background(
-            selectedFilter == .all
-              ? LearningTheme.controlSurfaceFill(for: visualStyle)
-              : LearningTheme.accentBadgeFill(for: visualStyle),
-            in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-          )
-          .overlay(
-            RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-              .strokeBorder(
-                selectedFilter == .all
-                  ? LearningTheme.controlSurfaceBorder(for: visualStyle)
-                  : LearningTheme.accentBadgeBorder(for: visualStyle),
-                lineWidth: LearningTheme.thinBorderWidth
-              )
-          )
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -110,20 +95,12 @@ extension VocabularyLibraryView {
             Text(sortOption.localizedTitle)
               .font(.caption)
               .foregroundStyle(secondaryText)
+            Image(systemName: "chevron.down")
+              .font(.system(size: 8, weight: .semibold))
+              .foregroundStyle(secondaryText.opacity(0.65))
           }
-          .padding(.horizontal, 7)
+          .padding(.horizontal, 6)
           .padding(.vertical, 4)
-          .background(
-            LearningTheme.controlSurfaceFill(for: visualStyle),
-            in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-          )
-          .overlay(
-            RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-              .strokeBorder(
-                LearningTheme.controlSurfaceBorder(for: visualStyle),
-                lineWidth: LearningTheme.thinBorderWidth
-              )
-          )
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -180,17 +157,8 @@ extension VocabularyLibraryView {
             }
           }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-          LearningTheme.controlSurfaceFill(for: visualStyle),
-          in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-        )
-        .overlay(
-          RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-            .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
-        )
         .padding(.horizontal, 12)
+        .padding(.vertical, 2)
       }
 
       Rectangle()
@@ -234,10 +202,13 @@ extension VocabularyLibraryView {
           }
           .scrollIndicators(.hidden)
           .onChange(of: selectedVocabularyId) { _, newId in
-            guard let newId, lastScrolledVocabularyId != newId else { return }
-            lastScrolledVocabularyId = newId
-            // 选择动画已由行点击处驱动，此处只做一次性定位，避免叠加 scrollTo 布局动画。
-            scrollProxy.scrollTo(newId)
+            guard let newId else { return }
+            // 选择动画仅由行自身的选中指示驱动；scrollTo 在无动画事务中执行，避免把列表布局卷入动画。
+            var transaction = Transaction()
+            transaction.animation = nil
+            withTransaction(transaction) {
+              scrollProxy.scrollTo(newId)
+            }
           }
         }
       } else {
@@ -254,9 +225,12 @@ extension VocabularyLibraryView {
           }
           .scrollIndicators(.hidden)
           .onChange(of: selectedVocabularyId) { _, newId in
-            guard let newId, lastScrolledVocabularyId != newId else { return }
-            lastScrolledVocabularyId = newId
-            scrollProxy.scrollTo(newId)
+            guard let newId else { return }
+            var transaction = Transaction()
+            transaction.animation = nil
+            withTransaction(transaction) {
+              scrollProxy.scrollTo(newId)
+            }
           }
         }
       }
@@ -408,14 +382,14 @@ extension VocabularyLibraryView {
     let timeText = cachedTrailingMetaByVocabId[vocab.id] ?? String(format: "%@ encounters", String(describing: vocab.encounterCount))
 
     return Button {
-      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
-        selectedVocabularyId = vocab.id
-      }
+      // 仅更新选中 ID；选中指示动画由 VocabularyRowView 的 isSelected 驱动，避免把详情/筛选卷入动画事务。
+      selectedVocabularyId = vocab.id
     } label: {
       VocabularyRowView(
         vocabulary: vocab,
         trailingMeta: timeText,
-        isSelected: isSelected
+        isSelected: isSelected,
+        selectionNamespace: listSelectionNamespace
       )
     }
     .buttonStyle(.plain)
@@ -442,10 +416,60 @@ extension VocabularyLibraryView {
       }
       Divider()
       Button("Delete Word", role: .destructive) {
-        if selectedVocabularyId == vocab.id { selectedVocabularyId = nil }
-        repository.vocabularyRepository.deleteVocabulary(vocab)
+        requestDeleteVocabulary(vocab)
       }
     }
+  }
+
+  // MARK: - Keyboard & Safe Delete Actions
+
+  func speakVocabulary(_ vocab: Vocabulary) {
+    let token = "word:\(vocab.id.uuidString):\(speech.preferredAccent.rawValue)"
+    speech.toggleSpeak(
+      vocab.displayWord,
+      accent: speech.preferredAccent,
+      rate: SpeechSynthesizerService.normalRate,
+      token: token
+    )
+  }
+
+  func moveVocabularySelection(by delta: Int, in filtered: [Vocabulary]) {
+    guard !filtered.isEmpty else { return }
+    let currentId = selectedVocabularyId ?? resolveSelectedVocabulary(filtered: filtered, all: cachedVocabularies)?.id
+    let currentIndex = currentId.flatMap { id in filtered.firstIndex(where: { $0.id == id }) }
+    let nextIndex: Int
+    if let currentIndex {
+      nextIndex = min(max(currentIndex + delta, 0), filtered.count - 1)
+    } else {
+      nextIndex = delta >= 0 ? 0 : filtered.count - 1
+    }
+    let target = filtered[nextIndex]
+    guard target.id != selectedVocabularyId else { return }
+    selectedVocabularyId = target.id
+  }
+
+  func requestDeleteVocabulary(_ vocab: Vocabulary) {
+    pendingDeleteVocabulary = vocab
+  }
+
+  func performDeleteVocabulary(_ vocab: Vocabulary) {
+    let wasSelected = selectedVocabularyId == vocab.id
+    let ordered = cachedFilteredVocabularies
+    let index = ordered.firstIndex(where: { $0.id == vocab.id })
+    pendingDeleteVocabulary = nil
+    if wasSelected {
+      var replacementId: UUID?
+      if let index {
+        if index + 1 < ordered.count {
+          replacementId = ordered[index + 1].id
+        } else if index > 0 {
+          replacementId = ordered[index - 1].id
+        }
+      }
+      selectedVocabularyId = replacementId
+    }
+    guard vocab.modelContext != nil, !vocab.isDeleted else { return }
+    repository.vocabularyRepository.deleteVocabulary(vocab)
   }
 
   @ViewBuilder
@@ -537,4 +561,100 @@ extension VocabularyLibraryView {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
+}
+
+/// 词汇库列表的本地键盘监视器：↑/↓ 切换选中、Space 朗读、⌘⌫ 请求删除。
+/// 文本输入控件（搜索框、文本编辑区、输入法预编辑）或其它窗口为 key window 时自动放行。
+struct VocabularyKeyboardMonitor: NSViewRepresentable {
+  let onMove: (Int) -> Void
+  let onSpeak: () -> Bool
+  let onDelete: () -> Bool
+
+  func makeCoordinator() -> Coordinator {
+    Coordinator(parent: self)
+  }
+
+  func makeNSView(context: Context) -> NSView {
+    let view = NSView()
+    context.coordinator.install()
+    return view
+  }
+
+  func updateNSView(_ nsView: NSView, context: Context) {
+    context.coordinator.parent = self
+    context.coordinator.hostView = nsView
+  }
+
+  static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
+    coordinator.uninstall()
+  }
+
+  @MainActor
+  final class Coordinator {
+    var parent: VocabularyKeyboardMonitor
+    weak var hostView: NSView?
+    private var monitor: Any?
+
+    init(parent: VocabularyKeyboardMonitor) {
+      self.parent = parent
+    }
+
+    func install() {
+      guard monitor == nil else { return }
+      monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        let shouldConsume = MainActor.assumeIsolated { () -> Bool in
+          guard let self else { return false }
+          return self.handle(event) == nil
+        }
+        return shouldConsume ? nil : event
+      }
+    }
+
+    func uninstall() {
+      if let monitor {
+        NSEvent.removeMonitor(monitor)
+        self.monitor = nil
+      }
+    }
+
+    private func handle(_ event: NSEvent) -> NSEvent? {
+      guard let hostWindow = hostView?.window,
+            NSApp.keyWindow === hostWindow else {
+        return event
+      }
+      if Self.isTextInputActive(in: hostWindow) {
+        return event
+      }
+
+      let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+
+      switch event.keyCode {
+      case 126: // ↑
+        guard modifiers.isEmpty else { return event }
+        parent.onMove(-1)
+        return nil
+      case 125: // ↓
+        guard modifiers.isEmpty else { return event }
+        parent.onMove(1)
+        return nil
+      case 49: // Space
+        guard modifiers.isEmpty, !event.isARepeat else { return event }
+        return parent.onSpeak() ? nil : event
+      case 51, 117: // ⌫ / ⌦
+        guard modifiers == [.command], !event.isARepeat else { return event }
+        return parent.onDelete() ? nil : event
+      default:
+        return event
+      }
+    }
+
+    private static func isTextInputActive(in window: NSWindow) -> Bool {
+      guard let responder = window.firstResponder else { return false }
+      // NSTextField / NSSearchField 编辑时 firstResponder 是窗口的 field editor（NSTextView）。
+      if responder is NSTextView { return true }
+      if responder is NSTextField { return true }
+      if let client = responder as? NSTextInputClient, client.hasMarkedText() { return true }
+      return false
+    }
+  }
 }

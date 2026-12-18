@@ -14,26 +14,19 @@ extension StatisticsDashboardView {
             Text("Sources & Lexicons")
               .font(.headline)
               .lineLimit(1)
-            Text(String(format: "Matched %@ · Full sentences %@", String(describing: formatPercent(insights.matchRate)), String(describing: formatPercent(insights.fullSentenceCaptureRate))))
+            Text(String(format: NSLocalizedString("Matched %@ · Full sentences %@", comment: ""), String(describing: Self.formatPercent(insights.matchRate)), String(describing: Self.formatPercent(insights.fullSentenceCaptureRate))))
               .font(.caption2.monospacedDigit())
               .foregroundStyle(.secondary)
-              .contentTransition(.numericText())
           }
           Spacer(minLength: 4)
           sourceInsightsDaySwitcher
         }
 
+        // ZStack 让切日新旧内容重叠过渡，且不再通过 GeometryReader 测高回写状态，
+        // 由内容自然决定高度，避免首帧测高与二次重排。
         ZStack(alignment: .topLeading) {
           sourceInsightsContent(insights: insights, date: displayDate)
             .fixedSize(horizontal: false, vertical: true)
-            .background(
-              GeometryReader { proxy in
-                Color.clear.preference(
-                  key: SourceContentHeightKey.self,
-                  value: [displayDate: proxy.size.height]
-                )
-              }
-            )
             .id(displayDate)
             .transition(
               DirectionalSlideTransition(
@@ -44,20 +37,6 @@ extension StatisticsDashboardView {
             )
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: sourceContentHeight, alignment: .topLeading)
-        .clipped()
-        .onPreferenceChange(SourceContentHeightKey.self) { heights in
-          guard let measured = heights[sourceInsightsDate], measured > 0 else { return }
-          if sourceContentHeight == nil || lastMeasuredSourceDate == sourceInsightsDate {
-            sourceContentHeight = measured
-            lastMeasuredSourceDate = sourceInsightsDate
-          } else {
-            lastMeasuredSourceDate = sourceInsightsDate
-            withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
-              sourceContentHeight = measured
-            }
-          }
-        }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -67,7 +46,7 @@ extension StatisticsDashboardView {
   func sourceInsightsContent(insights: SourceAndTagInsights, date: Date) -> some View {
     VStack(alignment: .leading, spacing: 14) {
       if insights.topSourceApps.isEmpty {
-        Text(String(format: "%@No captured sources", String(describing: dashboardDayLabel(for: date))))
+        Text(String(format: NSLocalizedString("%@No captured sources", comment: ""), String(describing: dashboardDayLabel(for: date))))
           .font(.caption)
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, minHeight: 110, alignment: .center)
@@ -90,10 +69,9 @@ extension StatisticsDashboardView {
                   .lineLimit(1)
                   .truncationMode(.tail)
                 Spacer(minLength: 8)
-                Text("\(app.count) (\(formatPercent(app.ratio)))")
+                Text("\(app.count) (\(Self.formatPercent(app.ratio)))")
                   .font(.caption2.monospacedDigit())
                   .foregroundStyle(.secondary)
-                  .contentTransition(.numericText())
                   .lineLimit(1)
               }
 
@@ -111,7 +89,6 @@ extension StatisticsDashboardView {
                       )
                     )
                     .frame(width: max(6, geo.size.width * ratio))
-                    .animation(LearningMotion.resolve(LearningMotion.progress, reduceMotion: reduceMotion), value: ratio)
                 }
               }
               .frame(height: 6)
@@ -224,7 +201,7 @@ extension StatisticsDashboardView {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .accessibilityLabel(String(format: "Selected date: %@", String(describing: dashboardDayLabel(for: sourceInsightsDate))))
+      .accessibilityLabel(String(format: NSLocalizedString("Selected date: %@", comment: ""), String(describing: dashboardDayLabel(for: sourceInsightsDate))))
       .popover(isPresented: $showSourceDatePopover, arrowEdge: .bottom) {
         VStack(spacing: 8) {
           DatePicker(

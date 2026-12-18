@@ -17,7 +17,6 @@ struct CaptureSentenceCardRow: View {
   let onDelete: () -> Void
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var speech = SpeechSynthesizerService.shared
   @State var isHovered = false
@@ -31,7 +30,7 @@ struct CaptureSentenceCardRow: View {
     let slowToken = "sentence:\(capture.id.uuidString):slow"
     let playingNormal = speech.isPlaying(token: normalToken)
     let playingSlow = speech.isPlaying(token: slowToken)
-    let slateColor = LearningTheme.adaptiveSlate(for: colorScheme)
+    let slateColor = LearningTheme.adaptiveSlate(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
 
     VStack(alignment: .leading, spacing: 6) {
@@ -156,20 +155,7 @@ struct CaptureSentenceCardRow: View {
         .accessibilityLabel("Delete This Sentence")
       }
     }
-    .padding(12)
-    .background(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(LearningTheme.nestedSurfaceFill(for: visualStyle, isHovered: isHovered))
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .strokeBorder(
-          isHovered
-            ? LearningTheme.sectionAccent(for: visualStyle).opacity(0.35)
-            : LearningTheme.nestedSurfaceBorder(for: visualStyle),
-          lineWidth: LearningTheme.thinBorderWidth
-        )
-    )
+    .padding(.vertical, 11)
     .onHover { hovering in
       withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
         isHovered = hovering

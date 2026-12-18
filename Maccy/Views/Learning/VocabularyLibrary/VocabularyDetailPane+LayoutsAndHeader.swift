@@ -7,72 +7,13 @@ import Translation
 #endif
 
 extension VocabularyDetailPane {
-  // MARK: - Dual-Style Detail Layouts
+  // MARK: - Unified Margin Reading Layout (All 3 Skins)
 
-  /// 风格 1：Margin 深色工作台（炭灰卡片 + 细线分隔 + teal 强调）
-  func obsidianCardsLayout(collocations: [String], dictLines: [String]) -> some View {
-    VStack(alignment: .leading, spacing: 14) {
-      // Card 1: 词头 + 音标发音 + 核心释义 + AI 解析 + 个人笔记
-      VStack(alignment: .leading, spacing: 16) {
-        headerSection
-
-        Rectangle()
-          .fill(LearningTheme.hairline(for: visualStyle, elevated: true))
-          .frame(height: LearningTheme.thinBorderWidth)
-
-        meaningAndNoteSection
-      }
-      .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: 20)
-
-      // Card 2: 多词短语/对话的单词提取与逐词解释卡
-      if hasExtractedWordsContent {
-        extractedWordsSection(showTitleHeader: true)
-          .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: 18)
-      }
-
-      // Card 3: 语境例句与常用搭配卡
-      VStack(alignment: .leading, spacing: 14) {
-        contextSentencesSection
-
-        if !collocations.isEmpty {
-          Rectangle()
-            .fill(LearningTheme.hairline(for: visualStyle, elevated: true))
-            .frame(height: LearningTheme.thinBorderWidth)
-          collocationsSection(phrases: collocations)
-        }
-      }
-      .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: 18)
-
-      // Card 4: 同族关联词、系统词典参考与学习档案
-      VStack(alignment: .leading, spacing: 14) {
-        if !relatedWords.isEmpty {
-          relatedWordsSection
-          Rectangle()
-            .fill(LearningTheme.hairline(for: visualStyle, elevated: true))
-            .frame(height: LearningTheme.thinBorderWidth)
-        }
-
-        if !dictLines.isEmpty {
-          systemDictionarySection(formattedLines: dictLines)
-          Rectangle()
-            .fill(LearningTheme.hairline(for: visualStyle, elevated: true))
-            .frame(height: LearningTheme.thinBorderWidth)
-        }
-
-        learningArchiveDisclosure
-      }
-      .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: 18)
-    }
-    .frame(maxWidth: 780, alignment: .leading)
-    .padding(.horizontal, 24)
-    .padding(.vertical, 20)
-    .frame(maxWidth: .infinity, alignment: .center)
-  }
-
-  /// 风格 2：Margin 纸感精读工作台（纯净白单面板阅读面 + 轻量下划线标签切换「逐词解释 / 语境例句 / 词族与档案」）
-  func integratedReadingLayout(collocations: [String], dictLines: [String]) -> some View {
+  /// 统一 Margin 阅读工作台：纸面式单面板结构 + 轻量下划线标签切换「逐词解释 / 语境例句 / 词族与档案」。
+  /// 全部颜色、细线、表面与强调色均由 `LearningTheme.*(for: visualStyle)` 驱动。
+  func detailReadingLayout(collocations: [String], dictLines: [String]) -> some View {
     let activeTab = resolvedIntegratedTab
-    let hairline = LearningTheme.hairline(for: .integratedReading)
+    let hairline = LearningTheme.hairline(for: visualStyle, elevated: true)
 
     return VStack(alignment: .leading, spacing: 18) {
       headerSection
@@ -84,10 +25,10 @@ extension VocabularyDetailPane {
       meaningAndNoteSection
 
       // 轻量标签切换栏
-      integratedReadingTabBar(activeTab: activeTab)
+      detailTabBar(activeTab: activeTab)
         .padding(.top, 4)
 
-      // 标签内容区（直接铺在纯净白阅读面上，无多层嵌套卡片割裂感）
+      // 标签内容区：直接铺在单一阅读画布上，无多层嵌套卡片割裂感
       Group {
         switch activeTab {
         case .words:
@@ -129,9 +70,10 @@ extension VocabularyDetailPane {
     .frame(maxWidth: .infinity, alignment: .center)
   }
 
-  func integratedReadingTabBar(activeTab: IntegratedReadingDetailTab) -> some View {
+  func detailTabBar(activeTab: IntegratedReadingDetailTab) -> some View {
     let tabs = availableIntegratedTabs
-    let accent = LearningTheme.sectionAccent(for: .integratedReading)
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let hairline = LearningTheme.hairline(for: visualStyle)
 
     return VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 22) {
@@ -143,9 +85,13 @@ extension VocabularyDetailPane {
             }
           } label: {
             VStack(spacing: 9) {
-              Text(integratedTabTitle(for: tab))
+              Text(detailTabTitle(for: tab))
                 .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
-                .foregroundStyle(isSelected ? LearningTheme.primaryText(for: .integratedReading) : LearningTheme.secondaryText(for: .integratedReading))
+                .foregroundStyle(
+                  isSelected
+                    ? LearningTheme.primaryText(for: visualStyle)
+                    : LearningTheme.secondaryText(for: visualStyle)
+                )
 
               ZStack {
                 Color.clear.frame(height: 2.5)
@@ -166,12 +112,12 @@ extension VocabularyDetailPane {
       }
 
       Rectangle()
-        .fill(LearningTheme.hairline(for: .integratedReading))
+        .fill(hairline)
         .frame(height: LearningTheme.thinBorderWidth)
     }
   }
 
-  func integratedTabTitle(for tab: IntegratedReadingDetailTab) -> String {
+  func detailTabTitle(for tab: IntegratedReadingDetailTab) -> String {
     switch tab {
     case .words:
       let count = phraseBreakdowns.count
@@ -184,7 +130,7 @@ extension VocabularyDetailPane {
     }
   }
 
-  // MARK: - 1. Word Header (Dual Style: Margin Dark / Paper Light)
+  // MARK: - 1. Word Header (Unified Margin Style)
 
   var headerSection: some View {
     let isLongTitle = vocabulary.displayWord.count > 24 || vocabulary.displayWord.contains(" ")
@@ -222,27 +168,17 @@ extension VocabularyDetailPane {
             }
             .buttonStyle(MarginPressButtonStyle())
             .font(.system(size: 12.5, weight: .semibold))
-            .foregroundStyle(
-              visualStyle.isDarkCanvas
-                ? LearningTheme.primaryCTAForeground(for: visualStyle.preferredColorScheme)
-                : LearningTheme.accentBadgeForeground(for: visualStyle)
-            )
+            .foregroundStyle(LearningTheme.accentBadgeForeground(for: visualStyle))
             .padding(.horizontal, 13)
             .padding(.vertical, 6.5)
             .background(
               RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-                .fill(
-                  visualStyle.isDarkCanvas
-                    ? LearningTheme.primaryCTAFill(for: visualStyle.preferredColorScheme)
-                    : LearningTheme.accentBadgeFill(for: visualStyle)
-                )
+                .fill(LearningTheme.accentBadgeFill(for: visualStyle))
             )
             .overlay(
               RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
                 .strokeBorder(
-                  visualStyle.isDarkCanvas
-                    ? LearningTheme.hairline(for: visualStyle, elevated: true)
-                    : LearningTheme.accentBadgeBorder(for: visualStyle),
+                  LearningTheme.accentBadgeBorder(for: visualStyle),
                   lineWidth: LearningTheme.thinBorderWidth
                 )
             )
@@ -276,7 +212,7 @@ extension VocabularyDetailPane {
             }
             Divider()
             Button("Delete Word", role: .destructive) {
-              saveDebounceTask?.cancel()
+              flushDraftsImmediately()
               onDelete()
             }
           } label: {

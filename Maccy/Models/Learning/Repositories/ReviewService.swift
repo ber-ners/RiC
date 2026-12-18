@@ -6,6 +6,16 @@ struct DailyReviewUsage: Equatable {
   let repeatReviews: Int
 }
 
+/// 一次评分/掌握操作前的 FSRS 快照，用于 ⌘Z 精确撤销最近一次写入。
+struct ReviewUndoSnapshot: Equatable {
+  let vocabularyID: UUID
+  let logID: UUID
+  let previousState: FSRSCardState
+  let previousUpdatedAt: Date
+  let rating: FSRSRating
+  let durationMs: Int
+}
+
 struct DailyReviewPlan: Equatable {
   let usage: DailyReviewUsage
   let cards: [Vocabulary]
@@ -38,6 +48,8 @@ final class ReviewService {
   private let sourceCapturedEnabledProvider: () -> Bool
   private let sourceWordbookEnabledProvider: () -> Bool
   private let sourceManualEnabledProvider: () -> Bool
+  /// 延迟评分时挂起的学习时长抵扣任务：撤销评分时需要取消，避免为已撤销的评分记入时长。
+  private var pendingDurationTasks: [UUID: Task<Void, Never>] = [:]
 
   init(
     context: ModelContext,
@@ -236,7 +248,50 @@ final class ReviewService {
     at now: Date = .now,
     deferSave: Bool = false
   ) -> Bool {
+    performSubmitReview(
+      vocabulary: vocabulary,
+      rating: rating,
+      reviewMode: reviewMode,
+      contextCaptureId: contextCaptureId,
+      durationMs: durationMs,
+      at: now,
+      deferSave: deferSave
+    ) != nil
+  }
+
+  /// 与 `submitReview` 相同，但返回可用于撤销的 FSRS 快照。
+  @discardableResult
+  func submitReviewRecordingUndo(
+    vocabulary: Vocabulary,
+    rating: FSRSRating,
+    reviewMode: ReviewMode,
+    contextCaptureId: UUID?,
+    durationMs: Int,
+    at now: Date = .now,
+    deferSave: Bool = false
+  ) -> ReviewUndoSnapshot? {
+    performSubmitReview(
+      vocabulary: vocabulary,
+      rating: rating,
+      reviewMode: reviewMode,
+      contextCaptureId: contextCaptureId,
+      durationMs: durationMs,
+      at: now,
+      deferSave: deferSave
+    )
+  }
+
+  private func performSubmitReview(
+    vocabulary: Vocabulary,
+    rating: FSRSRating,
+    reviewMode: ReviewMode,
+    contextCaptureId: UUID?,
+    durationMs: Int,
+    at now: Date,
+    deferSave: Bool
+  ) -> ReviewUndoSnapshot? {
     let beforeState = cardState(for: vocabulary)
+    let previousUpdatedAt = vocabulary.updatedAt
     let result = schedulerProvider().schedule(card: beforeState, rating: rating, at: now)
     let after = result.card
 
@@ -253,14 +308,40 @@ final class ReviewService {
       durationMs: durationMs
     )
 
-    guard commit(log, to: vocabulary, before: beforeState, after: after, at: now, deferSave: deferSave) else { return false }
-    creditDuration(durationMs, defer: deferSave)
-    return true
+    guard commit(log, to: vocabulary, before: beforeState, after: after, at: now, deferSave: deferSave) else { return nil }
+    creditDuration(durationMs, logID: log.id, defer: deferSave)
+    return ReviewUndoSnapshot(
+      vocabularyID: vocabulary.id,
+      logID: log.id,
+      previousState: beforeState,
+      previousUpdatedAt: previousUpdatedAt,
+      rating: rating,
+      durationMs: durationMs
+    )
   }
 
   @discardableResult
   func markAsMastered(_ vocabulary: Vocabulary, at now: Date = .now, deferSave: Bool = false) -> Bool {
+    performMarkAsMastered(vocabulary, at: now, deferSave: deferSave) != nil
+  }
+
+  /// 与 `markAsMastered` 相同，但返回可用于撤销的 FSRS 快照。
+  @discardableResult
+  func markAsMasteredRecordingUndo(
+    _ vocabulary: Vocabulary,
+    at now: Date = .now,
+    deferSave: Bool = false
+  ) -> ReviewUndoSnapshot? {
+    performMarkAsMastered(vocabulary, at: now, deferSave: deferSave)
+  }
+
+  private func performMarkAsMastered(
+    _ vocabulary: Vocabulary,
+    at now: Date,
+    deferSave: Bool
+  ) -> ReviewUndoSnapshot? {
     let before = cardState(for: vocabulary)
+    let previousUpdatedAt = vocabulary.updatedAt
     var after = before
     after.state = .review
     after.stability = max(30.0, before.stability)
@@ -283,20 +364,82 @@ final class ReviewService {
       durationMs: 0
     )
 
-    return commit(log, to: vocabulary, before: before, after: after, at: now, deferSave: deferSave)
+    guard commit(log, to: vocabulary, before: before, after: after, at: now, deferSave: deferSave) else { return nil }
+    return ReviewUndoSnapshot(
+      vocabularyID: vocabulary.id,
+      logID: log.id,
+      previousState: before,
+      previousUpdatedAt: previousUpdatedAt,
+      rating: .easy,
+      durationMs: 0
+    )
+  }
+
+  /// 撤销一次评分/掌握：恢复评分前的 FSRS 状态与 updatedAt，并删除对应的 ReviewLog。
+  @discardableResult
+  func undoReview(_ snapshot: ReviewUndoSnapshot, deferSave: Bool = false) -> Bool {
+    guard let vocabulary = fetchVocabulary(id: snapshot.vocabularyID) else { return false }
+    guard let log = vocabulary.reviewLogs.first(where: { $0.id == snapshot.logID })
+      ?? fetchReviewLog(id: snapshot.logID), !log.isDeleted else { return false }
+
+    let afterState = cardState(for: vocabulary)
+    let afterUpdatedAt = vocabulary.updatedAt
+    let afterRawState = vocabulary.fsrsState
+    let afterLogs = vocabulary.reviewLogs
+
+    apply(snapshot.previousState, to: vocabulary, at: snapshot.previousUpdatedAt)
+    vocabulary.reviewLogs.removeAll { $0.id == snapshot.logID }
+    context.delete(log)
+    // 延迟模式下对象图已在内存中恢复，落盘交由调用方在动画结束后合并执行。
+    if deferSave {
+      cancelPendingDurationCredit(for: snapshot.logID)
+      return true
+    }
+    if save() {
+      cancelPendingDurationCredit(for: snapshot.logID)
+      return true
+    }
+
+    context.rollback()
+    if vocabulary.modelContext != nil {
+      apply(afterState, to: vocabulary, at: afterUpdatedAt)
+      vocabulary.fsrsState = afterRawState
+      vocabulary.reviewLogs = afterLogs
+      context.rollback()
+    }
+    return false
+  }
+
+  private func fetchVocabulary(id: UUID) -> Vocabulary? {
+    var descriptor = FetchDescriptor<Vocabulary>(predicate: #Predicate { $0.id == id })
+    descriptor.fetchLimit = 1
+    return try? context.fetch(descriptor).first
+  }
+
+  private func fetchReviewLog(id: UUID) -> ReviewLog? {
+    var descriptor = FetchDescriptor<ReviewLog>(predicate: #Predicate { $0.id == id })
+    descriptor.fetchLimit = 1
+    return try? context.fetch(descriptor).first
   }
 
   /// 学习时长抵扣可能同步写 SwiftData；延迟评分时把它挪到动画之后，避免阻塞切卡。
-  private func creditDuration(_ durationMs: Int, defer isDeferred: Bool) {
+  private func creditDuration(_ durationMs: Int, logID: UUID, defer isDeferred: Bool) {
     guard isDeferred else {
       onReviewDurationCredited(durationMs)
       return
     }
-    Task { @MainActor in
+    pendingDurationTasks[logID]?.cancel()
+    pendingDurationTasks[logID] = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .milliseconds(180))
-      guard !Task.isCancelled else { return }
-      onReviewDurationCredited(durationMs)
+      guard !Task.isCancelled, let self else { return }
+      self.pendingDurationTasks[logID] = nil
+      self.onReviewDurationCredited(durationMs)
     }
+  }
+
+  private func cancelPendingDurationCredit(for logID: UUID) {
+    pendingDurationTasks[logID]?.cancel()
+    pendingDurationTasks.removeValue(forKey: logID)
   }
 
   private func cardState(for vocabulary: Vocabulary) -> FSRSCardState {

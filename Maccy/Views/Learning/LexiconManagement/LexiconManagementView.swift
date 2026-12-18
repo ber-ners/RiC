@@ -13,7 +13,6 @@ private struct LexiconBannerState: Hashable {
 struct LexiconManagementView: View {
   var onStartWordbook: (() -> Void)? = nil
 
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
 
@@ -156,7 +155,7 @@ struct LexiconManagementView: View {
         Text(
           isBuiltin
             ? NSLocalizedString("Uninstalling removes the local index entries but does not affect collected words. You can reinstall at any time.", comment: "")
-            : String(format: "This will delete “%@” and its %@ indexed entries. Definitions of collected words are not affected.", String(describing: target.name), String(describing: target.entryCount.formatted()))
+            : String(format: NSLocalizedString("This will delete “%@” and its %@ indexed entries. Definitions of collected words are not affected.", comment: ""), String(describing: target.name), String(describing: target.entryCount.formatted()))
         )
       }
     }
@@ -181,7 +180,7 @@ struct LexiconManagementView: View {
   var deleteDialogTitle: String {
     guard let target = sourcePendingDeletion else { return NSLocalizedString("Remove Lexicon", comment: "") }
     let isBuiltin = BuiltinLexiconCatalog.info(for: target.id) != nil
-    return isBuiltin ? String(format: "Uninstall built-in lexicon “%@”?", String(describing: target.name)) : String(format: "Delete lexicon “%@”?", String(describing: target.name))
+    return isBuiltin ? String(format: NSLocalizedString("Uninstall built-in lexicon “%@”?", comment: ""), String(describing: target.name)) : String(format: NSLocalizedString("Delete lexicon “%@”?", comment: ""), String(describing: target.name))
   }
 
   var lexiconActions: some View {
@@ -224,7 +223,7 @@ struct LexiconManagementView: View {
         value: "\(enabledSourcesCount) / \(sources.count)",
         subtitle: sources.isEmpty
           ? NSLocalizedString("No lexicon installed", comment: "")
-          : (disabledCount > 0 ? String(format: "%@ disabled", String(describing: disabledCount)) : NSLocalizedString("All enabled", comment: "")),
+          : (disabledCount > 0 ? String(format: NSLocalizedString("%@ disabled", comment: ""), String(describing: disabledCount)) : NSLocalizedString("All enabled", comment: "")),
         icon: "books.vertical.fill",
         tint: enabledSourcesCount > 0 ? LearningTheme.softBlue : .secondary
       )
@@ -233,7 +232,7 @@ struct LexiconManagementView: View {
         title: NSLocalizedString("Active Indexed Entries", comment: ""),
         value: activeEntriesCount.formatted(),
         subtitle: totalEntriesCount > activeEntriesCount
-          ? String(format: "%@ entries installed in total", String(describing: totalEntriesCount.formatted()))
+          ? String(format: NSLocalizedString("%@ entries installed in total", comment: ""), String(describing: totalEntriesCount.formatted()))
           : NSLocalizedString("Offline lookup ready", comment: ""),
         icon: "text.magnifyingglass",
         tint: activeEntriesCount > 0 ? LearningTheme.indigo : .secondary
@@ -321,10 +320,10 @@ struct LexiconManagementView: View {
             .foregroundStyle(LearningTheme.softBlue)
           VStack(alignment: .leading, spacing: 5) {
             HStack {
-              Text(String(format: "Indexing “%@”…", String(describing: importingFileName ?? "Lexicon File")))
+              Text(String(format: NSLocalizedString("Indexing “%@”…", comment: ""), String(describing: importingFileName ?? NSLocalizedString("Lexicon File", comment: ""))))
                 .font(.callout.weight(.medium))
               Spacer()
-              Text(String(format: "Imported %@ entries", String(describing: (importProgress?.importedEntries ?? 0).formatted())))
+              Text(String(format: NSLocalizedString("Imported %@ entries", comment: ""), String(describing: (importProgress?.importedEntries ?? 0).formatted())))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
             }

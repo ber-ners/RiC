@@ -43,8 +43,9 @@ extension VocabularyDetailPane {
           .foregroundStyle(secondaryText.opacity(0.75))
           .padding(.vertical, 2)
       } else {
-        VStack(alignment: .leading, spacing: 10) {
-          ForEach(sortedCaptures, id: \.id) { capture in
+        VStack(alignment: .leading, spacing: 0) {
+          ForEach(Array(sortedCaptures.indices), id: \.self) { index in
+            let capture = sortedCaptures[index]
             let isHighlightedDayCapture = highlightedDay.map { calendar.isDate(capture.capturedAt, inSameDayAs: $0) } ?? false
             CaptureSentenceCardRow(
               vocabulary: vocabulary,
@@ -63,6 +64,13 @@ extension VocabularyDetailPane {
                 repository.vocabularyRepository.deleteCapture(capture, from: vocabulary)
               }
             )
+
+            if index < sortedCaptures.count - 1 {
+              Rectangle()
+                .fill(LearningTheme.hairline(for: visualStyle))
+                .frame(height: LearningTheme.thinBorderWidth)
+                .padding(.vertical, 4)
+            }
           }
         }
       }
@@ -87,7 +95,7 @@ extension VocabularyDetailPane {
           Button("Add") {
             submitNewSentence()
           }
-          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.adaptiveSlate(for: colorScheme)))
+          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.adaptiveSlate(for: visualStyle)))
           .disabled(newSentenceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
           Button("Cancel") {
@@ -109,7 +117,8 @@ extension VocabularyDetailPane {
             .foregroundStyle(secondaryText.opacity(0.75))
             .padding(.top, 4)
 
-          ForEach(lexiconExamples, id: \.sentence) { item in
+          ForEach(Array(lexiconExamples.indices), id: \.self) { index in
+            let item = lexiconExamples[index]
             let alreadyAdded = addedExampleSentences.contains(item.sentence.lowercased())
               || vocabulary.captures.contains { $0.contextSentence?.caseInsensitiveCompare(item.sentence) == .orderedSame }
             let normalToken = "lexicon-ex:\(item.sentence.hashValue):normal"
@@ -138,7 +147,7 @@ extension VocabularyDetailPane {
                 } label: {
                   Image(systemName: playingNormal ? "stop.fill" : "speaker.wave.1")
                     .font(.caption2)
-                    .foregroundStyle(playingNormal ? LearningTheme.adaptiveSlate(for: colorScheme) : secondaryText)
+                    .foregroundStyle(playingNormal ? LearningTheme.adaptiveSlate(for: visualStyle) : secondaryText)
                 }
                 .buttonStyle(MarginPressButtonStyle())
                 .accessibilityLabel(playingNormal ? "Stop Speaking" : "Speak at Normal Speed")
@@ -148,7 +157,7 @@ extension VocabularyDetailPane {
                 } label: {
                   Text(playingSlow ? "Stop" : "0.8×")
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(playingSlow ? LearningTheme.adaptiveSlate(for: colorScheme) : secondaryText)
+                    .foregroundStyle(playingSlow ? LearningTheme.adaptiveSlate(for: visualStyle) : secondaryText)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1.5)
                     .background(
@@ -172,15 +181,13 @@ extension VocabularyDetailPane {
                 .disabled(alreadyAdded)
               }
             }
-            .padding(10)
-            .background(
-              LearningTheme.nestedSurfaceFill(for: visualStyle),
-              in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-            .overlay(
-              RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(LearningTheme.nestedSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
-            )
+            .marginInsetSurface(cornerRadius: LearningTheme.itemCornerRadius, padding: 10)
+
+            if index < lexiconExamples.count - 1 {
+              Rectangle()
+                .fill(LearningTheme.hairline(for: visualStyle))
+                .frame(height: LearningTheme.thinBorderWidth)
+            }
           }
         }
       }

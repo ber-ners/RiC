@@ -95,32 +95,20 @@ extension VocabularyDetailPane {
 
         if let breakdown = vocabulary.aiMorphologyBreakdown?.trimmingCharacters(in: .whitespacesAndNewlines),
            !breakdown.isEmpty {
-          if visualStyle.isDarkCanvas {
-            HStack(alignment: .top, spacing: 6) {
-              Text(String(format: "✦ %@: %@", String(describing: isSentence ? "Sentence Pattern" : "Word Structure"), String(describing: breakdown)))
-                .font(.callout)
-                .lineSpacing(4)
-                .foregroundStyle(primaryText.opacity(0.82))
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-              LearningTheme.nestedSurfaceFill(for: visualStyle),
-              in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-            .overlay(
-              RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(LearningTheme.nestedSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
-            )
-          } else {
+          HStack(alignment: .top, spacing: 6) {
             Text(String(format: "%@: %@", String(describing: isSentence ? "Sentence Pattern" : "Word Structure"), String(describing: breakdown)))
               .font(.callout)
               .lineSpacing(4.5)
               .foregroundStyle(secondaryText)
               .textSelection(.enabled)
               .fixedSize(horizontal: false, vertical: true)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.leading, 10)
+          .overlay(alignment: .leading) {
+            Capsule()
+              .fill(accent.opacity(0.55))
+              .frame(width: 2)
           }
         }
 
@@ -146,7 +134,7 @@ extension VocabularyDetailPane {
 
   var unmatchedCandidateSection: some View {
     let hasConfiguredAI = apiKeyStore.hasConfiguredKey
-    let slateColor = LearningTheme.adaptiveSlate(for: colorScheme)
+    let slateColor = LearningTheme.adaptiveSlate(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
     let primaryText = LearningTheme.primaryText(for: visualStyle)
 
@@ -238,7 +226,7 @@ extension VocabularyDetailPane {
           }
           .buttonStyle(LearningGlassPillButtonStyle(tint: slateColor))
         }
-        .arcGlassCard(cornerRadius: LearningTheme.itemCornerRadius, padding: 10)
+        .marginInsetSurface(cornerRadius: LearningTheme.itemCornerRadius, padding: 10)
       } else if let transErr = offlineTranslationError {
         Text(transErr)
           .font(.caption)
@@ -264,7 +252,7 @@ extension VocabularyDetailPane {
           }
           .buttonStyle(LearningGlassPillButtonStyle(tint: slateColor))
         }
-        .arcGlassCard(cornerRadius: LearningTheme.itemCornerRadius, padding: 10)
+        .marginInsetSurface(cornerRadius: LearningTheme.itemCornerRadius, padding: 10)
       }
 
       // 兜底 4：本地词库近似候选
@@ -321,12 +309,11 @@ extension VocabularyDetailPane {
               }
               .buttonStyle(LearningGlassPillButtonStyle(tint: slateColor))
             }
-            .arcGlassCard(cornerRadius: LearningTheme.itemCornerRadius, padding: 10)
+            .marginInsetSurface(cornerRadius: LearningTheme.itemCornerRadius, padding: 10)
           }
         }
       }
     }
-    .arcGlassCard(cornerRadius: LearningTheme.cardCornerRadius, padding: 12)
   }
 
 }

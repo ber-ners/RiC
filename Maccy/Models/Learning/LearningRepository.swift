@@ -328,9 +328,49 @@ final class LearningRepository {
   }
 
   @discardableResult
+  func submitReviewRecordingUndo(
+    vocabulary: Vocabulary,
+    rating: FSRSRating,
+    reviewMode: ReviewMode,
+    contextCaptureId: UUID?,
+    durationMs: Int,
+    at now: Date = .now,
+    deferSave: Bool = false
+  ) -> ReviewUndoSnapshot? {
+    if deferSave { markChanged(.review) }
+    return reviewService.submitReviewRecordingUndo(
+      vocabulary: vocabulary, rating: rating, reviewMode: reviewMode,
+      contextCaptureId: contextCaptureId, durationMs: durationMs, at: now, deferSave: deferSave
+    )
+  }
+
+  @discardableResult
   func markAsMastered(_ vocabulary: Vocabulary, at now: Date = .now, deferSave: Bool = false) -> Bool {
     if deferSave { markChanged(.review) }
     return reviewService.markAsMastered(vocabulary, at: now, deferSave: deferSave)
+  }
+
+  @discardableResult
+  func markAsMasteredRecordingUndo(
+    _ vocabulary: Vocabulary,
+    at now: Date = .now,
+    deferSave: Bool = false
+  ) -> ReviewUndoSnapshot? {
+    if deferSave { markChanged(.review) }
+    return reviewService.markAsMasteredRecordingUndo(vocabulary, at: now, deferSave: deferSave)
+  }
+
+  @discardableResult
+  func undoReview(_ snapshot: ReviewUndoSnapshot, deferSave: Bool = false) -> Bool {
+    if deferSave { markChanged(.review) }
+    return reviewService.undoReview(snapshot, deferSave: deferSave)
+  }
+
+  /// 撤销词书新词的首次评分时，删除本次评分懒实例化出的词条，避免词书队列与词汇库把它视为已完成。
+  func discardNewlyMaterializedWordbookVocabulary(id: UUID) {
+    guard let vocabulary = vocabularyRepository.fetchVocabularies(ids: [id]).first else { return }
+    vocabularyRepository.deleteVocabulary(vocabulary, deferSave: true)
+    markChanged(.vocabulary)
   }
 
   /// 把复习写入延迟到切卡动画之后，并合并短时间内的连续评分。

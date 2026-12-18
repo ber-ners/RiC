@@ -22,7 +22,7 @@ struct CSVColumnMappingSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text(String(format: "Configure CSV/TSV Column Mapping: %@", String(describing: fileName)))
+      Text(String(format: NSLocalizedString("Configure CSV/TSV Column Mapping: %@", comment: ""), String(describing: fileName)))
         .font(.headline)
         .foregroundStyle(.primary)
       Text("Specify the header column for each study field:")

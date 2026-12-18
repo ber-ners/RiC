@@ -3,10 +3,26 @@ import Foundation
 import Observation
 
 enum SpeechAccent: String, CaseIterable, Identifiable {
-  case us = "en-US"
-  case uk = "en-GB"
+  case us = "us"
+  case uk = "uk"
 
   var id: String { rawValue }
+
+  /// `AVSpeechSynthesisVoice` / `AVSpeechUtterance` 使用的 BCP-47 语言代码。
+  var languageCode: String {
+    switch self {
+    case .us: return "en-US"
+    case .uk: return "en-GB"
+    }
+  }
+
+  /// 兼容仍传入 BCP-47 语言代码（如 `"en-US"`）的外部调用点。
+  static func resolve(_ language: String) -> SpeechAccent? {
+    if let accent = SpeechAccent(rawValue: language) {
+      return accent
+    }
+    return allCases.first { $0.languageCode.caseInsensitiveCompare(language) == .orderedSame }
+  }
 
   var shortLabel: String {
     switch self {
@@ -54,8 +70,13 @@ final class SpeechSynthesizerService: NSObject, AVSpeechSynthesizerDelegate {
     rate: Float = SpeechSynthesizerService.normalRate,
     token: String? = nil
   ) {
-    let resolvedAccent = language.flatMap(SpeechAccent.init(rawValue:)) ?? preferredAccent
-    speakInternal(text, language: language ?? resolvedAccent.rawValue, rate: rate, token: token)
+    let resolvedLanguage: String
+    if let language {
+      resolvedLanguage = SpeechAccent.resolve(language)?.languageCode ?? language
+    } else {
+      resolvedLanguage = preferredAccent.languageCode
+    }
+    speakInternal(text, language: resolvedLanguage, rate: rate, token: token)
   }
 
   func toggleSpeak(
@@ -69,7 +90,7 @@ final class SpeechSynthesizerService: NSObject, AVSpeechSynthesizerDelegate {
       return
     }
     let resolvedAccent = accent ?? preferredAccent
-    speakInternal(text, language: resolvedAccent.rawValue, rate: rate, token: token)
+    speakInternal(text, language: resolvedAccent.languageCode, rate: rate, token: token)
   }
 
   func stop() {

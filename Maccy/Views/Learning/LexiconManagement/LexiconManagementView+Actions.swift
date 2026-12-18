@@ -14,8 +14,8 @@ extension LexiconManagementView {
       do {
         let result = try await repository.enableBuiltinLexicon(info)
         loadingBuiltinId = nil
-        let rematchNote = result.rematchedCount > 0 ? String(format: ", and automatically filled in %@ existing words", String(describing: result.rematchedCount)) : ""
-        statusBanner = String(format: "Installed and enabled “%@”; indexed %@ words%@.", String(describing: info.name), String(describing: result.importedCount.formatted()), String(describing: rematchNote))
+        let rematchNote = result.rematchedCount > 0 ? String(format: NSLocalizedString(", and automatically filled in %@ existing words", comment: ""), String(describing: result.rematchedCount)) : ""
+        statusBanner = String(format: NSLocalizedString("Installed and enabled “%@”; indexed %@ words%@.", comment: ""), String(describing: info.name), String(describing: result.importedCount.formatted()), String(describing: rematchNote))
       } catch {
         loadingBuiltinId = nil
         errorBanner = error.localizedDescription
@@ -34,8 +34,8 @@ extension LexiconManagementView {
       do {
         try await repository.deleteLexiconSource(source)
         statusBanner = isBuiltin
-          ? String(format: "Uninstalled built-in lexicon “%@”. You can reinstall it at any time.", String(describing: name))
-          : String(format: "Deleted lexicon “%@” and its index entries.", String(describing: name))
+          ? String(format: NSLocalizedString("Uninstalled built-in lexicon “%@”. You can reinstall it at any time.", comment: ""), String(describing: name))
+          : String(format: NSLocalizedString("Deleted lexicon “%@” and its index entries.", comment: ""), String(describing: name))
       } catch {
         errorBanner = error.localizedDescription
       }
@@ -74,7 +74,7 @@ extension LexiconManagementView {
       Task { @MainActor in
         let ext = fileURL.pathExtension.lowercased()
         guard ["csv", "tsv", "json", "txt"].contains(ext) else {
-          errorBanner = String(format: "Unsupported file format “.%@”. Import a CSV, TSV, JSON or TXT lexicon file.", String(describing: ext))
+          errorBanner = String(format: NSLocalizedString("Unsupported file format “.%@”. Import a CSV, TSV, JSON or TXT lexicon file.", comment: ""), String(describing: ext))
           return
         }
         handleSelectedImportURL(fileURL)
@@ -142,7 +142,7 @@ extension LexiconManagementView {
           self.isImporting = false
           self.importingFileName = nil
           self.importProgress = nil
-          self.statusBanner = String(format: "Successfully imported “%@”; indexed %@ entries.", String(describing: displayName), String(describing: summary.importedCount.formatted()))
+          self.statusBanner = String(format: NSLocalizedString("Successfully imported “%@”; indexed %@ entries.", comment: ""), String(describing: displayName), String(describing: summary.importedCount.formatted()))
           return true
         }
         guard registered else {
@@ -162,9 +162,9 @@ extension LexiconManagementView {
           self.importingFileName = nil
           self.importProgress = nil
           if let cleanupError {
-            self.errorBanner = String(format: "Import cancelled, but the unfinished index could not be cleaned up. %@", String(describing: cleanupError))
+            self.errorBanner = String(format: NSLocalizedString("Import cancelled, but the unfinished index could not be cleaned up. %@", comment: ""), String(describing: cleanupError))
           } else {
-            self.statusBanner = String(format: "Cancelled import of “%@”.", String(describing: displayName))
+            self.statusBanner = String(format: NSLocalizedString("Cancelled import of “%@”.", comment: ""), String(describing: displayName))
           }
         }
       } catch {
@@ -186,7 +186,7 @@ extension LexiconManagementView {
       let count = await repository.rematchAllUnmatchedVocabularies()
       isRematching = false
       statusBanner = count > 0
-        ? String(format: "Rematch complete: lexicon definitions filled in for %@ previously unmatched words.", String(describing: count))
+        ? String(format: NSLocalizedString("Rematch complete: lexicon definitions filled in for %@ previously unmatched words.", comment: ""), String(describing: count))
         : NSLocalizedString("Rematch complete: no new matching entries.", comment: "")
     }
   }

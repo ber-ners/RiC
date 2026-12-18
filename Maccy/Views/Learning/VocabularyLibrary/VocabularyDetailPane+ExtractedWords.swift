@@ -139,7 +139,7 @@ extension VocabularyDetailPane {
   var personalNoteSection: some View {
     let hasNote = !noteDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
-    let accent = LearningTheme.adaptiveSlate(for: colorScheme)
+    let accent = LearningTheme.adaptiveSlate(for: visualStyle)
 
     if hasNote || isEditingNote {
       VStack(alignment: .leading, spacing: 4) {
@@ -170,16 +170,8 @@ extension VocabularyDetailPane {
             scheduleDebouncedSave()
           }
       }
-      .padding(11)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(
-        LearningTheme.nestedSurfaceFill(for: visualStyle),
-        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-          .strokeBorder(LearningTheme.nestedSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
-      )
+      .marginInsetSurface(cornerRadius: LearningTheme.itemCornerRadius, padding: 11)
       .transition(.opacity)
     } else {
       Button {

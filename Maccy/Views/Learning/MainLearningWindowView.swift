@@ -1,16 +1,65 @@
+import AppKit
 import Defaults
 import SwiftUI
 
 enum MainNavigationSection: String, CaseIterable, Identifiable {
-  case vocabulary = "词汇库"
-  case wordbook = "今日新词"
-  case review = "日常复习"
-  case lexicons = "词库管理"
-  case statistics = "学习统计"
-  case settings = "偏好设置"
+  case vocabulary = "vocabulary"
+  case wordbook = "newWords"
+  case review = "dailyReview"
+  case lexicons = "lexicons"
+  case statistics = "statistics"
+  case settings = "settings"
+
+  enum SidebarGroup: String, CaseIterable, Identifiable {
+    case learningFlow = "learningFlow"
+    case resources = "resources"
+
+    var id: String { rawValue }
+
+    var localizedTitle: String {
+      switch self {
+      case .learningFlow: return NSLocalizedString("Learning Flow", comment: "")
+      case .resources: return NSLocalizedString("Resources", comment: "")
+      }
+    }
+
+    var sections: [MainNavigationSection] {
+      switch self {
+      case .learningFlow: return [.vocabulary, .wordbook, .review]
+      case .resources: return [.lexicons, .statistics]
+      }
+    }
+  }
 
   var id: String { rawValue }
-  var localizedTitle: String { NSLocalizedString(rawValue, comment: "") }
+
+  var localizedTitle: String {
+    switch self {
+    case .vocabulary: return NSLocalizedString("Vocabulary", comment: "")
+    case .wordbook: return NSLocalizedString("New Words Today", comment: "")
+    case .review: return NSLocalizedString("Daily Review", comment: "")
+    case .lexicons: return NSLocalizedString("Lexicon Management", comment: "")
+    case .statistics: return NSLocalizedString("Study Statistics", comment: "")
+    case .settings: return NSLocalizedString("Preferences", comment: "")
+    }
+  }
+
+  var shortcutNumber: Int {
+    (Self.allCases.firstIndex(of: self) ?? 0) + 1
+  }
+
+  /// 学习时长记录（`StudySession.sourceSection`）的历史值使用旧版中文导航名；
+  /// 保留该映射，避免已有统计记录与新记录断裂。
+  var studyTrackingIdentifier: String {
+    switch self {
+    case .vocabulary: return "词汇库"
+    case .wordbook: return "今日新词"
+    case .review: return "日常复习"
+    case .lexicons: return "词库管理"
+    case .statistics: return "学习统计"
+    case .settings: return "偏好设置"
+    }
+  }
 
   var systemImage: String {
     switch self {
@@ -45,11 +94,26 @@ struct MainLearningWindowView: View {
   @Default(.learningSourceManualEnabled) private var learningSourceManualEnabled
   @Default(.isMainSidebarVisible) private var isSidebarVisible
   @Default(.learningVisualStyle) private var visualStyle
+  @Default(.learningBackgroundOpacity) private var backgroundOpacity
+  @Default(.learningBackgroundTintHex) private var backgroundTintHex
+  @Default(.learningBackgroundCustomTintEnabled) private var backgroundCustomTintEnabled
+  @Default(.learningAccentHex) private var accentHex
+  @Default(.learningCustomAccentEnabled) private var customAccentEnabled
 
   @Namespace private var sidebarSelectionNamespace
   @State private var isSidebarToggleHovered = false
 
   private let sidebarWidth: CGFloat = 204
+
+  /// 强调色环境令牌：读取偏好确保切换主题强调色时全局视图实时刷新。
+  private var currentAccentToken: LearningAccentToken {
+    _ = (accentHex, customAccentEnabled)
+    return LearningAccentToken(
+      hex: accentHex,
+      isCustomEnabled: customAccentEnabled,
+      isLightCanvas: !visualStyle.isDarkCanvas
+    )
+  }
 
   init(
     selectedSection: Binding<MainNavigationSection>,
@@ -61,19 +125,33 @@ struct MainLearningWindowView: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      if isSidebarVisible {
-        workbenchSidebar
-          .frame(width: sidebarWidth)
-          .frame(maxHeight: .infinity)
-          .background(LearningTheme.sidebarBackground(for: visualStyle).ignoresSafeArea())
-          .clipped()
-          .transition(.move(edge: .leading).combined(with: .opacity))
+      // 侧栏内部始终保持固定宽度，仅外层容器宽度裁切/展开，避免折叠动画每帧触发文字换行重排。
+      Color.clear
+        .frame(width: isSidebarVisible ? sidebarWidth : 0)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .leading) {
+          workbenchSidebar
+            .frame(width: sidebarWidth, alignment: .leading)
+            .frame(maxHeight: .infinity)
+            .background {
+              if visualStyle.isGlassAmbient {
+                MarginLayeredGlassBackground(layer: .sidebar)
+                  .ignoresSafeArea()
+              } else {
+                resolvedSidebarBackground
+                  .ignoresSafeArea()
+              }
+            }
+        }
+        .clipped()
+        .allowsHitTesting(isSidebarVisible)
+        .accessibilityHidden(!isSidebarVisible)
 
-        Rectangle()
-          .fill(LearningTheme.sidebarSeparator(for: visualStyle))
-          .frame(width: 1)
-          .ignoresSafeArea()
-      }
+      Rectangle()
+        .fill(LearningTheme.sidebarSeparator(for: visualStyle))
+        .frame(width: isSidebarVisible ? 1 : 0)
+        .opacity(isSidebarVisible ? 1 : 0)
+        .ignoresSafeArea()
 
       workbenchContentCanvas
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -91,8 +169,12 @@ struct MainLearningWindowView: View {
         }
     }
     .background(LearningCanvasBackdrop(style: visualStyle).ignoresSafeArea())
+    .background {
+      navigationShortcutButtons
+    }
     // 侧栏与风格切换都由调用点的 withAnimation 显式驱动，这里不再叠加 value 动画。
     .environment(\.learningVisualStyle, visualStyle)
+    .environment(\.learningAccentToken, currentAccentToken)
     .tint(LearningTheme.primaryAccent(for: visualStyle))
     .accentColor(LearningTheme.primaryAccent(for: visualStyle))
     .preferredColorScheme(visualStyle.preferredColorScheme)
@@ -129,7 +211,7 @@ struct MainLearningWindowView: View {
     }
     .onAppear {
       refreshDueCount()
-      StudyTimeTracker.shared.setMainWindowActiveSection(selectedSection.rawValue)
+      StudyTimeTracker.shared.setMainWindowActiveSection(selectedSection.studyTrackingIdentifier)
     }
     .onDisappear {
       dueCountRefreshTask?.cancel()
@@ -149,7 +231,7 @@ struct MainLearningWindowView: View {
         refreshDueCount()
       }
       SpeechSynthesizerService.shared.stop()
-      StudyTimeTracker.shared.setMainWindowActiveSection(newSection.rawValue)
+      StudyTimeTracker.shared.setMainWindowActiveSection(newSection.studyTrackingIdentifier)
     }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
       refreshDueCount()
@@ -192,18 +274,48 @@ struct MainLearningWindowView: View {
     return plan
   }
 
+  private func selectSection(_ section: MainNavigationSection) {
+    guard selectedSection != section else { return }
+    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+      selectedSection = section
+    }
+  }
+
+  /// ⌘1~⌘6 直达导航分区；仅注册带 Command 的组合键，不会截获文本输入。
+  private var navigationShortcutButtons: some View {
+    HStack(spacing: 0) {
+      ForEach(MainNavigationSection.allCases) { section in
+        Button {
+          selectSection(section)
+        } label: {
+          Color.clear
+            .frame(width: 1, height: 1)
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(
+          KeyEquivalent(Character(String(section.shortcutNumber))),
+          modifiers: .command
+        )
+        .accessibilityHidden(true)
+      }
+    }
+    .frame(width: 0, height: 0)
+    .opacity(0)
+    .allowsHitTesting(false)
+  }
+
   // MARK: - Left Anchored Sidebar
 
   private var workbenchSidebar: some View {
     VStack(alignment: .leading, spacing: 0) {
-      // 导航项列表（选中背景 + 左侧强调色竖条）
-      VStack(spacing: 4) {
-        ForEach(MainNavigationSection.allCases) { section in
-          sidebarNavigationRow(for: section)
+      // 分组导航：学习流 / 资源库，偏好设置锚定在底部
+      VStack(alignment: .leading, spacing: 14) {
+        ForEach(MainNavigationSection.SidebarGroup.allCases) { group in
+          sidebarGroup(group)
         }
       }
       .padding(.horizontal, 10)
-      .padding(.top, 10)
+      .padding(.top, 12)
 
       Spacer(minLength: 12)
 
@@ -213,33 +325,48 @@ struct MainLearningWindowView: View {
     }
   }
 
+  private func sidebarGroup(_ group: MainNavigationSection.SidebarGroup) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(group.localizedTitle)
+        .font(.system(size: 10.5, weight: .semibold))
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.82))
+        .tracking(0.4)
+        .padding(.leading, 12)
+        .padding(.bottom, 2)
+        .accessibilityAddTraits(.isHeader)
+
+      ForEach(group.sections) { section in
+        sidebarNavigationRow(for: section)
+      }
+    }
+  }
+
   private func sidebarNavigationRow(for section: MainNavigationSection) -> some View {
     SidebarNavigationRow(
       section: section,
       isSelected: selectedSection == section,
       reviewCount: section == .review ? reviewPlan?.cards.count : nil,
-      visualStyle: visualStyle,
       selectionNamespace: sidebarSelectionNamespace
     ) {
-      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
-        selectedSection = section
-      }
+      selectSection(section)
     }
   }
 
   private var sidebarFooter: some View {
-    VStack(spacing: 7) {
+    VStack(spacing: 8) {
       Rectangle()
         .fill(LearningTheme.sidebarSeparator(for: visualStyle))
         .frame(height: 0.75)
+
+      sidebarNavigationRow(for: .settings)
 
       SidebarStyleSwitcher(selection: $visualStyle)
         .frame(maxWidth: .infinity, alignment: .leading)
 
       HStack(spacing: 8) {
-        SidebarStudyTimerStatus(visualStyle: visualStyle)
+        SidebarStudyTimerStatus()
         Spacer(minLength: 0)
-        SidebarCaptureControl(capturePaused: $capturePaused, visualStyle: visualStyle)
+        SidebarCaptureControl(capturePaused: $capturePaused)
       }
     }
   }
@@ -248,13 +375,14 @@ struct MainLearningWindowView: View {
 
   private var workbenchContentCanvas: some View {
     ZStack {
+      // 切 Tab 时直接替换内容树，不做整页交叉淡入，避免复杂页面首帧过渡卡顿。
       switch selectedSection {
       case .vocabulary:
         VocabularyLibraryView(
           selectedVocabularyId: $selectedVocabularyId,
           requestedDate: $requestedVocabularyDay
         )
-        .transition(.opacity)
+        .transition(.identity)
       case .review, .wordbook:
         ReviewSessionView(
           scope: selectedSection == .wordbook ? .wordbook : .dailyCapture,
@@ -273,14 +401,14 @@ struct MainLearningWindowView: View {
           onRefreshDailyReview: refreshDueCount
         )
         .id(selectedSection)
-        .transition(.opacity)
+        .transition(.identity)
       case .lexicons:
         LexiconManagementView(onStartWordbook: {
           withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
             selectedSection = .wordbook
           }
         })
-        .transition(.opacity)
+        .transition(.identity)
       case .statistics:
         StatisticsDashboardView(
           onNavigateToVocabularyDay: { date in
@@ -291,7 +419,7 @@ struct MainLearningWindowView: View {
             }
           }
         )
-        .transition(.opacity)
+        .transition(.identity)
       case .settings:
         LearningSettingsView(
           onStartWordbook: {
@@ -307,10 +435,21 @@ struct MainLearningWindowView: View {
           dailyReviewPlan: reviewPlan,
           onRefreshDailyReview: { _ = refreshDueCount() }
         )
-        .transition(.opacity)
+        .transition(.identity)
       }
     }
-    .background(visualStyle.isGlassAmbient ? Color.clear : LearningTheme.detailCanvasBackground(for: visualStyle))
+    .background(visualStyle.isGlassAmbient ? Color.clear : resolvedContentBackground)
+  }
+
+  /// 显式读取背景偏好，使纯色皮肤在自定义着色/透明度变化时刷新表面。
+  private var resolvedSidebarBackground: Color {
+    _ = (backgroundOpacity, backgroundTintHex, backgroundCustomTintEnabled)
+    return LearningTheme.sidebarBackground(for: visualStyle)
+  }
+
+  private var resolvedContentBackground: Color {
+    _ = (backgroundOpacity, backgroundTintHex, backgroundCustomTintEnabled)
+    return LearningTheme.detailCanvasBackground(for: visualStyle)
   }
 }
 
@@ -319,10 +458,10 @@ private struct SidebarNavigationRow: View {
   let section: MainNavigationSection
   let isSelected: Bool
   let reviewCount: Int?
-  let visualStyle: LearningVisualStyle
   let selectionNamespace: Namespace.ID
   let onSelect: () -> Void
 
+  @Environment(\.learningVisualStyle) private var visualStyle
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isHovered = false
 
@@ -345,7 +484,7 @@ private struct SidebarNavigationRow: View {
         Spacer(minLength: 4)
 
         if section == .review, let count = reviewCount, count > 0 {
-          Text("\(count)")
+          Text(verbatim: "\(count)")
             .font(.system(size: 11, weight: .semibold).monospacedDigit())
             .foregroundStyle(isSelected ? activeForeground : inactiveForeground.opacity(0.78))
             .padding(.horizontal, 6)
@@ -354,6 +493,10 @@ private struct SidebarNavigationRow: View {
               Capsule()
                 .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: isSelected ? 0.14 : 0.08))
             )
+        } else if isHovered && !isSelected {
+          Text(verbatim: "⌘\(section.shortcutNumber)")
+            .font(.system(size: 10, weight: .medium, design: .monospaced))
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.75))
         }
       }
       .padding(.leading, 12)
@@ -384,11 +527,19 @@ private struct SidebarNavigationRow: View {
       .contentShape(rowShape)
     }
     .buttonStyle(.plain)
+    .help(shortcutTooltip)
+    .accessibilityLabel(section.localizedTitle)
+    .accessibilityHint(String(format: NSLocalizedString("Shortcut: ⌘%d", comment: ""), section.shortcutNumber))
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
     .onHover { hovering in
       withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
         isHovered = hovering
       }
     }
+  }
+
+  private var shortcutTooltip: String {
+    "\(section.localizedTitle) (⌘\(section.shortcutNumber))"
   }
 }
 
@@ -465,8 +616,7 @@ private struct SidebarStyleSwitcher: View {
 }
 
 private struct SidebarStudyTimerStatus: View {
-  let visualStyle: LearningVisualStyle
-
+  @Environment(\.learningVisualStyle) private var visualStyle
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var studyTracker = StudyTimeTracker.shared
   @State private var isStopHovered = false
@@ -492,8 +642,8 @@ private struct SidebarStudyTimerStatus: View {
         .contentShape(RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous))
       }
       .buttonStyle(MarginPressButtonStyle(scale: 0.95, opacity: 0.88))
-      .help("Stop Timer and Save This Study Session")
-      .accessibilityLabel("Stop Timer and Save This Study Session")
+      .help(NSLocalizedString("Stop Timer and Save This Study Session", comment: ""))
+      .accessibilityLabel(NSLocalizedString("Stop Timer and Save This Study Session", comment: ""))
       .accessibilityValue(studyTracker.autoStatusLabel)
       .onHover { hovering in
         withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
@@ -528,39 +678,59 @@ private struct SidebarStudyTimerStatus: View {
 
 private struct SidebarCaptureControl: View {
   @Binding var capturePaused: Bool
-  let visualStyle: LearningVisualStyle
 
+  @Environment(\.learningVisualStyle) private var visualStyle
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isHovered = false
 
   var body: some View {
     let tint = capturePaused ? LearningTheme.amber : LearningTheme.sectionAccent(for: visualStyle)
-    let status = capturePaused ? NSLocalizedString("Paused", comment: "") : NSLocalizedString("Capturing", comment: "")
-    let action = capturePaused ? NSLocalizedString("Resume Quiet Capture", comment: "") : NSLocalizedString("Pause Quiet Capture", comment: "")
-    let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius)
+    let status = capturePaused
+      ? NSLocalizedString("Paused", comment: "")
+      : NSLocalizedString("Capturing", comment: "")
+    let action = capturePaused
+      ? NSLocalizedString("Resume Quiet Capture", comment: "")
+      : NSLocalizedString("Pause Quiet Capture", comment: "")
+    let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
 
     Button {
       withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
         capturePaused.toggle()
       }
     } label: {
-      Image(systemName: capturePaused ? "play.fill" : "record.circle")
-        .font(.system(size: 14, weight: .medium))
-        .foregroundStyle(tint)
-        .frame(width: 28, height: 28)
-        .background(
-          tint.opacity(isHovered ? 0.20 : 0.10),
-          in: shape
+      HStack(spacing: 6) {
+        ZStack {
+          if !capturePaused {
+            Circle()
+              .stroke(tint.opacity(isHovered ? 0.42 : 0.28), lineWidth: 1.25)
+              .frame(width: 18, height: 18)
+          }
+          Image(systemName: capturePaused ? "pause.fill" : "dot.radiowaves.left.and.right")
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(tint)
+        }
+        .frame(width: 18, height: 18)
+
+        Text(status)
+          .font(.system(size: 11, weight: .medium))
+          .foregroundStyle(tint.opacity(isHovered ? 1 : 0.9))
+          .lineLimit(1)
+      }
+      .padding(.horizontal, 8)
+      .frame(height: 28)
+      .background(
+        tint.opacity(isHovered ? 0.18 : 0.10),
+        in: shape
+      )
+      .overlay(
+        shape.strokeBorder(
+          tint.opacity(isHovered ? 0.34 : 0.20),
+          lineWidth: 0.5
         )
-        .overlay(
-          shape.strokeBorder(
-            tint.opacity(isHovered ? 0.34 : 0.20),
-            lineWidth: 0.5
-          )
-        )
-        .contentShape(shape)
+      )
+      .contentShape(shape)
     }
-    .buttonStyle(MarginPressButtonStyle(scale: 0.95, opacity: 0.9))
+    .buttonStyle(MarginPressButtonStyle(scale: 0.96, opacity: 0.9))
     .help(action)
     .accessibilityLabel(action)
     .accessibilityValue(status)

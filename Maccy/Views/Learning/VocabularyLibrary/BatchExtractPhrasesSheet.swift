@@ -9,11 +9,17 @@ import Translation
 // MARK: - Batch Extract Unmatched Phrases Sheet
 
 enum BatchExtractScope: String, CaseIterable, Identifiable {
-  case currentScope = "当前范围"
-  case allHistory = "全部历史"
+  case currentScope = "currentScope"
+  case allHistory = "allHistory"
 
   var id: String { rawValue }
-  var localizedTitle: String { NSLocalizedString(rawValue, comment: "") }
+
+  var localizedTitle: String {
+    switch self {
+    case .currentScope: return NSLocalizedString("Current Scope", comment: "")
+    case .allHistory: return NSLocalizedString("All History", comment: "")
+    }
+  }
 }
 
 struct BatchPhraseWordPreview: Identifiable {

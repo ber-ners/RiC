@@ -5,13 +5,12 @@ import SwiftUI
 struct UnifiedStudyTimeControlView: View {
   static let sessionTimeFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
+    formatter.locale = Locale.current
     formatter.dateFormat = "M/d HH:mm"
     return formatter
   }()
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var studyTracker = StudyTimeTracker.shared
   @Default(.autoTrackInAppStudyTime) var autoTrackInAppStudyTime
@@ -21,7 +20,7 @@ struct UnifiedStudyTimeControlView: View {
   @State var manualLogDate: Date = .now
 
   var elevatedCardBackground: Color {
-    LearningTheme.glassCardFill(for: colorScheme)
+    LearningTheme.glassCardFill(for: visualStyle)
   }
 
   var body: some View {
@@ -32,9 +31,7 @@ struct UnifiedStudyTimeControlView: View {
             .fill(studyTracker.isFocusPaused ? LearningTheme.amber : LearningTheme.pomodoroGreen)
             .frame(width: 7, height: 7)
 
-          Text(studyTracker.formattedElapsed)
-            .font(.subheadline.weight(.semibold).monospacedDigit())
-            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+          FocusTimerElapsedText()
 
           Button {
             if studyTracker.isFocusPaused {
@@ -56,10 +53,10 @@ struct UnifiedStudyTimeControlView: View {
           } label: {
             Text("Save")
               .font(.caption.weight(.medium))
-              .foregroundStyle(LearningTheme.primaryCTAForeground(for: colorScheme))
+              .foregroundStyle(LearningTheme.primaryCTAForeground(for: visualStyle))
               .padding(.horizontal, 8)
               .padding(.vertical, 3)
-              .background(LearningTheme.primaryCTAFill(for: colorScheme), in: Capsule())
+              .background(LearningTheme.primaryCTAFill(for: visualStyle), in: Capsule())
           }
           .buttonStyle(MarginPressButtonStyle(scale: 0.95))
 
@@ -129,7 +126,6 @@ struct UnifiedStudyTimeControlView: View {
           )
         }
         .buttonStyle(MarginPressButtonStyle(scale: 0.97))
-        .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isActiveNow)
         .popover(isPresented: $showTimePanelPopover, arrowEdge: .bottom) {
           unifiedTimePanelPopover
         }
@@ -182,7 +178,7 @@ struct UnifiedStudyTimeControlView: View {
                 manualLogMinutes = mins
               }
             } label: {
-              Text(String(format: "%@ m", String(describing: mins)))
+              Text(String(format: NSLocalizedString("%@ min", comment: ""), String(describing: mins)))
                 .font(.caption.weight(isSelected ? .semibold : .regular).monospacedDigit())
                 .foregroundStyle(isSelected ? LearningTheme.sectionAccent(for: visualStyle) : .primary)
                 .padding(.horizontal, 8)
@@ -225,7 +221,7 @@ struct UnifiedStudyTimeControlView: View {
 
           Spacer()
 
-          Button(String(format: "Add %@ minutes", String(describing: manualLogMinutes))) {
+          Button(String(format: NSLocalizedString("Add %@ minutes", comment: ""), String(describing: manualLogMinutes))) {
             studyTracker.logManualSession(minutes: manualLogMinutes, on: manualLogDate)
           }
           .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.primaryAccent(for: visualStyle)))
@@ -298,3 +294,16 @@ struct UnifiedStudyTimeControlView: View {
   }
 }
 
+
+/// 专注计时数字隔离视图：只有该子视图观察 1Hz 的 elapsedSeconds，
+/// 暂停 / 保存 / 放弃按钮与统计看板其余部分不随每秒计时重算。
+private struct FocusTimerElapsedText: View {
+  @Environment(\.learningVisualStyle) private var visualStyle
+  @State private var studyTracker = StudyTimeTracker.shared
+
+  var body: some View {
+    Text(studyTracker.formattedElapsed)
+      .font(.subheadline.weight(.semibold).monospacedDigit())
+      .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+  }
+}

@@ -9,7 +9,7 @@ struct ReviewRatingGlassButton: View {
   let tint: Color
   let action: () -> Void
 
-  @Environment(\.colorScheme) var colorScheme
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var isHovered = false
 
@@ -20,7 +20,7 @@ struct ReviewRatingGlassButton: View {
           KeycapBadge("\(rating.rawValue)")
           Text(rating.title)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(colorScheme == .dark ? tint.opacity(0.95) : .primary)
+            .foregroundStyle(visualStyle.isDarkCanvas ? tint.opacity(0.95) : LearningTheme.primaryText(for: visualStyle))
         }
         Text(intervalText)
           .font(.caption2.monospacedDigit())
@@ -33,7 +33,7 @@ struct ReviewRatingGlassButton: View {
       ReviewRatingButtonStyle(
         tint: tint,
         isHovered: isHovered,
-        colorScheme: colorScheme,
+        isDarkCanvas: visualStyle.isDarkCanvas,
         reduceMotion: reduceMotion
       )
     )
@@ -49,15 +49,15 @@ struct ReviewRatingGlassButton: View {
 private struct ReviewRatingButtonStyle: ButtonStyle {
   let tint: Color
   let isHovered: Bool
-  let colorScheme: ColorScheme
+  let isDarkCanvas: Bool
   let reduceMotion: Bool
 
   func makeBody(configuration: Configuration) -> some View {
     let shape = RoundedRectangle(cornerRadius: LearningTheme.cardCornerRadius, style: .continuous)
-    let fillOpacity: Double = colorScheme == .dark
+    let fillOpacity: Double = isDarkCanvas
       ? (isHovered ? 0.23 : 0.16)
       : (isHovered ? 0.20 : 0.13)
-    let borderOpacity: Double = colorScheme == .dark
+    let borderOpacity: Double = isDarkCanvas
       ? (isHovered ? 0.45 : 0.28)
       : (isHovered ? 0.36 : 0.26)
 
