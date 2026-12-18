@@ -131,12 +131,12 @@ extension VocabularyDetailPane {
         }
       }
       .background(
-        LearningTheme.nestedSurfaceFill(for: visualStyle),
-        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        LearningTheme.surfaceCardFill(for: visualStyle),
+        in: RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
       )
       .overlay(
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-          .strokeBorder(LearningTheme.nestedSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+        RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
+          .strokeBorder(LearningTheme.surfaceCardBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
       )
     }
   }

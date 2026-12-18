@@ -7,32 +7,55 @@ import Translation
 #endif
 
 enum VocabularyFilter: String, CaseIterable, Identifiable {
-  case all = "全部"
-  case unmatched = "未匹配"
-  case due = "待复习"
-  case matched = "已匹配"
-  case mastered = "已掌握"
+  case all = "all"
+  case unmatched = "unmatched"
+  case due = "due"
+  case matched = "matched"
+  case mastered = "mastered"
 
   var id: String { rawValue }
-  var localizedTitle: String { NSLocalizedString(rawValue, comment: "") }
+
+  var localizedTitle: String {
+    switch self {
+    case .all: return NSLocalizedString("All", comment: "")
+    case .unmatched: return NSLocalizedString("Unmatched", comment: "")
+    case .due: return NSLocalizedString("Due", comment: "")
+    case .matched: return NSLocalizedString("Matched", comment: "")
+    case .mastered: return NSLocalizedString("Mastered", comment: "")
+    }
+  }
 }
 
 enum VocabularySortOption: String, CaseIterable, Identifiable {
-  case recent = "按时间"
-  case encounters = "按遇到次数"
-  case dueDate = "按到期时间"
-  case alphabetical = "按字母 A–Z"
+  case recent = "recent"
+  case encounters = "encounters"
+  case dueDate = "dueDate"
+  case alphabetical = "alphabetical"
 
   var id: String { rawValue }
-  var localizedTitle: String { NSLocalizedString(rawValue, comment: "") }
+
+  var localizedTitle: String {
+    switch self {
+    case .recent: return NSLocalizedString("By Time", comment: "")
+    case .encounters: return NSLocalizedString("By Encounter Count", comment: "")
+    case .dueDate: return NSLocalizedString("By Due Date", comment: "")
+    case .alphabetical: return NSLocalizedString("Alphabetical (A–Z)", comment: "")
+    }
+  }
 }
 
 enum VocabularyDateMode: String, CaseIterable, Identifiable {
-  case byDay = "按天"
-  case all = "全部"
+  case byDay = "byDay"
+  case all = "all"
 
   var id: String { rawValue }
-  var localizedTitle: String { NSLocalizedString(rawValue, comment: "") }
+
+  var localizedTitle: String {
+    switch self {
+    case .byDay: return NSLocalizedString("By Day", comment: "")
+    case .all: return NSLocalizedString("All", comment: "")
+    }
+  }
 }
 
 enum VocabularyDateScope: Equatable {

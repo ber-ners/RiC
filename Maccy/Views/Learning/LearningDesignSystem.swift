@@ -1,4 +1,5 @@
 import AppKit
+import Defaults
 import SwiftUI
 
 // MARK: - Unified Motion System (Margin-aligned)
@@ -137,14 +138,75 @@ nonisolated enum LearningVisualStyle: String, CaseIterable, Identifiable, Codabl
   }
 }
 
+// MARK: - Glass Material System (Margin background personalization)
+
+/// 磨砂玻璃皮肤的窗口级模糊材质档位；映射到 `NSVisualEffectView.Material`。
+nonisolated enum LearningGlassMaterial: String, CaseIterable, Identifiable, Codable, Sendable {
+  /// 轻磨砂：更克制的侧栏级模糊。
+  case subtle = "subtle"
+  /// 标准磨砂：HUD 级模糊（默认）。
+  case frosted = "frosted"
+  /// 通透玻璃：更低层级的清透模糊。
+  case clear = "clear"
+
+  var id: String { rawValue }
+
+  var displayName: String {
+    switch self {
+    case .subtle: return NSLocalizedString("Subtle", comment: "")
+    case .frosted: return NSLocalizedString("Frosted", comment: "")
+    case .clear: return NSLocalizedString("Clear", comment: "")
+    }
+  }
+
+  var nsMaterial: NSVisualEffectView.Material {
+    switch self {
+    case .subtle: return .sidebar
+    case .frosted: return .hudWindow
+    case .clear: return .underWindowBackground
+    }
+  }
+}
+
 private struct LearningVisualStyleKey: EnvironmentKey {
   static let defaultValue: LearningVisualStyle = .darkPink
+}
+
+/// 当前生效的强调色令牌：用于环境注入，保证切换主题强调色时全局视图实时刷新。
+nonisolated struct LearningAccentToken: Equatable, Hashable, Sendable {
+  let hex: String
+  let isCustomEnabled: Bool
+  let isLightCanvas: Bool
+
+  static let `default` = LearningAccentToken(
+    hex: LearningTheme.defaultAccentHex,
+    isCustomEnabled: false,
+    isLightCanvas: false
+  )
+
+  /// 将令牌解析为当前皮肤下的实际强调色 hex。
+  var resolvedHex: String {
+    guard isCustomEnabled else { return LearningTheme.defaultAccentHex }
+    return LearningTheme.resolvedAccentHex(
+      requestedHex: hex,
+      isDarkCanvas: !isLightCanvas
+    )
+  }
+}
+
+private struct LearningAccentTokenKey: EnvironmentKey {
+  static let defaultValue: LearningAccentToken = .default
 }
 
 extension EnvironmentValues {
   var learningVisualStyle: LearningVisualStyle {
     get { self[LearningVisualStyleKey.self] }
     set { self[LearningVisualStyleKey.self] = newValue }
+  }
+
+  var learningAccentToken: LearningAccentToken {
+    get { self[LearningAccentTokenKey.self] }
+    set { self[LearningAccentTokenKey.self] = newValue }
   }
 }
 
@@ -156,6 +218,240 @@ extension EnvironmentValues {
 /// 3. 强调色与同色相半透明填充（16%/23% 悬停，28%/78% 边框）
 /// 4. 警示与状态色（暖橙 / 珊瑚红 / 番茄绿）
 enum LearningTheme {
+  // MARK: Background Personalization (Margin)
+
+  /// 自定义背景预设色板。
+  nonisolated struct BackgroundPresetSwatch: Identifiable, Hashable, Sendable {
+    let id: String
+    let nameKey: String
+    let hex: String
+  }
+
+  nonisolated static let defaultBackgroundOpacity: Double = 0.38
+  nonisolated static let defaultBackgroundTintHex: String = "#1E2124"
+
+  /// 自定义背景预设色板：16 个 Margin 风格背景色，覆盖四组情绪与明度。
+  nonisolated static let backgroundPresetSwatches: [BackgroundPresetSwatch] = [
+    // 深炭 / 中性系
+    BackgroundPresetSwatch(id: "charcoal", nameKey: "Charcoal", hex: "#1E2124"),
+    BackgroundPresetSwatch(id: "obsidian", nameKey: "Obsidian", hex: "#14161A"),
+    BackgroundPresetSwatch(id: "graphite", nameKey: "Graphite", hex: "#26292E"),
+    BackgroundPresetSwatch(id: "warmSlate", nameKey: "Warm Slate", hex: "#272420"),
+    // 夜海 / 冷青系
+    BackgroundPresetSwatch(id: "midnight", nameKey: "Midnight", hex: "#16202E"),
+    BackgroundPresetSwatch(id: "deepSea", nameKey: "Deep Sea", hex: "#111C28"),
+    BackgroundPresetSwatch(id: "deepTeal", nameKey: "Deep Teal", hex: "#13262A"),
+    BackgroundPresetSwatch(id: "lagoon", nameKey: "Lagoon", hex: "#152E32"),
+    // 森林 / 暮紫系
+    BackgroundPresetSwatch(id: "forest", nameKey: "Forest", hex: "#18241E"),
+    BackgroundPresetSwatch(id: "moss", nameKey: "Moss", hex: "#1D2820"),
+    BackgroundPresetSwatch(id: "indigoNight", nameKey: "Indigo Night", hex: "#1D1C2B"),
+    BackgroundPresetSwatch(id: "plum", nameKey: "Plum", hex: "#231B26"),
+    // 纸感 / 浅雾系
+    BackgroundPresetSwatch(id: "warmPaper", nameKey: "Warm Paper", hex: "#FBF9F4"),
+    BackgroundPresetSwatch(id: "parchment", nameKey: "Parchment", hex: "#F3EDE1"),
+    BackgroundPresetSwatch(id: "coolMist", nameKey: "Cool Mist", hex: "#EDF1F5"),
+    BackgroundPresetSwatch(id: "sageMist", nameKey: "Sage Mist", hex: "#EBF3F0")
+  ]
+
+  // MARK: Accent Personalization (Margin)
+
+  /// Margin 主题强调色预设：深浅皮肤自动匹配高对比 variant。
+  nonisolated struct AccentPresetSwatch: Identifiable, Hashable, Sendable {
+    let id: String
+    let nameKey: String
+    let darkHex: String
+    let lightHex: String
+  }
+
+  nonisolated static let defaultAccentHex: String = "#49A3B0"
+
+  nonisolated static let accentPresetSwatches: [AccentPresetSwatch] = [
+    AccentPresetSwatch(id: "marginTeal", nameKey: "Margin Teal", darkHex: "#49A3B0", lightHex: "#2F7F8C"),
+    AccentPresetSwatch(id: "marginSky", nameKey: "Margin Sky", darkHex: "#439FCF", lightHex: "#2378A4"),
+    AccentPresetSwatch(id: "pomodoroMint", nameKey: "Pomodoro Mint", darkHex: "#3EB8A0", lightHex: "#218773"),
+    AccentPresetSwatch(id: "marginIndigo", nameKey: "Margin Indigo", darkHex: "#9B7EDE", lightHex: "#6E52B3"),
+    AccentPresetSwatch(id: "marginSlate", nameKey: "Margin Slate", darkHex: "#8593A7", lightHex: "#556377"),
+    AccentPresetSwatch(id: "marginAmber", nameKey: "Margin Amber", darkHex: "#D4A359", lightHex: "#9E6E24"),
+    AccentPresetSwatch(id: "warmCoral", nameKey: "Warm Coral", darkHex: "#F47788", lightHex: "#C94658"),
+    AccentPresetSwatch(id: "sunsetOrange", nameKey: "Sunset Orange", darkHex: "#F4A073", lightHex: "#C3683B"),
+    AccentPresetSwatch(id: "roseMist", nameKey: "Rose Mist", darkHex: "#D982B5", lightHex: "#A64D83")
+  ]
+
+  /// 将请求的强调色 hex 解析为当前画布明度下的高对比 variant（预设命中时自动切换深浅 variant）。
+  nonisolated static func resolvedAccentHex(requestedHex: String, isDarkCanvas: Bool) -> String {
+    let raw = requestedHex.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !raw.isEmpty else { return defaultAccentHex }
+    if let preset = accentPresetSwatches.first(where: {
+      $0.darkHex.caseInsensitiveCompare(raw) == .orderedSame
+        || $0.lightHex.caseInsensitiveCompare(raw) == .orderedSame
+    }) {
+      return isDarkCanvas ? preset.darkHex : preset.lightHex
+    }
+    return raw
+  }
+
+  /// 解析 `#RRGGBB` / `#RRGGBBAA`（`#` 可省略）；格式无效时返回 fallback。
+  nonisolated static func color(
+    fromHex hex: String,
+    fallback: Color = Color(red: 30.0 / 255, green: 33.0 / 255, blue: 36.0 / 255)
+  ) -> Color {
+    guard let rgba = parsedRGBA(fromHex: hex) else { return fallback }
+    return Color(.sRGB, red: rgba.r, green: rgba.g, blue: rgba.b, opacity: rgba.a)
+  }
+
+  /// 解析 `#RRGGBB` / `#RRGGBBAA`（`#` 可省略）；格式无效时返回 fallback。
+  nonisolated static func nsColor(
+    fromHex hex: String,
+    fallback: NSColor = NSColor(srgbRed: 30.0 / 255, green: 33.0 / 255, blue: 36.0 / 255, alpha: 1)
+  ) -> NSColor {
+    guard let rgba = parsedRGBA(fromHex: hex) else { return fallback }
+    return NSColor(srgbRed: rgba.r, green: rgba.g, blue: rgba.b, alpha: rgba.a)
+  }
+
+  /// 将 `Color` 转为 `#RRGGBB`（sRGB），解析失败时返回默认背景色。
+  nonisolated static func hexString(from color: Color) -> String {
+    let ns = NSColor(color).usingColorSpace(.sRGB)
+    guard let ns else { return defaultBackgroundTintHex }
+    let r = UInt32(max(0, min(255, Int((ns.redComponent * 255).rounded()))))
+    let g = UInt32(max(0, min(255, Int((ns.greenComponent * 255).rounded()))))
+    let b = UInt32(max(0, min(255, Int((ns.blueComponent * 255).rounded()))))
+    return String(format: "#%02X%02X%02X", r, g, b)
+  }
+
+  /// 解析 hex 的相对亮度（0...1，Rec.709 权重）；格式无效时返回 fallback。
+  nonisolated static func relativeLuminance(ofHex hex: String, fallback: Double = 0.1) -> Double {
+    guard let rgba = parsedRGBA(fromHex: hex) else { return fallback }
+    return 0.2126 * rgba.r + 0.7152 * rgba.g + 0.0722 * rgba.b
+  }
+
+  /// 判断给定背景色是否属于浅雾 / 亮色系（用于自适应文字与玻璃对比度）。
+  nonisolated static func isLightBackgroundHex(_ hex: String) -> Bool {
+    relativeLuminance(ofHex: hex) > 0.56
+  }
+
+  /// 磨砂玻璃皮肤下当前背景是否为浅雾色，用于切换深色文字与更实的着色层。
+  nonisolated static func glassUsesLightBackdrop(
+    hex: String,
+    customTintEnabled: Bool
+  ) -> Bool {
+    guard customTintEnabled else { return false }
+    return isLightBackgroundHex(hex)
+  }
+
+  /// 磨砂玻璃皮肤下实际使用的着色不透明度：浅雾背景提高一点覆盖以保持对比，暗色背景保持通透。
+  nonisolated static func glassTintOpacity(
+    requestedOpacity: Double,
+    hex: String,
+    customTintEnabled: Bool
+  ) -> Double {
+    let clamped = min(max(requestedOpacity, 0.05), 0.95)
+    guard customTintEnabled else { return clamped }
+    let luminance = relativeLuminance(ofHex: hex)
+    // 浅雾背景略提高不透明度，避免白字被洗白；亮色在玻璃上仍需保持足够覆盖。
+    if luminance > 0.56 {
+      return min(max(clamped * 1.22 + 0.08, 0.22), 0.94)
+    }
+    // 过暗的背景略微收敛，保留玻璃通透感。
+    if luminance < 0.12 {
+      return min(max(clamped * 0.94, 0.05), 0.92)
+    }
+    return clamped
+  }
+
+  /// 读取自定义强调色偏好并解析为当前皮肤下的实际强调色 hex。
+  static func activeAccentHex(for style: LearningVisualStyle) -> String? {
+    guard Defaults[.learningCustomAccentEnabled] else { return nil }
+    let requested = Defaults[.learningAccentHex]
+    guard !requested.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    return resolvedAccentHex(requestedHex: requested, isDarkCanvas: style.isDarkCanvas)
+  }
+
+  /// 解析当前生效的强调色（未启用自定义时回落到默认深青 / 深色 teal）。
+  static func resolvedAccentColor(for style: LearningVisualStyle) -> Color {
+    if let hex = activeAccentHex(for: style) {
+      return color(fromHex: hex, fallback: defaultAccentFallback(for: style))
+    }
+    return defaultAccentFallback(for: style)
+  }
+
+  private nonisolated static func defaultAccentFallback(for style: LearningVisualStyle) -> Color {
+    style.isDarkCanvas
+      ? color(fromHex: defaultAccentHex)
+      : color(fromHex: "#2F7F8C")
+  }
+
+  /// 给定背景是否应使用深色文字（磨砂玻璃浅雾背景或纸感浅色皮肤）。
+  static func prefersLightBackdropText(for style: LearningVisualStyle) -> Bool {
+    switch style {
+    case .darkPink:
+      return false
+    case .auroraPinkGlass:
+      return glassUsesLightBackdrop(
+        hex: Defaults[.learningBackgroundTintHex],
+        customTintEnabled: Defaults[.learningBackgroundCustomTintEnabled]
+      )
+    case .integratedReading:
+      return true
+    }
+  }
+
+  /// 纯色皮肤下自定义背景着色的有效混合比例：按着色亮度约束上限，避免破坏主文字对比度。
+  nonisolated static func solidBackgroundTintFraction(
+    for style: LearningVisualStyle,
+    hex: String,
+    requestedOpacity: Double
+  ) -> Double {
+    let opacity = min(max(requestedOpacity, 0.05), 0.95)
+    guard let rgba = parsedRGBA(fromHex: hex) else { return 0 }
+    let luminance = 0.2126 * rgba.r + 0.7152 * rgba.g + 0.0722 * rgba.b
+    if style.isDarkCanvas {
+      // 深色画布使用浅色文字：着色越亮越压低混合上限，保持正文对比度。
+      let t = min(max((luminance - 0.25) / 0.50, 0), 1)
+      let cap = 0.88 + (0.10 - 0.88) * t
+      return min(opacity * 0.92, cap)
+    }
+    // 浅色纸面使用深色文字：着色越深越压低混合上限，保持正文对比度。
+    let t = min(max((0.55 - luminance) / 0.40, 0), 1)
+    let cap = 0.55 + (0.08 - 0.55) * t
+    return min(opacity * 0.62, cap)
+  }
+
+  /// 纯色皮肤的实心表面着色：按当前自定义背景偏好混合 tint，玻璃皮肤返回透明由窗口模糊层承担。
+  private static func tintedSolidSurface(_ base: NSColor, for style: LearningVisualStyle) -> Color {
+    guard style == .darkPink || style == .integratedReading else { return .clear }
+    guard Defaults[.learningBackgroundCustomTintEnabled] else { return Color(nsColor: base) }
+    let hex = Defaults[.learningBackgroundTintHex]
+    let fraction = solidBackgroundTintFraction(
+      for: style,
+      hex: hex,
+      requestedOpacity: Defaults[.learningBackgroundOpacity]
+    )
+    guard fraction > 0 else { return Color(nsColor: base) }
+    let tint = nsColor(fromHex: hex)
+    return Color(nsColor: base.blended(withFraction: CGFloat(fraction), of: tint) ?? base)
+  }
+
+  private nonisolated static func parsedRGBA(fromHex hex: String) -> (r: Double, g: Double, b: Double, a: Double)? {
+    var raw = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+    if raw.hasPrefix("#") { raw.removeFirst() }
+    guard raw.count == 6 || raw.count == 8, let value = UInt64(raw, radix: 16) else { return nil }
+    if raw.count == 6 {
+      return (
+        Double((value >> 16) & 0xFF) / 255.0,
+        Double((value >> 8) & 0xFF) / 255.0,
+        Double(value & 0xFF) / 255.0,
+        1.0
+      )
+    }
+    return (
+      Double((value >> 24) & 0xFF) / 255.0,
+      Double((value >> 16) & 0xFF) / 255.0,
+      Double((value >> 8) & 0xFF) / 255.0,
+      Double(value & 0xFF) / 255.0
+    )
+  }
+
   // MARK: Radius Scale (统一圆角梯度)
   static let microCornerRadius: CGFloat = 4
   static let smallCornerRadius: CGFloat = 6
@@ -224,14 +520,20 @@ enum LearningTheme {
   static let primaryTextLight = Color(red: 32.0 / 255, green: 30.0 / 255, blue: 26.0 / 255) // #201E1A
   static let secondaryTextLight = Color(red: 104.0 / 255, green: 98.0 / 255, blue: 88.0 / 255) // #686258
 
-  /// 主文字色（按皮肤解析）。
+  /// 主文字色（按皮肤解析；磨砂玻璃浅雾背景自动切换为深色文字）。
   static func primaryText(for style: LearningVisualStyle) -> Color {
-    style.isDarkCanvas ? primaryTextDark : primaryTextLight
+    if style == .auroraPinkGlass && prefersLightBackdropText(for: style) {
+      return primaryTextLight
+    }
+    return style.isDarkCanvas ? primaryTextDark : primaryTextLight
   }
 
-  /// 次文字色（按皮肤解析）。
+  /// 次文字色（按皮肤解析；磨砂玻璃浅雾背景自动切换为深色文字）。
   static func secondaryText(for style: LearningVisualStyle) -> Color {
-    style.isDarkCanvas ? secondaryTextDark : secondaryTextLight
+    if style == .auroraPinkGlass && prefersLightBackdropText(for: style) {
+      return secondaryTextLight
+    }
+    return style.isDarkCanvas ? secondaryTextDark : secondaryTextLight
   }
 
   /// 细线颜色（Margin hairline：深色冷白 14% / 浅色墨黑 12%）。
@@ -241,6 +543,10 @@ enum LearningTheme {
       return Color(red: 232.0 / 255, green: 238.0 / 255, blue: 244.0 / 255)
         .opacity(elevated ? 0.18 : 0.11)
     case .auroraPinkGlass:
+      if prefersLightBackdropText(for: style) {
+        return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255)
+          .opacity(elevated ? 0.16 : 0.10)
+      }
       return Color.white.opacity(elevated ? 0.20 : 0.12)
     case .integratedReading:
       return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255)
@@ -251,7 +557,12 @@ enum LearningTheme {
   /// 嵌套覆盖层（Margin nestedOverlay：深色白 5% / 浅色墨黑 5%）。
   static func nestedOverlay(for style: LearningVisualStyle, alpha: CGFloat = 0.05) -> Color {
     switch style {
-    case .darkPink, .auroraPinkGlass:
+    case .darkPink:
+      return Color.white.opacity(alpha)
+    case .auroraPinkGlass:
+      if prefersLightBackdropText(for: style) {
+        return Color(red: 30.0 / 255, green: 26.0 / 255, blue: 18.0 / 255).opacity(alpha)
+      }
       return Color.white.opacity(alpha)
     case .integratedReading:
       return Color(red: 30.0 / 255, green: 26.0 / 255, blue: 18.0 / 255).opacity(alpha)
@@ -322,15 +633,15 @@ enum LearningTheme {
     )
   }
 
-  /// 左侧导航栏背景色：玻璃皮肤透明（由 `.sidebar` 材质层承担）。
+  /// 左侧导航栏背景色：玻璃皮肤透明（由 `.sidebar` 材质层承担）；纯色皮肤支持自定义着色。
   static func sidebarBackground(for style: LearningVisualStyle) -> Color {
     switch style {
     case .darkPink:
-      return darkSidebar
+      return tintedSolidSurface(obsidianSidebarColor, for: style)
     case .auroraPinkGlass:
       return .clear
     case .integratedReading:
-      return lightSidebar
+      return tintedSolidSurface(paperSidebarColor, for: style)
     }
   }
 
@@ -340,18 +651,16 @@ enum LearningTheme {
     case .darkPink, .integratedReading:
       return hairline(for: style)
     case .auroraPinkGlass:
+      if prefersLightBackdropText(for: style) {
+        return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(0.10)
+      }
       return Color.white.opacity(0.10)
     }
   }
 
-  /// 主题主强调色：深色/玻璃共用 teal，浅色使用深青。
+  /// 主题主强调色：优先使用用户自定义强调色；默认深色/玻璃共用 teal，浅色使用深青。
   static func primaryAccent(for style: LearningVisualStyle) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
-      return darkAccent
-    case .integratedReading:
-      return deepJade
-    }
+    resolvedAccentColor(for: style)
   }
 
   /// 左侧导航栏选中项的左侧竖向指示条颜色。
@@ -392,23 +701,23 @@ enum LearningTheme {
   static func listColumnBackground(for style: LearningVisualStyle) -> Color {
     switch style {
     case .darkPink:
-      return darkList
+      return tintedSolidSurface(obsidianListColor, for: style)
     case .auroraPinkGlass:
       return .clear
     case .integratedReading:
-      return lightList
+      return tintedSolidSurface(paperListColor, for: style)
     }
   }
 
-  /// 右侧详情区与主内容画布背景色（玻璃皮肤由窗口模糊层负责，返回透明）。
+  /// 右侧详情区与主内容画布背景色（玻璃皮肤由窗口模糊层负责，返回透明；纯色皮肤支持自定义着色）。
   static func detailCanvasBackground(for style: LearningVisualStyle) -> Color {
     switch style {
     case .darkPink:
-      return darkCanvas
+      return tintedSolidSurface(obsidianCanvasColor, for: style)
     case .auroraPinkGlass:
       return .clear
     case .integratedReading:
-      return lightCanvas
+      return tintedSolidSurface(paperCanvasColor, for: style)
     }
   }
 
@@ -418,6 +727,9 @@ enum LearningTheme {
     case .darkPink, .integratedReading:
       return hairline(for: style)
     case .auroraPinkGlass:
+      if prefersLightBackdropText(for: style) {
+        return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(0.11)
+      }
       return Color.white.opacity(0.11)
     }
   }
@@ -429,12 +741,8 @@ enum LearningTheme {
 
   /// 强调色徽章 / 按钮填充色（Margin blockFill：深色 16%/23%，浅色 13%/20%）。
   static func accentBadgeFill(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
-      return darkAccent.opacity(isHovered ? 0.23 : 0.16)
-    case .integratedReading:
-      return deepJade.opacity(isHovered ? 0.20 : 0.13)
-    }
+    let accent = primaryAccent(for: style)
+    return accent.opacity(isHovered ? (style.isDarkCanvas ? 0.23 : 0.20) : (style.isDarkCanvas ? 0.16 : 0.13))
   }
 
   /// 强调色徽章 / 按钮前景色。
@@ -444,12 +752,8 @@ enum LearningTheme {
 
   /// 强调色徽章 / 按钮描边色（Margin blockBorder：28%/26%，选中 78%/72%）。
   static func accentBadgeBorder(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
-      return darkAccent.opacity(isHovered ? 0.45 : 0.28)
-    case .integratedReading:
-      return deepJade.opacity(isHovered ? 0.36 : 0.26)
-    }
+    let accent = primaryAccent(for: style)
+    return accent.opacity(isHovered ? (style.isDarkCanvas ? 0.45 : 0.36) : (style.isDarkCanvas ? 0.28 : 0.26))
   }
 
   /// 词汇列表选中行背景色（Margin 嵌套覆盖层）。
@@ -466,12 +770,7 @@ enum LearningTheme {
 
   /// 词汇列表选中行描边色。
   static func selectedListRowBorder(for style: LearningVisualStyle) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
-      return darkAccent.opacity(0.55)
-    case .integratedReading:
-      return deepJade.opacity(0.45)
-    }
+    primaryAccent(for: style).opacity(style.isDarkCanvas ? 0.55 : 0.45)
   }
 
   /// 卡片容器填充色（深色浮起层 / 玻璃半透明烟熏 / 浅色纸白）。
@@ -480,6 +779,9 @@ enum LearningTheme {
     case .darkPink:
       return darkCard
     case .auroraPinkGlass:
+      if prefersLightBackdropText(for: style) {
+        return Color.white.opacity(0.42)
+      }
       return Color.white.opacity(0.07)
     case .integratedReading:
       return lightCard
@@ -495,6 +797,17 @@ enum LearningTheme {
   static func cardRimGradient(for style: LearningVisualStyle, isHovered: Bool = false) -> LinearGradient {
     switch style {
     case .auroraPinkGlass:
+      if prefersLightBackdropText(for: style) {
+        return LinearGradient(
+          colors: [
+            Color.black.opacity(isHovered ? 0.14 : 0.10),
+            Color.black.opacity(isHovered ? 0.07 : 0.045),
+            Color.black.opacity(isHovered ? 0.04 : 0.025)
+          ],
+          startPoint: .topLeading,
+          endPoint: .bottomTrailing
+        )
+      }
       return LinearGradient(
         colors: [
           Color.white.opacity(isHovered ? 0.26 : 0.18),
@@ -516,6 +829,10 @@ enum LearningTheme {
     case .darkPink:
       return Color.white.opacity(isHovered ? 0.08 : 0.045)
     case .auroraPinkGlass:
+      if prefersLightBackdropText(for: style) {
+        return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255)
+          .opacity(isHovered ? 0.08 : 0.045)
+      }
       return Color.white.opacity(isHovered ? 0.10 : 0.055)
     case .integratedReading:
       return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(isHovered ? 0.07 : 0.04)
@@ -528,6 +845,9 @@ enum LearningTheme {
     case .darkPink:
       return Color.white.opacity(0.09)
     case .auroraPinkGlass:
+      if prefersLightBackdropText(for: style) {
+        return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(0.10)
+      }
       return Color.white.opacity(0.12)
     case .integratedReading:
       return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(0.09)
@@ -540,6 +860,10 @@ enum LearningTheme {
     case .darkPink:
       return Color.white.opacity(isHovered ? 0.09 : 0.055)
     case .auroraPinkGlass:
+      if prefersLightBackdropText(for: style) {
+        return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255)
+          .opacity(isHovered ? 0.09 : 0.055)
+      }
       return Color.white.opacity(isHovered ? 0.12 : 0.07)
     case .integratedReading:
       return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(isHovered ? 0.065 : 0.04)
@@ -598,14 +922,9 @@ enum LearningTheme {
     }
   }
 
-  /// 主 CTA 按钮填充色（深色 teal / 浅色深青）。
+  /// 主 CTA 按钮填充色（优先自定义强调色；默认深色 teal / 浅色深青）。
   static func primaryCTAFill(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
-      return darkAccent.opacity(isHovered ? 1.0 : 0.92)
-    case .integratedReading:
-      return deepJade.opacity(isHovered ? 1.0 : 0.92)
-    }
+    primaryAccent(for: style).opacity(isHovered ? 1.0 : 0.92)
   }
 
   /// 主 CTA 按钮文字前景色。
@@ -617,33 +936,32 @@ enum LearningTheme {
 
   /// 三态自适应热力图色阶（0...4，Margin 同色相递进）。
   static func heatmapColor(level: Int, style: LearningVisualStyle) -> Color {
-    switch style {
-    case .darkPink, .auroraPinkGlass:
+    let accent = primaryAccent(for: style)
+    if style.isDarkCanvas {
       switch level {
       case 0:
         return Color.white.opacity(0.06)
       case 1:
-        return darkAccent.opacity(0.28)
+        return accent.opacity(0.28)
       case 2:
-        return darkAccent.opacity(0.48)
+        return accent.opacity(0.48)
       case 3:
-        return darkAccent.opacity(0.72)
+        return accent.opacity(0.72)
       default:
-        return darkAccent
+        return accent
       }
-    case .integratedReading:
-      switch level {
-      case 0:
-        return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(0.055)
-      case 1:
-        return deepJade.opacity(0.24)
-      case 2:
-        return deepJade.opacity(0.44)
-      case 3:
-        return deepJade.opacity(0.68)
-      default:
-        return deepJade
-      }
+    }
+    switch level {
+    case 0:
+      return Color(red: 40.0 / 255, green: 34.0 / 255, blue: 24.0 / 255).opacity(0.055)
+    case 1:
+      return accent.opacity(0.24)
+    case 2:
+      return accent.opacity(0.44)
+    case 3:
+      return accent.opacity(0.68)
+    default:
+      return accent
     }
   }
 }

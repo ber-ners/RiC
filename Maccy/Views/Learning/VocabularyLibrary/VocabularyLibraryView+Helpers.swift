@@ -17,13 +17,13 @@ extension VocabularyLibraryView {
         highlightedDay: dateScope.selectedDay,
         collectedVocabByNormalizedWord: collectedVocabMap,
         onSelectVocabulary: { targetId in
+          // 选中指示由列表行自身动画；这里避免把详情面板重算包进动画事务。
           selectedVocabularyId = targetId
         },
         onRequestManualBind: { bindingTargetVocabulary = vocab },
         onRequestExtractWords: { extractTargetVocabulary = vocab },
         onDelete: {
-          selectedVocabularyId = nil
-          repository.vocabularyRepository.deleteVocabulary(vocab)
+          requestDeleteVocabulary(vocab)
         }
       )
       // 不按 vocab.id 重建整棵详情子树；切换条目走原地更新，避免加载器与缓存抖动。

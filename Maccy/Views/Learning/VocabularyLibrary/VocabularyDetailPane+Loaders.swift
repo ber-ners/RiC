@@ -47,37 +47,81 @@ extension VocabularyDetailPane {
     let targetVocabId = vocabulary.id
     let targetWord = vocabulary.displayWord
     let targetPosHint = vocabulary.partOfSpeech ?? ""
-    let captureSentences = sortedCaptures.compactMap(\.contextSentence)
+    let vocabularyPartOfSpeech = vocabulary.partOfSpeech
+    let vocabularyCreatedAt = vocabulary.createdAt
+    let vocabularyAIEnrichedAt = vocabulary.aiEnrichedAt
     let normalizedKey = vocabulary.word.lowercased()
     let isUnmatched = vocabulary.resolvedMatchStatus == .unmatched
     let hasMeaning = !(vocabulary.meaning?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
     let savedAIWords = vocabulary.aiExtractedWords
-    let phraseTokens = cachedExtractableWords
     let isTargetMultiWord = isMultiWord
     let isTargetSentence = isSentence
-    let contextSentence = vocabulary.primaryCapture?.contextSentence ?? targetWord
-    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors().filter(\.isEnabled)
     let filterCode = Defaults[.filterCodeTokens]
     let allowLocalDict = Defaults[.localDictionaryFallbackEnabled]
+    let autoEnrichConfigured = autoEnrichUnmatchedWithAI && apiKeyStore.hasConfiguredKey
 
-    if isUnmatched && !isTargetSentence {
-      isLoadingCandidates = true
-    } else {
-      matchCandidates = []
-      isLoadingCandidates = false
+    let switchingVocabulary = referenceLoadTargetVocabId != targetVocabId
+    referenceLoadTargetVocabId = targetVocabId
+    var initialTransaction = Transaction()
+    initialTransaction.animation = nil
+    withTransaction(initialTransaction) {
+      if isUnmatched && !isTargetSentence {
+        isLoadingCandidates = true
+      } else {
+        matchCandidates = []
+        isLoadingCandidates = false
+      }
+      // 仅在切换到新词条时清空上一条词目的重内容，避免同词条刷新（匹配状态/AI 增强）闪空。
+      if switchingVocabulary {
+        cachedExtractableWords = []
+        lexiconReferences = []
+        relatedWords = []
+        phraseBreakdowns = []
+        systemDictionaryText = nil
+        cachedDictLines = []
+        cachedCollocations = []
+      }
     }
 
     referenceLoadTask = Task {
+      // 让选词与左栏滑块先完成首帧渲染，再启动系统词典 / 词库匹配等重负载。
+      await Task.yield()
+      guard !Task.isCancelled else { return }
+
+      let primaryContext = vocabulary.primaryCapture?.contextSentence
+      let contextSentence = primaryContext ?? targetWord
+      let captureSentences = sortedCaptures.compactMap(\.contextSentence)
+      let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors().filter(\.isEnabled)
+      let phraseTokens: [String]
+      if isTargetMultiWord {
+        phraseTokens = await Task.detached(priority: .userInitiated) {
+          CaptureFilterPipeline.extractContentEnglishWords(
+            from: targetWord,
+            contextSentence: primaryContext
+          )
+        }.value
+        guard !Task.isCancelled else { return }
+      } else {
+        phraseTokens = []
+      }
+
       let dictResult: String? = (isTargetSentence || !allowLocalDict) ? nil : await Task.detached(priority: .userInitiated) {
         Self.lookupSystemDictionary(for: targetWord)
       }.value
+      guard !Task.isCancelled else { return }
 
       let store = Storage.shared.lexiconStore
       let matcher = LexiconMatcher(store: store)
       var refs: [LexiconReferenceItem] = []
-      if !isTargetSentence {
-        for source in sources {
-          if let exact = try? await store.findExact(normalizedWord: normalizedKey, sourceId: source.id) {
+      if !isTargetSentence && !sources.isEmpty {
+        let batchLookups = try? await store.findExactBatch(
+          normalizedWords: [normalizedKey],
+          sourceIds: sources.map(\.id)
+        )
+        guard !Task.isCancelled else { return }
+        if let batchLookups {
+          for source in sources {
+            guard let exact = batchLookups.first(where: { $0.sourceId == source.id })?.entry else { continue }
             refs.append(LexiconReferenceItem(id: "\(source.id.uuidString)-\(exact.id)", sourceName: source.name, entry: exact))
           }
         }
@@ -91,6 +135,7 @@ extension VocabularyDetailPane {
         if let dictResult {
           let derivatives = Self.extractDictionaryDerivatives(from: dictResult)
           for deriv in derivatives {
+            guard !Task.isCancelled else { return }
             let key = deriv.lowercased()
             guard seenRelated.insert(key).inserted else { continue }
             for source in sources {
@@ -144,6 +189,7 @@ extension VocabularyDetailPane {
       var seenBreakdownKeys = Set<String>()
 
       for aiWord in savedAIWords {
+        guard !Task.isCancelled else { return }
         let key = aiWord.word.lowercased()
         guard seenBreakdownKeys.insert(key).inserted else { continue }
         let match = sources.isEmpty ? nil : (try? await matcher.match(
@@ -173,7 +219,7 @@ extension VocabularyDetailPane {
           surfaceForm: targetWord,
           normalizedWord: normalizedKey,
           lemma: nil,
-          inferredPartOfSpeech: vocabulary.partOfSpeech,
+          inferredPartOfSpeech: vocabularyPartOfSpeech,
           textKind: isTargetSentence ? .sentence : .phrase,
           contextSentence: contextSentence,
           contextStatus: .fullSentence,
@@ -181,7 +227,7 @@ extension VocabularyDetailPane {
           sourceAppBundleId: nil,
           sourceAppName: nil,
           sourceWindowTitle: nil,
-          capturedAt: vocabulary.createdAt
+          capturedAt: vocabularyCreatedAt
         )
         let extractedCandidates = CaptureFilterPipeline.extractVocabularyCandidates(
           from: synthetic,
@@ -189,6 +235,7 @@ extension VocabularyDetailPane {
         )
 
         for wordCand in extractedCandidates.prefix(40) {
+          guard !Task.isCancelled else { return }
           let loweredToken = wordCand.surfaceForm.lowercased()
           let candidateLemma = wordCand.lemma?.lowercased()
           if seenBreakdownKeys.contains(loweredToken) { continue }
@@ -276,8 +323,8 @@ extension VocabularyDetailPane {
       }
 
       var shouldAutoTranslateOffline = false
-      let shouldAutoEnrichAI = isUnmatched && !hasMeaning && vocabulary.aiEnrichedAt == nil
-        && autoEnrichUnmatchedWithAI && apiKeyStore.hasConfiguredKey
+      let shouldAutoEnrichAI = isUnmatched && !hasMeaning && vocabularyAIEnrichedAt == nil
+        && autoEnrichConfigured
       #if canImport(Translation)
       if #available(macOS 15.0, *), isUnmatched && !hasMeaning && isTargetMultiWord && !shouldAutoEnrichAI {
         let availability = LanguageAvailability()
@@ -312,6 +359,7 @@ extension VocabularyDetailPane {
         var transaction = Transaction()
         transaction.animation = nil
         withTransaction(transaction) {
+          cachedExtractableWords = phraseTokens
           systemDictionaryText = dictResult
           cachedDictLines = formattedDictLines
           cachedCollocations = computedCollocations

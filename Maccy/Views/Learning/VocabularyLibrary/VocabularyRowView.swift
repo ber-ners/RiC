@@ -12,6 +12,7 @@ struct VocabularyRowView: View {
   let vocabulary: Vocabulary
   let trailingMeta: String
   let isSelected: Bool
+  let selectionNamespace: Namespace.ID
 
   @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -36,6 +37,9 @@ struct VocabularyRowView: View {
     let primaryText = LearningTheme.primaryText(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
     let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let meaning = trimmedMeaning
+    let displayMeaning = meaning?.replacingOccurrences(of: "\n", with: " ")
+    let hoverAnimation = LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)
 
     VStack(alignment: .leading, spacing: 4) {
       HStack(alignment: .top, spacing: 6) {
@@ -51,7 +55,7 @@ struct VocabularyRowView: View {
             .foregroundStyle(accent)
             .padding(.top, 2)
             .accessibilityLabel("Mastered")
-        } else if vocabulary.aiEnrichedAt != nil && trimmedMeaning != nil {
+        } else if vocabulary.aiEnrichedAt != nil && meaning != nil {
           Image(systemName: "sparkles")
             .font(.system(size: 9.5, weight: .medium))
             .foregroundStyle(accent)
@@ -62,7 +66,7 @@ struct VocabularyRowView: View {
         Spacer(minLength: 4)
 
         HStack(spacing: 4) {
-          if trimmedMeaning == nil {
+          if meaning == nil {
             Circle()
               .fill(isSelected ? accent : LearningTheme.amber.opacity(0.85))
               .frame(width: 5, height: 5)
@@ -78,8 +82,8 @@ struct VocabularyRowView: View {
         .padding(.top, 2)
       }
 
-      if let meaning = trimmedMeaning {
-        Text(meaning.replacingOccurrences(of: "\n", with: " "))
+      if let displayMeaning {
+        Text(displayMeaning)
           .font(.caption)
           .foregroundStyle(secondaryText.opacity(isSelected ? 0.92 : 0.82))
           .lineLimit(2)
@@ -96,25 +100,24 @@ struct VocabularyRowView: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background {
       ZStack {
-        rowShape.fill(LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: true))
+        rowShape
+          .fill(LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: true))
           .opacity(isHovered && !isSelected ? 1 : 0)
+          .animation(hoverAnimation, value: isHovered)
 
-        rowShape.fill(selectedFill)
-          .overlay { rowShape.strokeBorder(selectedBorder, lineWidth: LearningTheme.thinBorderWidth + 0.5) }
-          .scaleEffect(isSelected || reduceMotion ? 1 : 0.975)
-          .opacity(isSelected ? 1 : 0)
+        if isSelected {
+          rowShape
+            .fill(selectedFill)
+            .overlay {
+              rowShape.strokeBorder(selectedBorder, lineWidth: LearningTheme.thinBorderWidth + 0.5)
+            }
+            .matchedGeometryEffect(id: "VocabularyRowSelectionPill", in: selectionNamespace)
+        }
       }
     }
     .contentShape(rowShape)
-    .animation(
-      LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion),
-      value: isHovered
-    )
-    .animation(
-      LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion),
-      value: isSelected
-    )
     .onHover { hovering in
+      guard hovering != isHovered else { return }
       isHovered = hovering
     }
   }

@@ -19,6 +19,8 @@ struct MenuBarPopoverView: View {
   @State private var repository = LearningRepository.shared
   @Default(.ignoreEvents) private var capturePaused
   @Default(.learningVisualStyle) private var visualStyle
+  @Default(.learningAccentHex) private var accentHex
+  @Default(.learningCustomAccentEnabled) private var customAccentEnabled
 
   @State private var lookupQuery: String = ""
   @State private var lookupResults: [(entry: LexiconEntry, sourceName: String)] = []
@@ -50,6 +52,16 @@ struct MenuBarPopoverView: View {
   @State private var recentCaptures: [Capture] = []
   @State private var hasEnabledLexicons: Bool = true
 
+  /// 强调色环境令牌：读取偏好确保切换主题强调色时 Popover 实时刷新。
+  private var currentAccentToken: LearningAccentToken {
+    _ = (accentHex, customAccentEnabled)
+    return LearningAccentToken(
+      hex: accentHex,
+      isCustomEnabled: customAccentEnabled,
+      isLightCanvas: !visualStyle.isDarkCanvas
+    )
+  }
+
   /// 合并短窗口内的多次失效通知，避免连续提交时重复执行有界读取。
   private func schedulePopoverReload() {
     reloadTask?.cancel()
@@ -69,13 +81,10 @@ struct MenuBarPopoverView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      VStack(spacing: 10) {
-        captureControls
-        lookupField
-      }
-      .padding(.horizontal, Self.horizontalInset)
-      .padding(.vertical, 12)
-      .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.025))
+      lookupField
+        .padding(.horizontal, Self.horizontalInset)
+        .padding(.vertical, 12)
+        .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.025))
 
       Rectangle()
         .fill(LearningTheme.hairline(for: visualStyle))
@@ -83,20 +92,26 @@ struct MenuBarPopoverView: View {
 
       ScrollView {
         VStack(alignment: .leading, spacing: 10) {
-          if let error = repository.persistenceError ?? StudyTimeTracker.shared.persistenceError {
-            LearningBanner(kind: .warning, message: error)
-          }
-          if let warning = Storage.shared.databaseRecoveryWarning {
-            LearningBanner(kind: .warning, message: warning)
-          }
+          Group {
+            if let error = repository.persistenceError ?? StudyTimeTracker.shared.persistenceError {
+              LearningBanner(kind: .warning, message: error)
+            }
+            if let warning = Storage.shared.databaseRecoveryWarning {
+              LearningBanner(kind: .warning, message: warning)
+            }
 
-          if let feedback = statusMessage ?? (coordinator.isShowingTransientFeedback ? coordinator.lastCaptureBanner : nil) {
-            LearningBanner(kind: .success, message: feedback)
+            if let feedback = statusMessage ?? (coordinator.isShowingTransientFeedback ? coordinator.lastCaptureBanner : nil) {
+              LearningBanner(kind: .success, message: feedback)
+                .transition(.opacity)
+            }
           }
+          .animation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion), value: statusMessage)
+          .animation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion), value: coordinator.isShowingTransientFeedback)
 
           if hasLookupQuery {
             lookupSection
           } else {
+            captureStatusSection
             overview
             if !hasEnabledLexicons {
               lexiconLink
@@ -106,12 +121,11 @@ struct MenuBarPopoverView: View {
         }
         .frame(width: Self.panelWidth - Self.horizontalInset * 2, alignment: .leading)
         .padding(.horizontal, Self.horizontalInset)
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
       }
       .scrollIndicators(.hidden)
       .frame(width: Self.panelWidth, alignment: .leading)
       .clipped()
-      .id(hasLookupQuery)
 
       Rectangle()
         .fill(LearningTheme.hairline(for: visualStyle))
@@ -121,13 +135,17 @@ struct MenuBarPopoverView: View {
         .padding(.horizontal, Self.horizontalInset)
         .padding(.vertical, 10)
     }
-    .animation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion), value: statusMessage)
-    .animation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion), value: coordinator.isShowingTransientFeedback)
-    .animation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion), value: hasLookupQuery)
-    .animation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion), value: showSentenceField)
     .frame(width: Self.panelWidth, height: 430)
-    .background(LearningCanvasBackdrop(style: visualStyle))
+    .background {
+      if visualStyle.isGlassAmbient {
+        // Popover 是独立窗口：仅保留单层 `.popover` 背后模糊，避免嵌套窗口级模糊掉帧。
+        MarginLayeredGlassBackground(layer: .popover)
+      } else {
+        LearningCanvasBackdrop(style: visualStyle)
+      }
+    }
     .environment(\.learningVisualStyle, visualStyle)
+    .environment(\.learningAccentToken, currentAccentToken)
     .tint(LearningTheme.primaryAccent(for: visualStyle))
     .accentColor(LearningTheme.primaryAccent(for: visualStyle))
     .preferredColorScheme(visualStyle.preferredColorScheme)
@@ -161,29 +179,43 @@ struct MenuBarPopoverView: View {
     }
   }
 
-  private var captureControls: some View {
-    HStack(spacing: 7) {
-      HStack(spacing: 6) {
+  private var captureStatusSection: some View {
+    let statusTint = capturePaused ? LearningTheme.amber : LearningTheme.pomodoroGreen
+    let statusText = capturePaused
+      ? NSLocalizedString("Paused", comment: "")
+      : NSLocalizedString("Capturing", comment: "")
+    let statusDetail = capturePaused
+      ? NSLocalizedString("Selections stay untouched until you resume.", comment: "")
+      : NSLocalizedString("Selected text is collected quietly.", comment: "")
+    let switchLabel = capturePaused
+      ? NSLocalizedString("Resume Quiet Capture", comment: "")
+      : NSLocalizedString("Pause Quiet Capture", comment: "")
+    let shape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
+
+    return HStack(spacing: 10) {
+      ZStack {
+        if !capturePaused {
+          Circle()
+            .stroke(statusTint.opacity(0.32), lineWidth: 1.25)
+            .frame(width: 16, height: 16)
+        }
         Circle()
-          .fill(capturePaused ? LearningTheme.amber : LearningTheme.pomodoroGreen)
+          .fill(statusTint)
           .frame(width: 7, height: 7)
-          .shadow(
-            color: (capturePaused ? LearningTheme.amber : LearningTheme.pomodoroGreen).opacity(0.45),
-            radius: 2.5
-          )
-        Text("RiC")
-          .font(.system(size: 14, weight: .bold, design: .rounded))
+      }
+      .frame(width: 16, height: 16)
+
+      VStack(alignment: .leading, spacing: 1) {
+        Text(statusText)
+          .font(.caption.weight(.semibold))
           .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+        Text(statusDetail)
+          .font(.caption2)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          .lineLimit(1)
       }
 
-      SubtleTagPill(
-        capturePaused ? NSLocalizedString("Paused", comment: "") : NSLocalizedString("Capturing", comment: ""),
-        tint: capturePaused ? LearningTheme.amber : LearningTheme.pomodoroGreen
-      )
-
-      Spacer()
-
-      KeycapBadge("⌘⇧L")
+      Spacer(minLength: 6)
 
       Toggle("", isOn: Binding(
         get: { !capturePaused },
@@ -192,15 +224,25 @@ struct MenuBarPopoverView: View {
       .labelsHidden()
       .toggleStyle(.switch)
       .controlSize(.mini)
-      .tint(LearningTheme.primaryAccent(for: visualStyle))
-      .accessibilityLabel(capturePaused ? "Resume Quiet Capture" : "Pause Quiet Capture")
+      .tint(statusTint)
+      .accessibilityLabel(switchLabel)
+      .accessibilityValue(statusText)
       .accessibilityIdentifier("capture-pause-switch")
     }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+    .background(shape.fill(LearningTheme.nestedSurfaceFill(for: visualStyle)))
+    .overlay(
+      shape.strokeBorder(
+        LearningTheme.nestedSurfaceBorder(for: visualStyle),
+        lineWidth: LearningTheme.thinBorderWidth
+      )
+    )
   }
 
   private var lookupField: some View {
     VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 6) {
+      HStack(spacing: 8) {
         LearningSearchField(
           placeholder: NSLocalizedString("Look up or collect an English word…", comment: ""),
           text: $lookupQuery,
@@ -218,12 +260,18 @@ struct MenuBarPopoverView: View {
               .font(.caption)
           }
           .buttonStyle(LearningGlassPillButtonStyle())
-          .accessibilityLabel(showSentenceField ? "Hide Sentence Input" : "Add Original Sentence")
+          .accessibilityLabel(NSLocalizedString(showSentenceField ? "Hide Sentence Input" : "Add Original Sentence", comment: ""))
 
           let isMultiWord = lookupQuery.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: \.isWhitespace).count >= 2
           let autoSplitEnabled = Defaults[.autoExtractWordsFromPhrases]
-          Button(isMultiWord ? (autoSplitEnabled ? "Extract & Collect" : "Collect Full Sentence") : "Collect") {
+          let collectTitle = NSLocalizedString(
+            isMultiWord
+              ? (autoSplitEnabled ? "Extract & Collect" : "Collect Full Sentence")
+              : "Collect",
+            comment: ""
+          )
+          Button(collectTitle) {
             quickAddCurrentQuery()
           }
           .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: 8))
@@ -245,9 +293,10 @@ struct MenuBarPopoverView: View {
               lineWidth: LearningTheme.thinBorderWidth
             )
           )
-          .transition(.opacity.combined(with: .move(edge: .top)))
+          .transition(.opacity)
       }
     }
+    .animation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion), value: showSentenceField)
   }
 
   private var overview: some View {
@@ -266,7 +315,7 @@ struct MenuBarPopoverView: View {
         Image(systemName: "books.vertical.fill")
           .font(.caption)
           .foregroundStyle(LearningTheme.softBlue)
-        Text("Enable Local Lexicon")
+        Text(NSLocalizedString("Enable Local Lexicon", comment: ""))
           .font(.caption)
         Spacer()
         Image(systemName: "chevron.right")
@@ -292,11 +341,11 @@ struct MenuBarPopoverView: View {
       sectionTitle(NSLocalizedString("Lexicon Match", comment: ""))
 
       if isLookingUp {
-        Text("Looking up…")
+        Text(NSLocalizedString("Looking up…", comment: ""))
           .font(.caption)
           .foregroundStyle(.secondary)
       } else if lookupResults.isEmpty {
-        Text("No match — collect directly")
+        Text(NSLocalizedString("No match — collect directly", comment: ""))
           .font(.caption)
           .foregroundStyle(.secondary)
         if !hasEnabledLexicons {
@@ -320,7 +369,9 @@ struct MenuBarPopoverView: View {
       sectionTitle(NSLocalizedString("Recent Captures", comment: ""))
 
       if recentCaptures.isEmpty {
-        Text(capturePaused ? "Capture paused" : "Nothing captured yet")
+        Text(verbatim: capturePaused
+          ? NSLocalizedString("Capture paused", comment: "")
+          : NSLocalizedString("Nothing captured yet", comment: ""))
           .font(.caption)
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -344,16 +395,29 @@ struct MenuBarPopoverView: View {
       Button {
         onOpenMainWindow()
       } label: {
-        Label("Open Learning Window", systemImage: "book")
+        Label(NSLocalizedString("Open Learning Window", comment: ""), systemImage: "book")
           .font(.caption.weight(.semibold))
       }
       .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: 8))
       .accessibilityIdentifier("open-learning-window")
 
       if stats.due > 0 {
-        Button("Start Review", action: onOpenReview)
-          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.accent))
-          .accessibilityLabel(String(format: "Start Review — %@ words due", String(describing: stats.due)))
+        Button {
+          onOpenReview()
+        } label: {
+          HStack(spacing: 5) {
+            Text(NSLocalizedString("Start Review", comment: ""))
+            Text(verbatim: "\(stats.due)")
+              .font(.caption2.weight(.semibold).monospacedDigit())
+              .padding(.horizontal, 5)
+              .padding(.vertical, 1)
+              .background(
+                Capsule().fill(LearningTheme.accent.opacity(0.16))
+              )
+          }
+        }
+        .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.accent))
+        .accessibilityLabel(String(format: NSLocalizedString("Start Review — %@ words due", comment: ""), String(describing: stats.due)))
       }
 
       Spacer(minLength: 0)
@@ -364,7 +428,7 @@ struct MenuBarPopoverView: View {
         Image(systemName: "gearshape")
       }
       .buttonStyle(LearningGlassPillButtonStyle())
-      .accessibilityLabel("Preferences")
+      .accessibilityLabel(NSLocalizedString("Preferences", comment: ""))
 
       Button {
         onQuit()
@@ -372,7 +436,7 @@ struct MenuBarPopoverView: View {
         Image(systemName: "power")
       }
       .buttonStyle(LearningGlassPillButtonStyle())
-      .accessibilityLabel("Quit RiC")
+      .accessibilityLabel(NSLocalizedString("Quit RiC", comment: ""))
     }
   }
 
@@ -452,7 +516,7 @@ struct MenuBarPopoverView: View {
       matchResult: match
     )
     guard repository.persistenceError == nil else { return }
-    showTransientStatus(String(format: "Collected: %@ [%@]", String(describing: entry.word), String(describing: sourceName)))
+    showTransientStatus(String(format: NSLocalizedString("Collected: %@ [%@]", comment: ""), String(describing: entry.word), String(describing: sourceName)))
     lookupQuery = ""
     optionalSentence = ""
     lookupResults = []
@@ -506,7 +570,7 @@ struct MenuBarPopoverView: View {
           }
           let preview = saved.prefix(3).map(\.displayWord).joined(separator: ", ")
           let more = saved.count > 3 ? NSLocalizedString(" etc.", comment: "") : ""
-          showTransientStatus(String(format: "%@ words extracted and collected: %@%@", String(describing: saved.count), String(describing: preview), String(describing: more)))
+          showTransientStatus(String(format: NSLocalizedString("%@ words extracted and collected: %@%@", comment: ""), String(describing: saved.count), String(describing: preview), String(describing: more)))
           clearQuickAddInput(ifMatching: trimmed)
           return
         }
@@ -525,7 +589,7 @@ struct MenuBarPopoverView: View {
       )
       guard repository.persistenceError == nil else { return }
       let tag = match.map { " [\($0.sourceName)]" } ?? NSLocalizedString("[No lexicon match]", comment: "")
-      showTransientStatus(String(format: "Collected: %@%@", String(describing: vocabulary.displayWord), String(describing: tag)))
+      showTransientStatus(String(format: NSLocalizedString("Collected: %@%@", comment: ""), String(describing: vocabulary.displayWord), String(describing: tag)))
       clearQuickAddInput(ifMatching: trimmed)
     }
   }
@@ -637,7 +701,7 @@ private struct LookupResultPopoverRow: View {
             .lineLimit(1)
             .layoutPriority(1)
           if let phonetic = entry.phonetic, !phonetic.isEmpty {
-            Text("/\(phonetic)/")
+            Text(verbatim: "/\(phonetic)/")
               .font(.caption2)
               .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               .lineLimit(1)
@@ -663,7 +727,7 @@ private struct LookupResultPopoverRow: View {
           .contentShape(Rectangle())
       }
       .buttonStyle(MarginPressButtonStyle(scale: 0.9, opacity: 0.85))
-      .accessibilityLabel(String(format: "Collect %@", String(describing: entry.word)))
+      .accessibilityLabel(String(format: NSLocalizedString("Collect %@", comment: ""), String(describing: entry.word)))
     }
     .padding(.vertical, 6)
     .padding(.horizontal, 8)

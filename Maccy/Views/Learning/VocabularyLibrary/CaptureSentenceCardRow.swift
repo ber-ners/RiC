@@ -155,20 +155,7 @@ struct CaptureSentenceCardRow: View {
         .accessibilityLabel("Delete This Sentence")
       }
     }
-    .padding(12)
-    .background(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(LearningTheme.nestedSurfaceFill(for: visualStyle, isHovered: isHovered))
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .strokeBorder(
-          isHovered
-            ? LearningTheme.sectionAccent(for: visualStyle).opacity(0.35)
-            : LearningTheme.nestedSurfaceBorder(for: visualStyle),
-          lineWidth: LearningTheme.thinBorderWidth
-        )
-    )
+    .padding(.vertical, 11)
     .onHover { hovering in
       withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
         isHovered = hovering

@@ -9,10 +9,15 @@ import Translation
 // MARK: - Draggable Split Column Container & Divider
 
 struct VocabularySplitContainer<Left: View, Right: View>: View {
-  @ViewBuilder let left: () -> Left
-  @ViewBuilder let right: () -> Right
+  let left: Left
+  let right: Right
 
   @State var listColumnWidth: CGFloat = 330
+
+  init(@ViewBuilder left: () -> Left, @ViewBuilder right: () -> Right) {
+    self.left = left()
+    self.right = right()
+  }
 
   var body: some View {
     GeometryReader { proxy in
@@ -20,7 +25,7 @@ struct VocabularySplitContainer<Left: View, Right: View>: View {
       let clampedListWidth = min(max(listColumnWidth, 265), maxAllowedListWidth)
 
       HStack(spacing: 0) {
-        left()
+        left
           .frame(width: clampedListWidth)
           .frame(maxHeight: .infinity)
 
@@ -31,7 +36,7 @@ struct VocabularySplitContainer<Left: View, Right: View>: View {
           defaultWidth: 330
         )
 
-        right()
+        right
           .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
       }
     }
@@ -52,9 +57,6 @@ struct SplitColumnDivider: View {
   private var dividerColor: Color {
     if isHovering || dragStartWidth != nil {
       return LearningTheme.sectionAccent(for: visualStyle).opacity(0.55)
-    }
-    if visualStyle.isGlassAmbient {
-      return LearningTheme.hairline(for: visualStyle).opacity(0.75)
     }
     return LearningTheme.columnSeparatorColor(for: visualStyle)
   }
@@ -91,7 +93,13 @@ struct SplitColumnDivider: View {
             dragStartWidth = base
           }
           let proposed = base + value.translation.width
-          width = min(max(proposed, minWidth), maxWidth)
+          let clamped = min(max(proposed, minWidth), maxWidth)
+          guard clamped != width else { return }
+          var transaction = Transaction()
+          transaction.animation = nil
+          withTransaction(transaction) {
+            width = clamped
+          }
         }
         .onEnded { _ in
           dragStartWidth = nil

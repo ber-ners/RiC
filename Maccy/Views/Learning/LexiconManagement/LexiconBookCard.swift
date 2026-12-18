@@ -5,9 +5,8 @@ import UniformTypeIdentifiers
 // MARK: - 液态玻璃分段卡片书主题
 
 struct SplitBookTheme {
-  // 书卡的设计基准尺寸：列宽变化时整卡等比缩放，保持 204:210 的比例。
-  static let cardDesignWidth: CGFloat = 204
-  static let cardDesignHeight: CGFloat = 210
+  // 书封区域固定宽高比，卡片其余部分随网格列宽自适应排布，不做整卡缩放。
+  static let coverAspectRatio: CGFloat = 204.0 / 112.0
 
   let top: Color
   let bottom: Color
@@ -175,14 +174,8 @@ struct LexiconBookCard: View {
   }
 
   var body: some View {
-    GeometryReader { proxy in
-      let scale = proxy.size.width / SplitBookTheme.cardDesignWidth
-      cardContent
-        .frame(width: SplitBookTheme.cardDesignWidth, height: SplitBookTheme.cardDesignHeight)
-        .scaleEffect(scale, anchor: .topLeading)
-    }
-    .aspectRatio(SplitBookTheme.cardDesignWidth / SplitBookTheme.cardDesignHeight, contentMode: .fit)
-    .frame(maxWidth: .infinity)
+    cardContent
+      .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var cardContent: some View {
@@ -284,13 +277,13 @@ struct LexiconBookCard: View {
           Spacer()
         }
       }
-      .frame(height: 112)
+      .aspectRatio(SplitBookTheme.coverAspectRatio, contentMode: .fit)
       .clipped()
       .saturation(source.isEnabled || isDailyWordbook ? 1.0 : 0.15)
       .opacity(source.isEnabled || isDailyWordbook ? 1.0 : 0.72)
 
       // 下半部分：液态磨砂卡片区（标题 + 词数 + 内嵌开关）
-      VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 10) {
         VStack(alignment: .leading, spacing: 2) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(primaryTitle)
@@ -301,7 +294,7 @@ struct LexiconBookCard: View {
             Text(source.entryCount.formatted())
               .font(.caption2.monospacedDigit())
               .foregroundStyle(.secondary)
-              .accessibilityLabel(String(format: "%@ entries", String(describing: source.entryCount.formatted())))
+              .accessibilityLabel(String(format: NSLocalizedString("%@ entries", comment: ""), String(describing: source.entryCount.formatted())))
           }
 
           if let secondarySubtitle {
@@ -318,8 +311,6 @@ struct LexiconBookCard: View {
               .disabled(isBusy)
           }
         }
-
-        Spacer(minLength: 10)
 
         HStack(alignment: .center, spacing: 6) {
           if isDailyWordbook, let onStartWordbook {
@@ -357,11 +348,13 @@ struct LexiconBookCard: View {
       }
       .padding(.horizontal, 14)
       .padding(.vertical, 12)
-      .frame(height: 98, alignment: .leading)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background {
-        // 书架是 LazyVGrid：使用 Margin 静态表面，避免实时材质采样。
-        Rectangle().fill(LearningTheme.surfaceCardFill(for: visualStyle))
+        // 书架是 LazyVGrid：使用 Margin 静态表面，hover 仅叠加极轻嵌套提亮，避免实时材质采样。
+        ZStack {
+          Rectangle().fill(LearningTheme.surfaceCardFill(for: visualStyle))
+          Rectangle().fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.045 : 0))
+        }
       }
       .overlay(alignment: .top) {
         Rectangle()
@@ -379,14 +372,12 @@ struct LexiconBookCard: View {
           lineWidth: isDailyWordbook ? 1.2 : LearningTheme.hairlineWidth
         )
     )
-    // 固定投影参数：hover 只改描边与位移，避免动画期间重绘阴影离屏缓存。
     .shadow(
-      color: LearningTheme.cardShadowColor(for: visualStyle),
-      radius: 6,
+      color: LearningTheme.cardShadowColor(for: visualStyle, isHovered: isHovered),
+      radius: isHovered ? 8 : 6,
       x: 0,
-      y: 2
+      y: isHovered ? 3 : 2
     )
-    .offset(y: isHovered ? -2 : 0)
     .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
     .onHover { hovering in
       isHovered = hovering

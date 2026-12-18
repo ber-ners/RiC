@@ -3,17 +3,17 @@ import Defaults
 import SwiftUI
 
 enum StatisticsActivityPeriod: String, CaseIterable, Identifiable {
-  case today
-  case month
-  case lastSevenDays
+  case today = "today"
+  case month = "month"
+  case lastSevenDays = "lastSevenDays"
 
   var id: String { rawValue }
 
   var displayName: String {
     switch self {
-    case .today: return "Today"
-    case .month: return "Month"
-    case .lastSevenDays: return "7 Days"
+    case .today: return NSLocalizedString("Today", comment: "")
+    case .month: return NSLocalizedString("Month", comment: "")
+    case .lastSevenDays: return NSLocalizedString("7 Days", comment: "")
     }
   }
 
@@ -185,7 +185,6 @@ struct StatisticsRingSidebar: View {
         }
         StatisticsRingStudyDuration(baseSeconds: studySeconds, periodStart: periodStart)
       }
-      .animation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion), value: period)
     }
     .padding(14)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -216,15 +215,13 @@ struct StatisticsRingSidebar: View {
             style: FillStyle(eoFill: true)
           )
           .opacity(dimmed ? 0.34 : 1)
-          .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: dimmed)
       }
 
       VStack(spacing: 2) {
-        MarginNumericText(
-          value: totalValue,
-          font: .system(size: 20, weight: .bold, design: .rounded).monospacedDigit(),
-          color: LearningTheme.primaryText(for: visualStyle)
-        )
+        // 环心数字随 hover 频繁切换，直接刷新文本不做数字翻牌动画，避免悬停期间持续离屏合成。
+        Text("\(totalValue)")
+          .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         if let active {
           Text(active.label)
             .font(.caption2.weight(.semibold))
@@ -250,13 +247,14 @@ struct StatisticsRingSidebar: View {
       case .ended: hit = nil
       }
       if chartHoverID != hit {
-        chartHoverID = hit
+        withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+          chartHoverID = hit
+        }
       }
     }
     .gesture(SpatialTapGesture().onEnded { value in
       togglePin(data.sliceID(at: value.location))
     })
-    // 周期切换的动画由分段控件的 withAnimation 显式提供，不再叠加 value 动画后用 transaction 取消。
   }
 
   func legendButton(_ slice: RingSlice, isSelected: Bool) -> some View {
@@ -274,7 +272,6 @@ struct StatisticsRingSidebar: View {
           .lineLimit(1)
         Spacer(minLength: 2)
         Text(slice.count.formatted())
-          .contentTransition(.numericText(value: Double(slice.count)))
           .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
           .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           .lineLimit(1)
@@ -329,11 +326,11 @@ struct StatisticsRingStudyDuration: View {
     let pillShape = RoundedRectangle(cornerRadius: 7, style: .continuous)
 
     HStack(spacing: 4) {
-      Text("Study Duration")
+      Text(NSLocalizedString("Study Duration", comment: ""))
         .foregroundStyle(.secondary)
       Spacer(minLength: 0)
+      // 1Hz 实时时长直接刷新文本，不做每秒数字过渡动画。
       Text(StatisticsDashboardView.formatDurationText(seconds: total))
-        .contentTransition(.numericText(value: Double(total)))
         .fontWeight(.semibold)
         .monospacedDigit()
     }

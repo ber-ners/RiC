@@ -28,12 +28,17 @@ struct ReviewSessionView: View {
   @State var retriedVocabularyIDs: Set<UUID> = []
   @State var dailyLimitDeferredCount = 0
   @State var isRevealed: Bool = false
-  @State var cardStartTime: Date = .now
   @State var sessionReviewedCount: Int = 0
-  /// 切卡动画期间暂缓重排队列，避免评分落盘引发的 plan 更新打断动画。
-  @State var isCardTransitioning: Bool = false
-  @State var pendingDailyPlan: DailyReviewPlan?
-  @State var cardTransitionTask: Task<Void, Never>?
+  @State var sessionMasteredCount: Int = 0
+  /// 评分/掌握操作的撤销栈（LIFO），支持连续 ⌘Z。
+  @State var undoStack: [ReviewUndoEntry] = []
+  /// 最近一次切卡的退场语义，驱动卡片过渡与补位方向。
+  @State var lastExitSemantic: ReviewCardExitSemantic = .advance
+  /// 非渲染运行时状态（切卡过渡标记、撤销保护身份、计时起点、笔记防抖任务），
+  /// 放入普通引用类型避免高频写入触发整页 body 重算。
+  @State var runtime = ReviewSessionRuntime()
+  /// 评分反馈胶囊隔离控制器：仅反馈胶囊自身观察显示/隐藏。
+  @State var feedbackController = ReviewFeedbackController()
   @State var wordbookState: LearningRepository.TodayWordbookQueueState? = nil
   @State var activeProgress: LearningRepository.WordbookProgress? = nil
   @State var wordbookCompletedInSession: Int = 0
@@ -44,8 +49,6 @@ struct ReviewSessionView: View {
   @State var showNoteEditor: Bool = false
   @State var isNoteSectionHovered: Bool = false
   @State var noteDraft: String = ""
-  @State var syncedNoteItemId: String?
-  @State var noteSaveTask: Task<Void, Never>?
   @FocusState var isNoteFocused: Bool
 
   var scheduler: FSRSScheduler {
@@ -68,13 +71,20 @@ struct ReviewSessionView: View {
     self.onRefreshDailyReview = onRefreshDailyReview
   }
 
-  var hasActiveWordbook: Bool {
-    activeWordbookId != nil && repository.wordbookService.activeWordbookSource() != nil
+  /// 笔记输入框或词书设置浮层打开时，禁用复习评分/撤销快捷键，避免输入被当作操作。
+  var areReviewShortcutsEnabled: Bool {
+    !isNoteFocused && !showWordbookSettings
   }
 
   var currentItem: ReviewQueueItem? {
     guard currentIndex >= 0, currentIndex < queue.count else { return nil }
     return queue[currentIndex]
+  }
+
+  /// 卡片视图身份：同一词条被 Again 重新入队后也拥有独立出现身份，确保切卡过渡不残留旧内容。
+  var currentCardIdentity: String? {
+    guard let item = currentItem else { return nil }
+    return "\(item.id)#\(currentIndex)"
   }
 
   var progressFraction: Double {
@@ -127,10 +137,12 @@ struct ReviewSessionView: View {
   }
 
   var body: some View {
+    // 词书来源只查询一次，避免 body 与顶栏多次触发 SwiftData 全量词库抓取。
+    let activeBook = scope == .wordbook ? repository.wordbookService.activeWordbookSource() : nil
     VStack(spacing: 0) {
-      topControlBar
+      topControlBar(activeBook: activeBook)
 
-      if scope == .wordbook && !hasActiveWordbook {
+      if scope == .wordbook && activeBook == nil {
         ContentUnavailableView {
           Label("Choose a Wordbook", systemImage: "book.pages")
         } actions: {
@@ -144,14 +156,24 @@ struct ReviewSessionView: View {
         ProgressView(queueLoadingLabel)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if let item = currentItem {
-        // 保持卡片子树身份稳定，避免每张卡都重建 ViewThatFits / 玻璃材质层。
-        // 卡片切换改用 withAnimation 驱动的原地更新与轻量不透明度过渡。
-        reviewStage(for: item)
-          .transition(.opacity)
+        // 以稳定的卡片身份 + 明确的过渡容器驱动切卡，避免内容闪烁或旧卡片残留。
+        ZStack {
+          reviewStage(for: item)
+            .id("\(item.id)#\(currentIndex)")
+            .transition(ReviewCardTransition(semantic: lastExitSemantic, reduceMotion: reduceMotion))
+        }
       } else {
         completionStage
-          .transition(.opacity)
+          .id("review-completion")
+          .transition(
+            reduceMotion
+              ? AnyTransition.opacity
+              : AnyTransition.opacity.combined(with: .scale(scale: 0.985))
+          )
       }
+    }
+    .overlay(alignment: .bottom) {
+      ReviewRatingFeedbackOverlay(controller: feedbackController)
     }
     .onAppear {
       loadQueue()
@@ -171,8 +193,10 @@ struct ReviewSessionView: View {
     .onDisappear {
       queueLoadTask?.cancel()
       queueLoadTask = nil
-      cardTransitionTask?.cancel()
-      cardTransitionTask = nil
+      runtime.cardTransitionToken &+= 1
+      runtime.isCardTransitioning = false
+      runtime.pendingDailyPlan = nil
+      feedbackController.cancel()
       flushNoteImmediately()
       repository.flushDeferredReviewSave()
       speech.stop()
@@ -207,9 +231,9 @@ struct ReviewSessionView: View {
 
   // MARK: - Top Control Bar & Hairline Progress
 
-  var topControlBar: some View {
+  func topControlBar(activeBook: LexiconSource?) -> some View {
     VStack(spacing: 8) {
-      if scope == .wordbook, let book = repository.wordbookService.activeWordbookSource() {
+      if scope == .wordbook, let book = activeBook {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
           Label("Daily Wordbook", systemImage: "book.closed.fill")
             .font(.caption.weight(.semibold))
@@ -235,7 +259,7 @@ struct ReviewSessionView: View {
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
             .lineLimit(1)
-        } else if hasActiveWordbook {
+        } else if scope == .wordbook && activeBook != nil {
           Text(wordbookCompactProgressLabel)
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
@@ -243,6 +267,25 @@ struct ReviewSessionView: View {
         }
 
         Spacer(minLength: 8)
+
+        Button {
+          undoLastReview()
+        } label: {
+          HStack(spacing: 4) {
+            Image(systemName: "arrow.uturn.backward")
+              .font(.caption)
+            Text("Undo")
+            KeycapBadge("⌘Z")
+          }
+          .padding(.horizontal, 2)
+          .padding(.vertical, 1)
+        }
+        .buttonStyle(LearningGlassPillButtonStyle())
+        .keyboardShortcut(areReviewShortcutsEnabled ? KeyboardShortcut("z", modifiers: .command) : nil)
+        .disabled(undoStack.isEmpty)
+        .help(NSLocalizedString("Undo Last Rating", comment: ""))
+        .accessibilityLabel(NSLocalizedString("Undo Last Rating", comment: ""))
+        .opacity(undoStack.isEmpty ? 0.45 : 1)
 
         if scope == .dailyCapture {
           HStack(spacing: 8) {
@@ -385,15 +428,23 @@ struct ReviewSessionView: View {
 
   private var dailyReviewSummary: some View {
     let remaining = queue.dropFirst(currentIndex)
-    let firstReviewCount = remaining.count(where: { item in
-      guard case .vocabulary(let vocabulary) = item else { return false }
-      return vocabulary.resolvedFSRSState == .new && !retriedVocabularyIDs.contains(vocabulary.id)
-    })
-    let retryCount = remaining.count(where: { item in
-      guard case .vocabulary(let vocabulary) = item else { return false }
-      return retriedVocabularyIDs.contains(vocabulary.id)
-    })
-    let dueCount = remaining.count - firstReviewCount - retryCount
+    var firstReviewCount = 0
+    var retryCount = 0
+    var dueCount = 0
+    // 单次遍历统计三类数量，避免每次 body 对剩余队列扫描三遍。
+    for item in remaining {
+      guard case .vocabulary(let vocabulary) = item else {
+        dueCount += 1
+        continue
+      }
+      if retriedVocabularyIDs.contains(vocabulary.id) {
+        retryCount += 1
+      } else if vocabulary.resolvedFSRSState == .new {
+        firstReviewCount += 1
+      } else {
+        dueCount += 1
+      }
+    }
 
     return HStack(spacing: 10) {
       Text(String(format: "%@ words due for review", String(describing: dueCount)))
@@ -460,7 +511,7 @@ struct ReviewSessionView: View {
       syncNoteDraft(for: item)
       autoSpeakWordIfEnabled(for: item)
     }
-    // 卡片子树不再按索引重建，改用 id 变化驱动自动朗读。
+    // 卡片身份变化时驱动自动朗读。
     .onChange(of: item.id) { _, _ in
       autoSpeakWordIfEnabled(for: item)
     }
@@ -478,32 +529,19 @@ struct ReviewSessionView: View {
       sentenceText: sentenceText,
       hasSentence: hasSentence
     )
-
-    // ViewThatFits 会为每个候选分支各构建一次整张卡片（含按钮与富文本），切卡时重复开销明显。
-    // 这里用轻量估算直接选定布局，卡片内容只构建一次。
-    let sentenceLines = max(1, (sentenceText?.count ?? 0) / 64)
-    let estimatedHeight: CGFloat = 150
-      + (hasSentence ? CGFloat(42 + sentenceLines * 20) : 0)
-      + (isRevealed ? 210 : 0)
-    let needsScroll = estimatedHeight > maxInnerHeight
-
-    return Group {
-      if needsScroll {
-        ScrollView(.vertical, showsIndicators: false) {
-          content
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-        }
-        .scrollIndicators(.hidden)
-        .frame(height: maxInnerHeight)
-      } else {
-        content
-          .frame(minHeight: min(196, maxInnerHeight), alignment: .topLeading)
-          .fixedSize(horizontal: false, vertical: true)
-          .frame(maxHeight: maxInnerHeight)
-      }
+    // 单一滚动容器：短内容按自然高度收缩（不可滚动、无回弹），超长内容自动封顶到可视高度并可滚动。
+    // 不再依赖首帧测高后切换 ScrollView 分支，避免测高回传触发二次重排与整卡跳变。
+    return ScrollView(.vertical) {
+      content
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(minHeight: min(196, maxInnerHeight), alignment: .topLeading)
     }
+    .scrollIndicators(.never)
+    .scrollBounceBehavior(.basedOnSize)
+    .frame(maxWidth: maxInnerHeight, alignment: .topLeading)
+    .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .frame(maxHeight: maxInnerHeight)
     .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: innerPadding)
   }
 
@@ -636,58 +674,126 @@ struct ReviewSessionView: View {
       }
 
       if isRevealed {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
           Rectangle()
             .fill(LearningTheme.hairline(for: visualStyle))
             .frame(height: LearningTheme.thinBorderWidth)
             .padding(.top, 2)
 
-          // 音标 + 词库来源
-          if (item.phonetic?.isEmpty == false) || item.lexiconName != nil {
-            HStack(spacing: 8) {
-              if let phonetic = item.phonetic, !phonetic.isEmpty {
-                Text("/\(phonetic)/")
-                  .font(.subheadline)
+          // 第一层：核心释义（Margin 语义分段标题 + 真实释义）
+          ReviewStaggeredReveal(delay: 0, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+            VStack(alignment: .leading, spacing: 7) {
+              revealSectionLabel(
+                NSLocalizedString("Core Meaning", comment: ""),
+                systemImage: "text.book.closed",
+                tint: LearningTheme.sectionAccent(for: visualStyle)
+              )
+
+              if let meaning = item.meaning?.trimmingCharacters(in: .whitespacesAndNewlines), !meaning.isEmpty {
+                if case .wordbook = item {
+                  Text("Wordbook Definition")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                }
+                FormattedMeaningText(meaning: meaning, font: .body, lineSpacing: 4)
+              } else {
+                Text("No definition yet.")
+                  .font(.callout)
                   .foregroundStyle(.secondary)
-                  .textSelection(.enabled)
-              }
-              if let lexicon = item.lexiconName {
-                SubtleTagPill(lexicon, tint: LearningTheme.accent)
               }
             }
           }
 
-          // 中文释义
-          if let meaning = item.meaning?.trimmingCharacters(in: .whitespacesAndNewlines), !meaning.isEmpty {
-            if case .wordbook = item {
-              Text("Wordbook Definition")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+          // 第二层：音标与词库来源
+          if (item.phonetic?.isEmpty == false) || item.lexiconName != nil {
+            ReviewStaggeredReveal(delay: 0.03, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+              VStack(alignment: .leading, spacing: 6) {
+                revealSectionLabel(
+                  NSLocalizedString("Pronunciation & Source", comment: ""),
+                  systemImage: "waveform",
+                  tint: LearningTheme.secondaryText(for: visualStyle)
+                )
+                HStack(spacing: 8) {
+                  if let phonetic = item.phonetic, !phonetic.isEmpty {
+                    Text("/\(phonetic)/")
+                      .font(.subheadline)
+                      .foregroundStyle(.secondary)
+                      .textSelection(.enabled)
+                  }
+                  if let lexicon = item.lexiconName {
+                    SubtleTagPill(lexicon, tint: LearningTheme.accent)
+                  }
+                }
+              }
             }
-            FormattedMeaningText(meaning: meaning, font: .body, lineSpacing: 4)
-          } else {
-            Text("No definition yet.")
-              .font(.callout)
-              .foregroundStyle(.secondary)
           }
 
-          if case .wordbook(let planned) = item {
-            if let copied = planned.copiedSentence, copied != sentenceText {
-              labeledSentence(NSLocalizedString("Original Sentences Captured Yesterday", comment: ""), text: copied, item: item, font: .body)
+          // 第三层：例句与上下文
+          let hasWordbookContext = {
+            if case .wordbook(let planned) = item {
+              if let copied = planned.copiedSentence, copied != sentenceText { return true }
+              if planned.hasOriginalEntry,
+                 let original = planned.entry.example?.trimmingCharacters(in: .whitespacesAndNewlines),
+                 !original.isEmpty, original != sentenceText, original != planned.copiedSentence { return true }
             }
-            if planned.hasOriginalEntry,
-               let original = planned.entry.example?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !original.isEmpty, original != sentenceText, original != planned.copiedSentence {
-              labeledSentence(NSLocalizedString("Wordbook Original Example", comment: ""), text: original, item: item, font: .body)
+            return false
+          }()
+          let aiContext = {
+            if case .vocabulary(let vocab) = item {
+              let trimmed = vocab.aiContextExplanation?.trimmingCharacters(in: .whitespacesAndNewlines)
+              return (trimmed?.isEmpty == false) ? trimmed : nil
+            }
+            return nil
+          }()
+
+          if hasWordbookContext || aiContext != nil {
+            ReviewStaggeredReveal(delay: 0.06, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+              VStack(alignment: .leading, spacing: 10) {
+                revealSectionLabel(
+                  NSLocalizedString("Examples & Context", comment: ""),
+                  systemImage: "text.quote",
+                  tint: LearningTheme.indigo
+                )
+                if case .wordbook(let planned) = item {
+                  if let copied = planned.copiedSentence, copied != sentenceText {
+                    labeledSentence(NSLocalizedString("Original Sentences Captured Yesterday", comment: ""), text: copied, item: item, font: .body)
+                  }
+                  if planned.hasOriginalEntry,
+                     let original = planned.entry.example?.trimmingCharacters(in: .whitespacesAndNewlines),
+                     !original.isEmpty, original != sentenceText, original != planned.copiedSentence {
+                    labeledSentence(NSLocalizedString("Wordbook Original Example", comment: ""), text: original, item: item, font: .body)
+                  }
+                }
+                if let aiContext {
+                  Text(aiContext)
+                    .font(.callout)
+                    .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                }
+              }
             }
           }
 
-          // 可选展开「个人笔记」区域
-          personalNoteSection(for: item)
+          // 第四层：可选展开「个人笔记」区域
+          ReviewStaggeredReveal(delay: 0.09, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+            personalNoteSection(for: item)
+          }
         }
-        .transition(.opacity.combined(with: .offset(y: -4)))
       }
     }
+  }
+
+  /// 答案分段标题：统一小字重 + 语义色图标，保持 Margin 低噪层次。
+  private func revealSectionLabel(_ title: String, systemImage: String, tint: Color) -> some View {
+    HStack(spacing: 5) {
+      Image(systemName: systemImage)
+        .font(.system(size: 10, weight: .semibold))
+      Text(title)
+        .font(.caption.weight(.semibold))
+    }
+    .foregroundStyle(tint)
+    .accessibilityAddTraits(.isHeader)
   }
 
   private func reviewCardStatus(_ vocabulary: Vocabulary) -> String {
@@ -810,11 +916,18 @@ struct ReviewSessionView: View {
         lineWidth: LearningTheme.thinBorderWidth
       )
     )
-    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isNoteSectionHovered)
-    .animation(LearningMotion.resolve(LearningMotion.focus, reduceMotion: reduceMotion), value: isNoteFocused)
+    .animation(
+      LearningMotion.resolve(isNoteFocused ? LearningMotion.focus : LearningMotion.hover, reduceMotion: reduceMotion),
+      value: NoteSectionVisualState(isHovered: isNoteSectionHovered, isFocused: isNoteFocused)
+    )
     .onHover { hovering in
       isNoteSectionHovered = hovering
     }
   }
 
+}
+
+private struct NoteSectionVisualState: Hashable {
+  let isHovered: Bool
+  let isFocused: Bool
 }

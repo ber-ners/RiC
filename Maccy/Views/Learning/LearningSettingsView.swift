@@ -1,13 +1,21 @@
 import SwiftUI
 
 enum SettingsV2Tab: String, CaseIterable, Identifiable {
-  case general = "设置"
-  case capture = "捕获"
-  case learning = "词库"
-  case reviewAndData = "复习计划"
+  case general = "general"
+  case capture = "capture"
+  case learning = "learning"
+  case reviewAndData = "reviewAndData"
 
   var id: String { rawValue }
-  var localizedTitle: String { NSLocalizedString(rawValue, comment: "") }
+
+  var localizedTitle: String {
+    switch self {
+    case .general: return NSLocalizedString("Settings", comment: "")
+    case .capture: return NSLocalizedString("Capture", comment: "")
+    case .learning: return NSLocalizedString("Lexicons", comment: "")
+    case .reviewAndData: return NSLocalizedString("Review Plan", comment: "")
+    }
+  }
 
   var systemImage: String {
     switch self {
@@ -33,7 +41,7 @@ struct LearningSettingsView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 10) {
-        Text(NSLocalizedString("设置", comment: ""))
+        Text(NSLocalizedString("Settings", comment: ""))
           .font(.system(size: 16, weight: .semibold))
           .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         Spacer(minLength: 12)

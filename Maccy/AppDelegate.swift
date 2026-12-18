@@ -76,6 +76,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       }
     }
 
+    Task {
+      for await _ in Defaults.updates(.learningBackgroundTintHex, initial: false) {
+        applyAppearance(for: Defaults[.learningVisualStyle])
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.learningBackgroundOpacity, initial: false) {
+        applyAppearance(for: Defaults[.learningVisualStyle])
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.learningBackgroundCustomTintEnabled, initial: false) {
+        applyAppearance(for: Defaults[.learningVisualStyle])
+      }
+    }
+
     observeTransientCaptureFeedback()
   }
 
@@ -335,26 +353,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   }
 
   /// 窗口底色与皮肤对齐：玻璃皮肤透明以透出背后模糊，纯色皮肤使用画布色避免闪白。
+  /// 启用自定义背景着色时，按用户颜色与透明度柔和平滑着色。
   private static func windowBackground(for style: LearningVisualStyle) -> NSColor {
+    if style.isGlassAmbient { return .clear }
+
+    let base: NSColor
     switch style {
     case .darkPink:
-      return NSColor(srgbRed: 37.0 / 255, green: 40.0 / 255, blue: 43.0 / 255, alpha: 1)
+      base = NSColor(srgbRed: 37.0 / 255, green: 40.0 / 255, blue: 43.0 / 255, alpha: 1)
     case .integratedReading:
-      return NSColor(srgbRed: 251.0 / 255, green: 249.0 / 255, blue: 244.0 / 255, alpha: 1)
+      base = NSColor(srgbRed: 251.0 / 255, green: 249.0 / 255, blue: 244.0 / 255, alpha: 1)
     case .auroraPinkGlass:
-      return .clear
+      base = .clear
     }
+
+    guard Defaults[.learningBackgroundCustomTintEnabled] else { return base }
+    let hex = Defaults[.learningBackgroundTintHex]
+    let blend = LearningTheme.solidBackgroundTintFraction(
+      for: style,
+      hex: hex,
+      requestedOpacity: Defaults[.learningBackgroundOpacity]
+    )
+    guard blend > 0 else { return base }
+    let tint = LearningTheme.nsColor(fromHex: hex)
+    return base.blended(withFraction: CGFloat(blend), of: tint) ?? base
   }
 
   private func applyAppearance(for style: LearningVisualStyle) {
     let appearance = Self.windowAppearance(for: style)
+    let background = Self.windowBackground(for: style)
     mainWindow?.appearance = appearance
     mainWindow?.isOpaque = !style.isGlassAmbient
-    mainWindow?.backgroundColor = Self.windowBackground(for: style)
+    mainWindow?.backgroundColor = background
     popover?.appearance = appearance
     if let window = popover?.contentViewController?.view.window {
       window.isOpaque = !style.isGlassAmbient
-      window.backgroundColor = style.isGlassAmbient ? .clear : Self.windowBackground(for: style)
+      window.backgroundColor = background
       window.appearance = appearance
     }
   }

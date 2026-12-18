@@ -53,10 +53,8 @@ extension VocabularyDetailPane {
     syncedVocabularyId = vocabulary.id
     meaningDraft = vocabulary.meaning ?? ""
     noteDraft = vocabulary.customNote ?? ""
-    cachedExtractableWords = CaptureFilterPipeline.extractContentEnglishWords(
-      from: vocabulary.displayWord,
-      contextSentence: vocabulary.primaryCapture?.contextSentence
-    )
+    // 不在选词主线程同步跑 NLTagger 拆词；改由 loadWordReferencesAndCandidates 在后台计算后回填。
+    cachedExtractableWords = []
   }
 
   func scheduleDebouncedSave() {

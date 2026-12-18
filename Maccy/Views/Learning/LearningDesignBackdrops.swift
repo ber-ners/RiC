@@ -1,4 +1,5 @@
 import AppKit
+import Defaults
 import SwiftUI
 
 // MARK: - Window Vibrancy (Margin Glass)
@@ -26,70 +27,172 @@ struct MarginVisualEffectView: NSViewRepresentable {
   }
 }
 
-/// 分层玻璃材质背景：侧栏 `.sidebar`、词表列 `.underWindowBackground`、详情区 `.hudWindow`。
-/// 使用 `withinWindow` 混合模式，避免在系统 `.sheet` / `.popover` 中嵌套 `behindWindow` 造成黑底。
+/// 分层玻璃材质背景：侧栏 / 词表列 / 详情区 / 弹出面板。
+/// 主窗口内的层仅使用轻量半透明着色（唯一一层 behindWindow 模糊由 `MarginGlassBackdrop` 承担），
+/// 避免多层 `NSVisualEffectView` 叠加导致掉帧；仅独立 Popover 窗口保留单层 `.popover` 模糊。
 struct MarginLayeredGlassBackground: View {
-  enum Layer {
+  enum Layer: Equatable {
     case sidebar
     case listColumn
     case detailCanvas
     case popover
-
-    var material: NSVisualEffectView.Material {
-      switch self {
-      case .sidebar: return .sidebar
-      case .listColumn: return .underWindowBackground
-      case .detailCanvas: return .hudWindow
-      case .popover: return .popover
-      }
-    }
-
-    var blendingMode: NSVisualEffectView.BlendingMode {
-      switch self {
-      case .sidebar, .listColumn: return .behindWindow
-      case .detailCanvas: return .withinWindow
-      case .popover: return .behindWindow
-      }
-    }
-
-    var tintColor: Color {
-      switch self {
-      case .sidebar: return Color(red: 26.0 / 255, green: 28.0 / 255, blue: 30.0 / 255).opacity(0.46)
-      case .listColumn: return Color(red: 32.0 / 255, green: 34.0 / 255, blue: 37.0 / 255).opacity(0.30)
-      case .detailCanvas: return Color(red: 37.0 / 255, green: 40.0 / 255, blue: 43.0 / 255).opacity(0.56)
-      case .popover: return Color(red: 30.0 / 255, green: 33.0 / 255, blue: 36.0 / 255).opacity(0.62)
-      }
-    }
   }
 
   let layer: Layer
 
+  @Default(.learningBackgroundOpacity) private var backgroundOpacity
+  @Default(.learningBackgroundTintHex) private var backgroundTintHex
+  @Default(.learningBackgroundCustomTintEnabled) private var customTintEnabled
+
+  init(layer: Layer) {
+    self.layer = layer
+  }
+
+  private var resolvedTintHex: String {
+    customTintEnabled ? backgroundTintHex : LearningTheme.defaultBackgroundTintHex
+  }
+
+  private var clampedOpacity: Double {
+    min(max(backgroundOpacity, 0.05), 0.95)
+  }
+
+  /// 浅雾背景使用更实的着色并切换深色文字体系，避免白字被吞没或脏灰。
+  private var usesLightBackdrop: Bool {
+    LearningTheme.glassUsesLightBackdrop(
+      hex: resolvedTintHex,
+      customTintEnabled: customTintEnabled
+    )
+  }
+
+  /// 以窗口级透明度为基准，为各层计算克制的明度差。
+  private func tintOpacity(for layer: Layer) -> Double {
+    let base = LearningTheme.glassTintOpacity(
+      requestedOpacity: clampedOpacity,
+      hex: resolvedTintHex,
+      customTintEnabled: customTintEnabled
+    )
+    switch layer {
+    case .sidebar:
+      return min(max(base * 0.55, 0.06), 0.52)
+    case .listColumn:
+      return min(max(base * 0.32, 0.04), 0.36)
+    case .detailCanvas:
+      return min(max(base * 0.42, 0.05), 0.44)
+    case .popover:
+      return min(max(base * 1.5, 0.18), 0.95)
+    }
+  }
+
+  private func brightnessOverlay(for layer: Layer) -> Color {
+    if usesLightBackdrop {
+      switch layer {
+      case .sidebar:
+        return Color.black.opacity(0.025)
+      case .listColumn:
+        return Color.white.opacity(0.012)
+      case .detailCanvas:
+        return Color.white.opacity(0.02)
+      case .popover:
+        return .clear
+      }
+    }
+    switch layer {
+    case .sidebar:
+      return Color.black.opacity(0.05)
+    case .listColumn:
+      return Color.white.opacity(0.018)
+    case .detailCanvas:
+      return Color.white.opacity(0.032)
+    case .popover:
+      return .clear
+    }
+  }
+
   var body: some View {
-    ZStack {
-      MarginVisualEffectView(material: layer.material, blendingMode: layer.blendingMode)
-      layer.tintColor
-      // 左上角极细折光边，只做轻微材质提示，不抢内容。
-      LinearGradient(
-        colors: [Color.white.opacity(0.10), Color.clear, Color.clear],
-        startPoint: .topLeading,
-        endPoint: .center
-      )
+    Group {
+      if layer == .popover {
+        // 独立 Popover 窗口：保留唯一一层 `.popover` 背后模糊。
+        ZStack {
+          MarginVisualEffectView(material: .popover, blendingMode: .behindWindow)
+          LearningTheme.color(fromHex: resolvedTintHex)
+            .opacity(tintOpacity(for: .popover))
+          LinearGradient(
+            colors: [
+              (usesLightBackdrop ? Color.black.opacity(0.03) : Color.white.opacity(0.10)),
+              Color.clear,
+              Color.clear
+            ],
+            startPoint: .topLeading,
+            endPoint: .center
+          )
+        }
+      } else {
+        // 主窗口内：纯轻量半透明着色层，不再叠加第二层 NSVisualEffectView。
+        ZStack {
+          LearningTheme.color(fromHex: resolvedTintHex)
+            .opacity(tintOpacity(for: layer))
+          brightnessOverlay(for: layer)
+          LinearGradient(
+            colors: [
+              (usesLightBackdrop
+                ? Color.black.opacity(layer == .sidebar ? 0.035 : 0.022)
+                : Color.white.opacity(layer == .sidebar ? 0.08 : 0.05)),
+              Color.clear,
+              Color.clear
+            ],
+            startPoint: .topLeading,
+            endPoint: .center
+          )
+        }
+      }
     }
     .allowsHitTesting(false)
   }
 }
 
-/// Margin 磨砂玻璃画布：背后模糊 + 独立深炭着色层（与模糊强度解耦）。
+/// Margin 磨砂玻璃画布：全窗口唯一一层 `behindWindow` 模糊 + 可个性化着色层。
 struct MarginGlassBackdrop: View {
-  var tintOpacity: Double = 0.34
+  @Default(.learningBackgroundOpacity) private var backgroundOpacity
+  @Default(.learningBackgroundTintHex) private var backgroundTintHex
+  @Default(.learningGlassMaterial) private var glassMaterial
+  @Default(.learningBackgroundCustomTintEnabled) private var customTintEnabled
+
+  /// 兼容旧调用方的显式着色覆盖；为空时使用用户偏好。
+  var tintOpacity: Double? = nil
+
+  init(tintOpacity: Double? = nil) {
+    self.tintOpacity = tintOpacity
+  }
+
+  private var resolvedTintHex: String {
+    customTintEnabled ? backgroundTintHex : LearningTheme.defaultBackgroundTintHex
+  }
+
+  private var resolvedOpacity: Double {
+    LearningTheme.glassTintOpacity(
+      requestedOpacity: tintOpacity ?? backgroundOpacity,
+      hex: resolvedTintHex,
+      customTintEnabled: customTintEnabled
+    )
+  }
+
+  private var usesLightBackdrop: Bool {
+    LearningTheme.glassUsesLightBackdrop(
+      hex: resolvedTintHex,
+      customTintEnabled: customTintEnabled
+    )
+  }
 
   var body: some View {
     ZStack {
-      MarginVisualEffectView(material: .underWindowBackground, blendingMode: .behindWindow)
-      Color(red: 30.0 / 255, green: 33.0 / 255, blue: 36.0 / 255)
-        .opacity(tintOpacity)
+      MarginVisualEffectView(material: glassMaterial.nsMaterial, blendingMode: .behindWindow)
+      LearningTheme.color(fromHex: resolvedTintHex)
+        .opacity(resolvedOpacity)
       LinearGradient(
-        colors: [Color.white.opacity(0.07), Color.clear],
+        colors: [
+          (usesLightBackdrop ? Color.black.opacity(0.025) : Color.white.opacity(0.07)),
+          Color.clear
+        ],
         startPoint: .topLeading,
         endPoint: .center
       )
@@ -106,18 +209,33 @@ struct AuroraPinkGlassBackground: View {
 }
 
 /// 统一画布背景视图：
-/// - 磨砂玻璃：窗口级模糊 + 半透明着色（不叠加静态渐变，保持通透与低噪）
-/// - 曜石深色：纯炭灰画布 + 极弱环境光
-/// - 纸感浅色：温暖纸面
+/// - 磨砂玻璃：窗口级唯一一层模糊 + 半透明可个性化着色（不叠加静态渐变，保持通透与低噪）
+/// - 曜石深色：纯炭灰画布 + 极弱环境光；画布色通过 `detailCanvasBackground` 按用户颜色柔和平滑着色
+/// - 纸感浅色：温暖纸面；画布色通过 `detailCanvasBackground` 按用户颜色柔和平滑着色
 struct LearningCanvasBackdrop: View {
   let style: LearningVisualStyle
+
+  @Default(.learningBackgroundOpacity) private var backgroundOpacity
+  @Default(.learningBackgroundTintHex) private var backgroundTintHex
+  @Default(.learningBackgroundCustomTintEnabled) private var customTintEnabled
+
+  init(style: LearningVisualStyle) {
+    self.style = style
+  }
+
+  /// 读取偏好包装器，确保纯色皮肤在设置变化时重新计算主题着色。
+  private var resolvedSolidCanvas: Color {
+    _ = (backgroundOpacity, backgroundTintHex, customTintEnabled)
+    return LearningTheme.detailCanvasBackground(for: style)
+  }
 
   var body: some View {
     if style.isGlassAmbient {
       MarginGlassBackdrop()
     } else {
       ZStack {
-        LearningTheme.detailCanvasBackground(for: style)
+        // 纯色皮肤下由主题表面着色统一按自定义颜色与透明度混合，避免多层叠加破坏对比度。
+        resolvedSolidCanvas
         if let glow = LearningTheme.ambientGlow(for: style) {
           glow
         }
@@ -166,9 +284,10 @@ struct ArcGlassCardModifier: ViewModifier {
       )
       .shadow(
         color: LearningTheme.cardShadowColor(for: visualStyle, isHovered: isHovered).opacity(visualStyle == .integratedReading ? 0.55 : 0.7),
-        radius: visualStyle.isGlassAmbient ? 10 : 6,
+        // 磨砂玻璃模式下避免大半径阴影每帧实时重算，改用更轻的半径 + 克制描边高光。
+        radius: visualStyle.isGlassAmbient ? 3 : 6,
         x: 0,
-        y: visualStyle.isGlassAmbient ? 4 : 2
+        y: visualStyle.isGlassAmbient ? 1.5 : 2
       )
   }
 }

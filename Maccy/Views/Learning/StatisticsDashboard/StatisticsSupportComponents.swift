@@ -106,7 +106,6 @@ struct StudyDurationCell: View {
   var includesLiveTime = true
   var tint: Color = LearningTheme.accent
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var studyTracker = StudyTimeTracker.shared
 
   var body: some View {
@@ -118,11 +117,10 @@ struct StudyDurationCell: View {
     let total = baseSeconds + liveSeconds
     VStack(alignment: .leading, spacing: 4) {
       StatisticsMetricLabel(text: label, tint: tint)
+      // 1Hz 实时秒数直接刷新文本，不做逐秒数字翻牌动画，避免持续离屏合成。
       Text(StatisticsDashboardView.formatDurationText(seconds: total))
         .font(StatisticsDashboardView.metricValueFont)
         .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
-        .contentTransition(.numericText(value: Double(total)))
-        .animation(LearningMotion.resolve(LearningMotion.digitFlip, reduceMotion: reduceMotion), value: total)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
     }
@@ -150,14 +148,6 @@ struct DirectionalSlideTransition: Transition {
     content
       .offset(x: sign * distance)
       .opacity(phase.isIdentity ? 1 : 0)
-  }
-}
-
-struct SourceContentHeightKey: PreferenceKey {
-  static let defaultValue: [Date: CGFloat] = [:]
-
-  static func reduce(value: inout [Date: CGFloat], nextValue: () -> [Date: CGFloat]) {
-    value.merge(nextValue(), uniquingKeysWith: { _, new in new })
   }
 }
 
@@ -197,12 +187,18 @@ struct DayChevronButton: View {
     .disabled(!isEnabled)
     .accessibilityLabel(accessibilityLabel)
     .onHover { hovering in
-      withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
-        isHovered = hovering
-      }
+      isHovered = hovering
     }
-    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isEnabled)
+    .animation(
+      LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion),
+      value: DayChevronVisualState(isHovered: isHovered, isEnabled: isEnabled)
+    )
   }
+}
+
+private struct DayChevronVisualState: Hashable {
+  let isHovered: Bool
+  let isEnabled: Bool
 }
 
 struct DayChevronPressStyle: ButtonStyle {

@@ -10,6 +10,12 @@ struct GeneralSettingsPage: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   @Default(.learningVisualStyle) private var visualStyle
+  @Default(.learningBackgroundOpacity) private var backgroundOpacity
+  @Default(.learningBackgroundTintHex) private var backgroundTintHex
+  @Default(.learningGlassMaterial) private var glassMaterial
+  @Default(.learningBackgroundCustomTintEnabled) private var customTintEnabled
+  @Default(.learningAccentHex) private var accentHex
+  @Default(.learningCustomAccentEnabled) private var customAccentEnabled
   @Default(.silentNotificationsEnabled) private var silentNotificationsEnabled
   @Default(.captureSoundEnabled) private var captureSoundEnabled
 
@@ -50,8 +56,360 @@ struct GeneralSettingsPage: View {
             themeCard(for: style)
           }
         }
+
+        SettingsRowDivider()
+          .padding(.vertical, 2)
+
+        backgroundPersonalizationSection
       }
       .padding(.vertical, 8)
+    }
+  }
+
+  // MARK: - A.1 背景个性化（Margin 风格）
+
+  private var backgroundPersonalizationSection: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(NSLocalizedString("Background Personalization", comment: ""))
+          .font(.system(size: 13, weight: .medium))
+          .foregroundStyle(.primary)
+
+        Spacer(minLength: 8)
+
+        Button(NSLocalizedString("Reset", comment: "")) {
+          resetBackgroundAppearance()
+        }
+        .buttonStyle(.link)
+        .font(.caption)
+        .help(NSLocalizedString("Restore default background transparency, color, and material.", comment: ""))
+      }
+
+      if visualStyle != .auroraPinkGlass {
+        enableGlassNotice
+      }
+
+      backgroundOpacityControl
+
+      HStack(alignment: .center, spacing: 12) {
+        Text(NSLocalizedString("Glass Material", comment: ""))
+          .font(.system(size: 12.5, weight: .medium))
+          .foregroundStyle(.primary)
+
+        Spacer(minLength: 8)
+
+        LearningSegmentedControl(
+          options: LearningGlassMaterial.allCases,
+          selection: glassMaterialSelectionBinding,
+          title: glassMaterialTitle
+        )
+      }
+
+      backgroundTintControl
+
+      SettingsRowDivider()
+        .padding(.vertical, 2)
+
+      accentPersonalizationSection
+    }
+    .padding(.top, 2)
+    .padding(.bottom, 2)
+  }
+
+  // MARK: - A.2 主题强调色（Margin 语义色板）
+
+  private var accentPersonalizationSection: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .center, spacing: 12) {
+        VStack(alignment: .leading, spacing: 2.5) {
+          Text(NSLocalizedString("Theme Accent", comment: ""))
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(.primary)
+          Text(NSLocalizedString("Automatically matches a high-contrast variant for dark and light themes.", comment: ""))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
+        Spacer(minLength: 8)
+
+        ColorPicker(
+          "",
+          selection: accentColorBinding,
+          supportsOpacity: false
+        )
+        .labelsHidden()
+        .help(NSLocalizedString("Custom Accent Color", comment: ""))
+        .accessibilityLabel(Text(NSLocalizedString("Custom Accent Color", comment: "")))
+      }
+
+      LazyVGrid(
+        columns: Array(repeating: GridItem(.fixed(28), spacing: 10), count: 9),
+        alignment: .leading,
+        spacing: 10
+      ) {
+        ForEach(LearningTheme.accentPresetSwatches, id: \.id) { swatch in
+          accentPresetSwatchButton(for: swatch)
+        }
+      }
+    }
+  }
+
+  private func accentPresetSwatchButton(for swatch: LearningTheme.AccentPresetSwatch) -> some View {
+    let resolvedHex = currentStyle.isDarkCanvas ? swatch.darkHex : swatch.lightHex
+    let isSelected = customAccentEnabled
+      && LearningTheme.resolvedAccentHex(
+        requestedHex: accentHex,
+        isDarkCanvas: currentStyle.isDarkCanvas
+      ).caseInsensitiveCompare(resolvedHex) == .orderedSame
+    let accent = LearningTheme.primaryAccent(for: currentStyle)
+    let label = NSLocalizedString(swatch.nameKey, comment: "")
+
+    return Button {
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+        accentHex = swatch.darkHex
+        customAccentEnabled = true
+      }
+    } label: {
+      ZStack {
+        Circle()
+          .fill(LearningTheme.color(fromHex: resolvedHex))
+          .frame(width: 22, height: 22)
+          .overlay(
+            Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5)
+          )
+          .overlay {
+            if isSelected {
+              Image(systemName: "checkmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(accentContrastForeground(forHex: resolvedHex))
+            }
+          }
+          .padding(3)
+          .background {
+            if isSelected {
+              Circle().fill(LearningTheme.accentBadgeFill(for: currentStyle))
+            }
+          }
+          .overlay(
+            Circle().strokeBorder(
+              isSelected ? accent : LearningTheme.hairline(for: currentStyle, elevated: true),
+              lineWidth: isSelected ? 2 : 0.75
+            )
+          )
+      }
+      .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .help(label)
+    .accessibilityLabel(label)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  /// 色板上勾选符号的对比前景色：亮色底用深墨，暗色底用白。
+  private func accentContrastForeground(forHex hex: String) -> Color {
+    LearningTheme.relativeLuminance(ofHex: hex) > 0.56
+      ? Color(red: 24.0 / 255, green: 26.0 / 255, blue: 28.0 / 255)
+      : Color.white
+  }
+
+  private var accentColorBinding: Binding<Color> {
+    Binding(
+      get: {
+        let resolved = LearningTheme.resolvedAccentHex(
+          requestedHex: accentHex,
+          isDarkCanvas: currentStyle.isDarkCanvas
+        )
+        return LearningTheme.color(fromHex: resolved)
+      },
+      set: { newColor in
+        accentHex = LearningTheme.hexString(from: newColor)
+        customAccentEnabled = true
+      }
+    )
+  }
+
+  private var enableGlassNotice: some View {
+    let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+    return HStack(alignment: .center, spacing: 8) {
+      Image(systemName: "sparkles")
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(LearningTheme.primaryAccent(for: currentStyle))
+
+      Text(NSLocalizedString("Background effects are visible in Frosted Glass. Adjusting them will switch to that theme automatically.", comment: ""))
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+
+      Spacer(minLength: 8)
+
+      Button(NSLocalizedString("Enable Transparency", comment: "")) {
+        activateGlassIfNeeded()
+      }
+      .buttonStyle(LearningGlassPillButtonStyle())
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 7)
+    .background(shape.fill(LearningTheme.nestedSurfaceFill(for: currentStyle)))
+    .overlay(
+      shape.strokeBorder(
+        LearningTheme.nestedSurfaceBorder(for: currentStyle),
+        lineWidth: 0.75
+      )
+    )
+  }
+
+  private var backgroundOpacityControl: some View {
+    let percentage = Int((backgroundOpacity * 100).rounded())
+    return VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 8) {
+        Text(NSLocalizedString("Background Opacity", comment: ""))
+          .font(.system(size: 12.5, weight: .medium))
+          .foregroundStyle(.primary)
+
+        Spacer(minLength: 8)
+
+        Text("\(percentage)%")
+          .font(.system(size: 12, weight: .semibold).monospacedDigit())
+          .foregroundStyle(.secondary)
+      }
+
+      Slider(
+        value: $backgroundOpacity,
+        in: 0.08...0.92,
+        onEditingChanged: { isEditing in
+          if isEditing {
+            activateGlassIfNeeded()
+          }
+        }
+      )
+      .controlSize(.small)
+      .accessibilityLabel(Text(NSLocalizedString("Background Opacity", comment: "")))
+      .accessibilityValue(Text("\(percentage)%"))
+    }
+  }
+
+  private var backgroundTintControl: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .center, spacing: 12) {
+        Text(NSLocalizedString("Background Color", comment: ""))
+          .font(.system(size: 12.5, weight: .medium))
+          .foregroundStyle(.primary)
+
+        Spacer(minLength: 8)
+
+        ColorPicker(
+          "",
+          selection: backgroundTintColorBinding,
+          supportsOpacity: false
+        )
+        .labelsHidden()
+        .help(NSLocalizedString("Custom Color", comment: ""))
+        .accessibilityLabel(Text(NSLocalizedString("Custom Color", comment: "")))
+      }
+
+      LazyVGrid(
+        columns: Array(repeating: GridItem(.fixed(28), spacing: 10), count: 8),
+        alignment: .leading,
+        spacing: 10
+      ) {
+        ForEach(LearningTheme.backgroundPresetSwatches, id: \.id) { swatch in
+          backgroundPresetSwatchButton(for: swatch)
+        }
+      }
+    }
+  }
+
+  private func backgroundPresetSwatchButton(for swatch: LearningTheme.BackgroundPresetSwatch) -> some View {
+    let isSelected = customTintEnabled
+      && backgroundTintHex.caseInsensitiveCompare(swatch.hex) == .orderedSame
+    let accent = LearningTheme.primaryAccent(for: currentStyle)
+    let label = NSLocalizedString(swatch.nameKey, comment: "")
+
+    return Button {
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+        backgroundTintHex = swatch.hex
+        customTintEnabled = true
+        activateGlassIfNeeded()
+      }
+    } label: {
+      Circle()
+        .fill(LearningTheme.color(fromHex: swatch.hex))
+        .frame(width: 20, height: 20)
+        .overlay(
+          Circle()
+            .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5)
+        )
+        .padding(3)
+        .background {
+          if isSelected {
+            Circle().fill(LearningTheme.accentBadgeFill(for: currentStyle))
+          }
+        }
+        .overlay(
+          Circle()
+            .strokeBorder(
+              isSelected ? accent : LearningTheme.hairline(for: currentStyle, elevated: true),
+              lineWidth: isSelected ? 2 : 0.75
+            )
+        )
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .help(label)
+    .accessibilityLabel(label)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  private var glassMaterialSelectionBinding: Binding<LearningGlassMaterial> {
+    Binding(
+      get: { glassMaterial },
+      set: { newMaterial in
+        withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+          glassMaterial = newMaterial
+          activateGlassIfNeeded()
+        }
+      }
+    )
+  }
+
+  private func glassMaterialTitle(_ material: LearningGlassMaterial) -> String {
+    switch material {
+    case .subtle:
+      return NSLocalizedString("Subtle", comment: "")
+    case .frosted:
+      return NSLocalizedString("Frosted", comment: "")
+    case .clear:
+      return NSLocalizedString("Clear", comment: "")
+    }
+  }
+
+  private var backgroundTintColorBinding: Binding<Color> {
+    Binding(
+      get: { LearningTheme.color(fromHex: backgroundTintHex) },
+      set: { newColor in
+        backgroundTintHex = LearningTheme.hexString(from: newColor)
+        customTintEnabled = true
+        activateGlassIfNeeded()
+      }
+    )
+  }
+
+  private func activateGlassIfNeeded() {
+    guard visualStyle != .auroraPinkGlass else { return }
+    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+      visualStyle = .auroraPinkGlass
+    }
+  }
+
+  private func resetBackgroundAppearance() {
+    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+      backgroundOpacity = LearningTheme.defaultBackgroundOpacity
+      backgroundTintHex = LearningTheme.defaultBackgroundTintHex
+      customTintEnabled = false
+      glassMaterial = Defaults.Keys.learningGlassMaterial.defaultValue
+      accentHex = LearningTheme.defaultAccentHex
+      customAccentEnabled = false
     }
   }
 

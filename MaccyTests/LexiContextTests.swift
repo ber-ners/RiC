@@ -1302,6 +1302,429 @@ struct LexiContextTests {
     #expect(nextDay.cards.map(\.word) == ["bridge"])
   }
 
+  @Test("撤销评分恢复 FSRS 状态、更新时间与复习日志")
+  @MainActor
+  func undoReviewRestoresPreviousFSRSStateAndRemovesLog() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    var creditedMs = 0
+    let service = ReviewService(
+      context: context,
+      save: { (try? context.save()) != nil },
+      onReviewDurationCredited: { creditedMs += $0 }
+    )
+
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let previousUpdatedAt = now.addingTimeInterval(-3_600)
+    let originalDueAt = now.addingTimeInterval(-120)
+    let vocab = Vocabulary(
+      word: "undo_restore",
+      displayWord: "undo_restore",
+      meaning: "撤销恢复",
+      updatedAt: previousUpdatedAt,
+      dueAt: originalDueAt
+    )
+    context.insert(vocab)
+    try context.save()
+
+    let snapshot = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab,
+      rating: .good,
+      reviewMode: .contextRecall,
+      contextCaptureId: nil,
+      durationMs: 2_500,
+      at: now
+    ))
+    #expect(vocab.resolvedFSRSState == .review)
+    #expect(vocab.reps == 1)
+    #expect(vocab.stability > 0)
+    #expect(vocab.reviewLogs.count == 1)
+    #expect(creditedMs == 2_500)
+    #expect(service.dailyReviewUsage(now: now).firstReviews == 1)
+
+    #expect(service.undoReview(snapshot))
+    #expect(vocab.resolvedFSRSState == .new)
+    #expect(vocab.reps == 0)
+    #expect(vocab.lapses == 0)
+    #expect(vocab.stability == 0)
+    #expect(vocab.difficulty == 0)
+    #expect(vocab.scheduledDays == 0)
+    #expect(vocab.lastReviewAt == nil)
+    #expect(abs(vocab.dueAt.timeIntervalSince(originalDueAt)) < 0.001)
+    #expect(abs(vocab.updatedAt.timeIntervalSince(previousUpdatedAt)) < 0.001)
+    #expect(vocab.reviewLogs.isEmpty)
+    #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 0)
+    #expect(service.dailyReviewUsage(now: now).firstReviews == 0)
+    // 同一快照不可重复撤销，避免重复删除或重复恢复。
+    #expect(!service.undoReview(snapshot))
+  }
+
+  @Test("连续评分按 LIFO 顺序连续撤销")
+  @MainActor
+  func undoReviewSupportsConsecutiveRatingsInLIFOOrder() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let service = ReviewService(context: context, save: { (try? context.save()) != nil })
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(word: "undo_lifo", displayWord: "undo_lifo", dueAt: now.addingTimeInterval(-60))
+    context.insert(vocab)
+    try context.save()
+
+    let first = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .again, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 800, at: now
+    ))
+    let stateAfterFirst = FSRSCardState(
+      state: vocab.resolvedFSRSState,
+      stability: vocab.stability,
+      difficulty: vocab.difficulty,
+      elapsedDays: vocab.elapsedDays,
+      scheduledDays: vocab.scheduledDays,
+      reps: vocab.reps,
+      lapses: vocab.lapses,
+      lastReviewAt: vocab.lastReviewAt,
+      dueAt: vocab.dueAt
+    )
+    let second = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .good, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 1_200, at: now.addingTimeInterval(60)
+    ))
+    #expect(vocab.reps == 2)
+    #expect(vocab.reviewLogs.count == 2)
+
+    #expect(service.undoReview(second))
+    #expect(vocab.reps == 1)
+    #expect(vocab.reviewLogs.count == 1)
+    #expect(vocab.resolvedFSRSState == stateAfterFirst.state)
+    #expect(vocab.stability == stateAfterFirst.stability)
+    #expect(vocab.difficulty == stateAfterFirst.difficulty)
+    #expect(vocab.lapses == stateAfterFirst.lapses)
+    #expect(abs(vocab.dueAt.timeIntervalSince(stateAfterFirst.dueAt)) < 0.001)
+
+    #expect(service.undoReview(first))
+    #expect(vocab.resolvedFSRSState == .new)
+    #expect(vocab.reps == 0)
+    #expect(vocab.lapses == 0)
+    #expect(vocab.reviewLogs.isEmpty)
+    #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 0)
+  }
+
+  @Test("撤销评分遇到缺失词条或日志时安全失败")
+  @MainActor
+  func undoReviewRejectsMissingTargets() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let service = ReviewService(context: context, save: { (try? context.save()) != nil })
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(word: "undo_missing", displayWord: "undo_missing", dueAt: now.addingTimeInterval(-60))
+    context.insert(vocab)
+    try context.save()
+
+    let missingVocabulary = ReviewUndoSnapshot(
+      vocabularyID: UUID(),
+      logID: UUID(),
+      previousState: FSRSCardState(),
+      previousUpdatedAt: now,
+      rating: .good,
+      durationMs: 0
+    )
+    #expect(!service.undoReview(missingVocabulary))
+
+    let snapshot = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .good, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 1_000, at: now
+    ))
+    let logs = vocab.reviewLogs
+    vocab.reviewLogs.removeAll()
+    for log in logs { context.delete(log) }
+    try context.save()
+
+    #expect(!service.undoReview(snapshot))
+    #expect(vocab.reps == 1)
+    #expect(vocab.resolvedFSRSState == .review)
+  }
+
+  @Test("撤销一键掌握恢复掌握前的 FSRS 状态")
+  @MainActor
+  func undoMarkAsMasteredRestoresPreviousState() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let service = ReviewService(context: context, save: { (try? context.save()) != nil })
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(
+      word: "undo_mastered",
+      displayWord: "undo_mastered",
+      fsrsState: .review,
+      stability: 5,
+      difficulty: 4.2,
+      scheduledDays: 3,
+      reps: 2,
+      lastReviewAt: now.addingTimeInterval(-86_400),
+      dueAt: now.addingTimeInterval(-30)
+    )
+    context.insert(vocab)
+    try context.save()
+
+    let snapshot = try #require(service.markAsMasteredRecordingUndo(vocab, at: now))
+    #expect(vocab.isMastered)
+    #expect(vocab.stability >= 30)
+    #expect(vocab.scheduledDays == 30)
+    #expect(vocab.reps == 3)
+    #expect(vocab.reviewLogs.count == 1)
+
+    #expect(service.undoReview(snapshot))
+    #expect(!vocab.isMastered)
+    #expect(vocab.resolvedFSRSState == .review)
+    #expect(vocab.stability == 5)
+    #expect(vocab.difficulty == 4.2)
+    #expect(vocab.scheduledDays == 3)
+    #expect(vocab.reps == 2)
+    #expect(abs(vocab.dueAt.timeIntervalSince(now.addingTimeInterval(-30))) < 0.001)
+    #expect(vocab.reviewLogs.isEmpty)
+  }
+
+  @Test("撤销评分保存失败时保留评分后的状态与日志")
+  @MainActor
+  func undoReviewSaveFailureKeepsCommittedState() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    var failNextSave = false
+    let service = ReviewService(context: context, save: {
+      if failNextSave {
+        failNextSave = false
+        return false
+      }
+      return (try? context.save()) != nil
+    })
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(word: "undo_save_fail", displayWord: "undo_save_fail", dueAt: now.addingTimeInterval(-60))
+    context.insert(vocab)
+    try context.save()
+
+    let snapshot = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .good, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 1_000, at: now
+    ))
+    let afterState = vocab.resolvedFSRSState
+    let afterReps = vocab.reps
+    let afterStability = vocab.stability
+    let afterDueAt = vocab.dueAt
+    #expect(afterState == .review)
+
+    failNextSave = true
+    #expect(!service.undoReview(snapshot))
+    #expect(vocab.resolvedFSRSState == afterState)
+    #expect(vocab.reps == afterReps)
+    #expect(vocab.stability == afterStability)
+    #expect(abs(vocab.dueAt.timeIntervalSince(afterDueAt)) < 0.001)
+    #expect(vocab.reviewLogs.count == 1)
+    #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 1)
+  }
+
+  @Test("延迟撤销评分后统一落盘并取消待记学习时长")
+  @MainActor
+  func deferredUndoReviewPersistsAndCancelsPendingDurationCredit() async throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    var creditedMs = 0
+    let service = ReviewService(
+      context: context,
+      save: { (try? context.save()) != nil },
+      onReviewDurationCredited: { creditedMs += $0 }
+    )
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(word: "undo_deferred", displayWord: "undo_deferred", dueAt: now.addingTimeInterval(-60))
+    context.insert(vocab)
+    try context.save()
+
+    let snapshot = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .good, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 5_000, at: now, deferSave: true
+    ))
+    #expect(vocab.reps == 1)
+    #expect(vocab.reviewLogs.count == 1)
+    #expect(creditedMs == 0)
+
+    #expect(service.undoReview(snapshot, deferSave: true))
+    #expect(vocab.reps == 0)
+    #expect(vocab.resolvedFSRSState == .new)
+    #expect(vocab.reviewLogs.isEmpty)
+
+    try await Task.sleep(for: .milliseconds(260))
+    #expect(creditedMs == 0)
+
+    try context.save()
+    let persistedVocab = try context.fetch(FetchDescriptor<Vocabulary>()).first
+    #expect(persistedVocab?.reps == 0)
+    #expect(persistedVocab?.resolvedFSRSState == .new)
+    #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 0)
+  }
+
+  @Test("仓库层延迟撤销评分并落盘后刷新复习领域版本")
+  @MainActor
+  func repositoryUndoReviewPersistsAndBumpsReviewDomain() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let repository = LearningRepository(
+      context: context,
+      lexiconStore: try LexiconStore(inMemory: true)
+    )
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(word: "undo_repo", displayWord: "undo_repo", dueAt: now.addingTimeInterval(-60))
+    context.insert(vocab)
+    try context.save()
+    let reviewStart = repository.reviewVersion
+
+    let snapshot = try #require(repository.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .good, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 1_500, at: now, deferSave: true
+    ))
+    #expect(repository.undoReview(snapshot, deferSave: true))
+    #expect(vocab.reps == 0)
+    #expect(vocab.reviewLogs.isEmpty)
+
+    #expect(repository.saveContext(marking: .review))
+    #expect(repository.reviewVersion == reviewStart + 1)
+    #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 0)
+    #expect(try context.fetch(FetchDescriptor<Vocabulary>()).first?.reps == 0)
+  }
+
+  @Test("词书 Again 重试撤销只移除重试项并保留词书原卡片")
+  @MainActor
+  func reviewQueueUndoPlannerRemovesWordbookAgainRetryWithoutLeavingVocabularyCard() throws {
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let entry = LexiconEntry(
+      sourceId: UUID(),
+      word: "retry_undo_word",
+      normalizedWord: "retry_undo_word",
+      meaning: "重试撤销",
+      example: "A retry undo sentence."
+    )
+    let planned = PlannedWordbookItem(entry: entry, sourceName: "IELTS", reason: .sequentialFill)
+    let wordbookItem = ReviewQueueItem.wordbook(planned)
+    let target = Vocabulary(
+      word: "retry_undo_word",
+      displayWord: "retry_undo_word",
+      dueAt: now
+    )
+    let snapshot = ReviewUndoSnapshot(
+      vocabularyID: target.id,
+      logID: UUID(),
+      previousState: FSRSCardState(dueAt: now),
+      previousUpdatedAt: now,
+      rating: .again,
+      durationMs: 1_000
+    )
+    let wordbookEntry = ReviewUndoEntry(
+      snapshot: snapshot,
+      item: wordbookItem,
+      cardIndex: 0,
+      wasRevealed: true,
+      didInsertRetry: true,
+      wasWordbook: true,
+      wasMastered: false,
+      didMaterializeVocabulary: true
+    )
+
+    // 评分 Again 后队列为 [wordbook 原卡片, vocabulary 重试项]；撤销应同时移除重试项并把原卡片放回当前位。
+    let wordbookPlan = ReviewQueueUndoPlanner.plan(
+      queue: [wordbookItem, .vocabulary(target)],
+      entry: wordbookEntry
+    )
+    #expect(wordbookPlan.queue.map(\.id) == [wordbookItem.id])
+    #expect(wordbookPlan.targetIndex == 0)
+
+    // 普通词条 Again 撤销同样只移除末尾重试项，保留原卡片。
+    let vocabItem = ReviewQueueItem.vocabulary(target)
+    let other = Vocabulary(word: "other_retry_word", displayWord: "other_retry_word", dueAt: now)
+    let vocabEntry = ReviewUndoEntry(
+      snapshot: snapshot,
+      item: vocabItem,
+      cardIndex: 0,
+      wasRevealed: true,
+      didInsertRetry: true,
+      wasWordbook: false,
+      wasMastered: false,
+      didMaterializeVocabulary: false
+    )
+    let vocabPlan = ReviewQueueUndoPlanner.plan(
+      queue: [vocabItem, .vocabulary(other), .vocabulary(target)],
+      entry: vocabEntry
+    )
+    #expect(vocabPlan.queue.map(\.id) == [vocabItem.id, "vocab:\(other.id.uuidString)"])
+    #expect(vocabPlan.targetIndex == 0)
+
+    // 队列完成后再撤销：已从队列移除的卡片按原索引补回。
+    let completedEntry = ReviewUndoEntry(
+      snapshot: snapshot,
+      item: wordbookItem,
+      cardIndex: 1,
+      wasRevealed: false,
+      didInsertRetry: false,
+      wasWordbook: true,
+      wasMastered: true,
+      didMaterializeVocabulary: true
+    )
+    let completedPlan = ReviewQueueUndoPlanner.plan(
+      queue: [.vocabulary(target)],
+      entry: completedEntry
+    )
+    #expect(completedPlan.queue.map(\.id) == ["vocab:\(target.id.uuidString)", wordbookItem.id])
+    #expect(completedPlan.targetIndex == 1)
+  }
+
+  @Test("撤销词书首次评分时回滚新建词条并刷新词汇领域版本")
+  @MainActor
+  func discardNewlyMaterializedWordbookVocabularyDeletesAndMarksVocabularyDomain() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let repository = LearningRepository(
+      context: context,
+      lexiconStore: try LexiconStore(inMemory: true)
+    )
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let entry = LexiconEntry(
+      sourceId: UUID(),
+      word: "materialize_undo",
+      normalizedWord: "materialize_undo",
+      meaning: "实例化撤销"
+    )
+    let planned = PlannedWordbookItem(entry: entry, sourceName: "IELTS", reason: .sequentialFill)
+    let materialized = repository.wordbookService.materializeWordbookItem(planned, at: now, deferSave: true)
+    #expect(repository.saveContext(marking: .review))
+    let vocabularyStart = repository.vocabularyVersion
+
+    repository.discardNewlyMaterializedWordbookVocabulary(id: materialized.id)
+    #expect(repository.saveContext(marking: .review))
+    #expect(repository.vocabularyVersion == vocabularyStart + 1)
+    #expect(try context.fetchCount(FetchDescriptor<Vocabulary>()) == 0)
+    #expect(try context.fetchCount(FetchDescriptor<Capture>()) == 0)
+  }
+
   @Test("每日词书选词、离线缓存与首次复习")
   @MainActor
   func dailyWordbookQueueFromCaptureToReview() async throws {

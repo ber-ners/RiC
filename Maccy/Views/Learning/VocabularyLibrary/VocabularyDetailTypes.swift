@@ -84,11 +84,18 @@ struct OfflineTranslationBridgeModifier: ViewModifier {
 #endif
 
 enum IntegratedReadingDetailTab: String, CaseIterable, Identifiable {
-  case words = "逐词解释"
-  case examples = "语境例句"
-  case archive = "词族与档案"
+  case words = "words"
+  case examples = "examples"
+  case archive = "archive"
 
   var id: String { rawValue }
-  var localizedTitle: String { NSLocalizedString(rawValue, comment: "") }
+
+  var localizedTitle: String {
+    switch self {
+    case .words: return NSLocalizedString("Word-by-Word Explanation", comment: "")
+    case .examples: return NSLocalizedString("Contextual Example", comment: "")
+    case .archive: return NSLocalizedString("Word Family & Profile", comment: "")
+    }
+  }
 }
 
