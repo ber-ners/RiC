@@ -365,7 +365,7 @@ struct KeycapBadge: View {
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: LearningTheme.microCornerRadius, style: .continuous)
     Text(label)
-      .font(.system(size: 10, weight: .medium, design: .monospaced))
+      .font(LearningFont.pt10MediumMonospaced)
       .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       .padding(.horizontal, 5)
       .padding(.vertical, 2)
@@ -500,7 +500,7 @@ struct CandidateSelectionToggle<ID: Hashable>: View {
       selection.toggleMember(id)
     } label: {
       Image(systemName: selection.contains(id) ? "checkmark.circle.fill" : "circle")
-        .font(.system(size: 16))
+        .font(LearningFont.pt16)
         .foregroundStyle(selection.contains(id) ? LearningTheme.sectionAccent(for: visualStyle) : LearningTheme.secondaryText(for: visualStyle))
         .padding(.top, topPadding)
     }
@@ -544,7 +544,7 @@ struct SubtleTagPill: View {
     HStack(spacing: 4) {
       if let systemImage {
         Image(systemName: systemImage)
-          .font(.system(size: 9.5, weight: .medium))
+          .font(LearningFont.pt9p5Medium)
       }
       Text(text)
         .font(.caption2.weight(.medium))

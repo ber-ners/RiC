@@ -87,8 +87,8 @@ struct GeneralSettingsPage: View {
 
   private func dimensionTitle(_ title: String) -> some View {
     Text(title)
-      .font(.system(size: 13, weight: .medium))
-      .foregroundStyle(.primary)
+      .font(LearningFont.pt13Medium)
+      .foregroundStyle(LearningTheme.primaryText(for: currentStyle))
   }
 
   // MARK: - A.0 实时外观预览条
@@ -320,13 +320,13 @@ struct GeneralSettingsPage: View {
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 8) {
         Text(NSLocalizedString("Background Blur", comment: ""))
-          .font(.system(size: 12.5, weight: .medium))
+          .font(LearningFont.pt12p5Medium)
           .foregroundStyle(isGlassSurface ? .primary : .secondary)
 
         Spacer(minLength: 8)
 
         Text("\(percentage)%")
-          .font(.system(size: 12, weight: .semibold).monospacedDigit())
+          .font(LearningFont.pt12Semibold.monospacedDigit())
           .foregroundStyle(isGlassSurface ? .secondary : .tertiary)
       }
 
@@ -344,13 +344,13 @@ struct GeneralSettingsPage: View {
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 8) {
         Text(NSLocalizedString("Background Opacity", comment: ""))
-          .font(.system(size: 12.5, weight: .medium))
+          .font(LearningFont.pt12p5Medium)
           .foregroundStyle(isGlassSurface ? .primary : .secondary)
 
         Spacer(minLength: 8)
 
         Text("\(percentage)%")
-          .font(.system(size: 12, weight: .semibold).monospacedDigit())
+          .font(LearningFont.pt12Semibold.monospacedDigit())
           .foregroundStyle(isGlassSurface ? .secondary : .tertiary)
       }
 
@@ -370,7 +370,7 @@ struct GeneralSettingsPage: View {
           dimensionTitle(NSLocalizedString("Theme Accent", comment: ""))
           Text(NSLocalizedString("Automatically matches a high-contrast variant for dark and light themes.", comment: ""))
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: currentStyle))
             .fixedSize(horizontal: false, vertical: true)
         }
 
@@ -425,7 +425,7 @@ struct GeneralSettingsPage: View {
           .overlay {
             if isSelected {
               Image(systemName: "checkmark")
-                .font(.system(size: 10, weight: .bold))
+                .font(LearningFont.pt10Bold)
                 .foregroundStyle(accentContrastForeground(forHex: resolvedHex))
             }
           }

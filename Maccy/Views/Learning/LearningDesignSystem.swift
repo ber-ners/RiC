@@ -77,6 +77,7 @@ enum LearningMotion {
 
 /// 全站语义字阶，逐步替代零散的 `.font(.system(size: ...))`。
 enum LearningFont {
+  // 语义 token（优先使用）
   static let sectionTitle: Font = .system(size: 14, weight: .semibold)
   static let wordDisplay: Font = .system(size: 32, weight: .bold, design: .rounded)
   static let metricLarge: Font = .system(size: 22, weight: .bold, design: .rounded)
@@ -85,6 +86,52 @@ enum LearningFont {
   static let callout: Font = .callout
   static let caption: Font = .caption
   static let micro: Font = .system(size: 10, weight: .medium)
+
+  // 精确字阶 token：与既有 .system(size:weight:design:) 逐项等价，供机械收口使用；
+  // 今后调字阶只需改这里，不必逐文件搜索。
+  static let pt8Bold: Font = .system(size: 8, weight: .bold)
+  static let pt8Semibold: Font = .system(size: 8, weight: .semibold)
+  static let pt8p5Semibold: Font = .system(size: 8.5, weight: .semibold)
+  static let pt9: Font = .system(size: 9)
+  static let pt9Semibold: Font = .system(size: 9, weight: .semibold)
+  static let pt9p5Medium: Font = .system(size: 9.5, weight: .medium)
+  static let pt9p5Semibold: Font = .system(size: 9.5, weight: .semibold)
+  static let pt10: Font = .system(size: 10)
+  static let pt10Bold: Font = .system(size: 10, weight: .bold)
+  static let pt10Medium: Font = .system(size: 10, weight: .medium)
+  static let pt10MediumMonospaced: Font = .system(size: 10, weight: .medium, design: .monospaced)
+  static let pt10Semibold: Font = .system(size: 10, weight: .semibold)
+  static let pt10SemiboldMonospaced: Font = .system(size: 10, weight: .semibold, design: .monospaced)
+  static let pt10SemiboldRounded: Font = .system(size: 10, weight: .semibold, design: .rounded)
+  static let pt10p5: Font = .system(size: 10.5)
+  static let pt10p5Medium: Font = .system(size: 10.5, weight: .medium)
+  static let pt10p5Semibold: Font = .system(size: 10.5, weight: .semibold)
+  static let pt10p5SemiboldRounded: Font = .system(size: 10.5, weight: .semibold, design: .rounded)
+  static let pt11Medium: Font = .system(size: 11, weight: .medium)
+  static let pt11Bold: Font = .system(size: 11, weight: .bold)
+  static let pt11Semibold: Font = .system(size: 11, weight: .semibold)
+  static let pt11p5: Font = .system(size: 11.5)
+  static let pt11p5Medium: Font = .system(size: 11.5, weight: .medium)
+  static let pt11p5Semibold: Font = .system(size: 11.5, weight: .semibold)
+  static let pt12: Font = .system(size: 12)
+  static let pt12p5: Font = .system(size: 12.5)
+  static let pt12Semibold: Font = .system(size: 12, weight: .semibold)
+  static let pt12p5Medium: Font = .system(size: 12.5, weight: .medium)
+  static let pt12p5Semibold: Font = .system(size: 12.5, weight: .semibold)
+  static let pt13: Font = .system(size: 13)
+  static let pt13Medium: Font = .system(size: 13, weight: .medium)
+  static let pt13Semibold: Font = .system(size: 13, weight: .semibold)
+  static let pt13p5Semibold: Font = .system(size: 13.5, weight: .semibold)
+  static let pt14Semibold: Font = .system(size: 14, weight: .semibold)
+  static let pt15Bold: Font = .system(size: 15, weight: .bold)
+  static let pt16: Font = .system(size: 16)
+  static let pt16Medium: Font = .system(size: 16, weight: .medium)
+  static let pt16Semibold: Font = .system(size: 16, weight: .semibold)
+  static let pt19BoldRounded: Font = .system(size: 19, weight: .bold, design: .rounded)
+  static let pt20BoldRounded: Font = .system(size: 20, weight: .bold, design: .rounded)
+  static let pt26: Font = .system(size: 26)
+  static let pt26Semibold: Font = .system(size: 26, weight: .semibold)
+  static let pt76BoldRounded: Font = .system(size: 76, weight: .bold, design: .rounded)
 }
 
 // MARK: - Visual Style System (Margin 四层色彩：深色 / 磨砂玻璃 / 浅色)

@@ -54,13 +54,13 @@ extension VocabularyDetailPane {
           HStack(alignment: .center, spacing: 12) {
             HStack(spacing: 5) {
               Text(item.word)
-                .font(.system(size: 13, weight: .semibold))
+                .font(LearningFont.pt13Semibold)
                 .foregroundStyle(primaryText)
                 .lineLimit(1)
 
               if let pos = item.pos, !pos.isEmpty {
                 Text(pos)
-                  .font(.system(size: 10, weight: .medium, design: .monospaced))
+                  .font(LearningFont.pt10MediumMonospaced)
                   .foregroundStyle(secondaryText)
               }
 
@@ -75,7 +75,7 @@ extension VocabularyDetailPane {
                 )
               } label: {
                 Image(systemName: isPlaying ? "stop.fill" : "speaker.wave.1")
-                  .font(.system(size: 10))
+                  .font(LearningFont.pt10)
                   .foregroundStyle(isPlaying ? accent : secondaryText.opacity(0.75))
               }
               .buttonStyle(MarginPressButtonStyle())
@@ -259,7 +259,7 @@ extension VocabularyDetailPane {
       } label: {
         HStack(spacing: 8) {
           Image(systemName: isArchiveExpanded ? "chevron.down" : "chevron.right")
-            .font(.system(size: 9.5, weight: .semibold))
+            .font(LearningFont.pt9p5Semibold)
             .foregroundStyle(secondaryText)
             .frame(width: 10, alignment: .leading)
 

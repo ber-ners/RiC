@@ -16,7 +16,7 @@ extension StatisticsDashboardView {
               .lineLimit(1)
             Text(String(format: NSLocalizedString("Matched %@ · Full sentences %@", comment: ""), String(describing: Self.formatPercent(insights.matchRate)), String(describing: Self.formatPercent(insights.fullSentenceCaptureRate))))
               .font(.caption2.monospacedDigit())
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
           Spacer(minLength: 4)
           sourceInsightsDaySwitcher
@@ -53,7 +53,7 @@ extension StatisticsDashboardView {
       if insights.topSourceApps.isEmpty {
         Text(String(format: NSLocalizedString("%@No captured sources", comment: ""), String(describing: dashboardDayLabel(for: date))))
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .frame(maxWidth: .infinity, minHeight: 110, alignment: .center)
       } else {
         let maxCount = max(1, insights.topSourceApps.map(\.count).max() ?? 1)
@@ -70,13 +70,13 @@ extension StatisticsDashboardView {
                 )
                 Text(app.name)
                   .font(.caption.weight(.medium))
-                  .foregroundStyle(.primary)
+                  .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
                   .lineLimit(1)
                   .truncationMode(.tail)
                 Spacer(minLength: 8)
                 Text("\(app.count) (\(Self.formatPercent(app.ratio)))")
                   .font(.caption2.monospacedDigit())
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
                   .lineLimit(1)
               }
 
@@ -111,7 +111,7 @@ extension StatisticsDashboardView {
         VStack(alignment: .leading, spacing: 8) {
           Text("Lexicon Tag")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
 
           WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
             ForEach(Array(insights.topLexiconTags.enumerated()), id: \.element.id) { index, tag in
@@ -143,7 +143,7 @@ extension StatisticsDashboardView {
         .foregroundStyle(isLeading ? accentForeground : LearningTheme.primaryText(for: visualStyle))
 
       Text("\(tag.count)")
-        .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+        .font(LearningFont.pt10SemiboldRounded.monospacedDigit())
         .foregroundStyle(isLeading ? accentForeground : .secondary)
         .padding(.horizontal, 4.5)
         .padding(.vertical, 1)
@@ -181,7 +181,7 @@ extension StatisticsDashboardView {
         ZStack {
           Text(dashboardDayLabel(for: sourceInsightsDate))
             .font(.caption.weight(.semibold).monospacedDigit())
-            .foregroundStyle(.primary)
+            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
             .lineLimit(1)
             .id(sourceInsightsDate)
             .transition(

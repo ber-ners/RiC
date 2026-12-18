@@ -298,7 +298,7 @@ struct MenuBarPopoverView: View {
         Spacer()
         Image(systemName: "chevron.right")
           .font(.caption2)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 7)
@@ -321,11 +321,11 @@ struct MenuBarPopoverView: View {
       if isLookingUp {
         Text(NSLocalizedString("Looking up…", comment: ""))
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       } else if lookupResults.isEmpty {
         Text(NSLocalizedString("No match — collect directly", comment: ""))
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         if !hasEnabledLexicons {
           lexiconLink
         }
@@ -351,7 +351,7 @@ struct MenuBarPopoverView: View {
           ? NSLocalizedString("Capture paused", comment: "")
           : NSLocalizedString("Nothing captured yet", comment: ""))
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.vertical, 10)
       } else {
@@ -421,7 +421,7 @@ struct MenuBarPopoverView: View {
   private func sectionTitle(_ title: String) -> some View {
     Text(title)
       .font(.caption.weight(.semibold))
-      .foregroundStyle(.secondary)
+      .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       .accessibilityAddTraits(.isHeader)
   }
 
@@ -619,7 +619,7 @@ private struct RecentCapturePopoverRow: View {
               .frame(maxWidth: 96, alignment: .trailing)
           }
           Image(systemName: "chevron.right")
-            .font(.system(size: 9, weight: .semibold))
+            .font(LearningFont.pt9Semibold)
             .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(isHovered ? 0.9 : 0.55))
         }
         if let sentence = capture.contextSentence, !sentence.isEmpty {

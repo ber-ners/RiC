@@ -62,6 +62,8 @@ struct StatisticsMetricLabel: View {
   let text: String
   var tint: Color = .secondary
 
+  @Environment(\.learningVisualStyle) private var visualStyle
+
   var body: some View {
     HStack(spacing: 5) {
       Circle()
@@ -69,7 +71,7 @@ struct StatisticsMetricLabel: View {
         .frame(width: 5, height: 5)
       Text(text)
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         .lineLimit(1)
     }
   }
@@ -165,7 +167,7 @@ struct DayChevronButton: View {
     let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
     Button(action: action) {
       Image(systemName: systemImage)
-        .font(.system(size: 10, weight: .semibold))
+        .font(LearningFont.pt10Semibold)
         .frame(width: 24, height: 24)
         .background(
           shape.fill(

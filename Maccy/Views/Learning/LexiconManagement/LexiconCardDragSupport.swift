@@ -53,8 +53,8 @@ struct LexiconCardDragModifier: ViewModifier {
   func dragSource(_ content: Content) -> some View {
     let source = content.onDrag(makeItemProvider) {
       Image(systemName: "line.3.horizontal")
-        .font(.system(size: 14, weight: .semibold))
-        .foregroundStyle(.primary)
+        .font(LearningFont.pt14Semibold)
+        .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         .frame(width: 32, height: 32)
         .background(LearningTheme.surfaceCardFill(for: visualStyle), in: RoundedRectangle(cornerRadius: 8))
         .overlay(

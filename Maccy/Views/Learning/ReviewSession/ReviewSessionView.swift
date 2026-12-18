@@ -257,12 +257,12 @@ struct ReviewSessionView: View {
         if scope == .dailyCapture {
           Text(progressLabel)
             .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .lineLimit(1)
         } else if scope == .wordbook && activeBook != nil {
           Text(wordbookCompactProgressLabel)
             .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .lineLimit(1)
         }
 
@@ -292,7 +292,7 @@ struct ReviewSessionView: View {
             HStack(spacing: 6) {
               Text("Auto-Speak")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               Toggle("Auto-Speak", isOn: $autoSpeakOnCard)
                 .labelsHidden()
                 .toggleStyle(.switch)
@@ -341,7 +341,7 @@ struct ReviewSessionView: View {
             .foregroundStyle(LearningTheme.indigo)
           Text(String(format: "Yesterday's copy topic: %@", String(describing: topicSummary)))
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .lineLimit(1)
           Spacer(minLength: 0)
         }
@@ -359,7 +359,7 @@ struct ReviewSessionView: View {
           .font(.headline)
         Text(wordbookSelectionMode.planDescription)
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       }
 
       Rectangle()
@@ -369,7 +369,7 @@ struct ReviewSessionView: View {
       VStack(alignment: .leading, spacing: 8) {
         Text("Daily Limit")
           .font(.caption.weight(.semibold))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         HStack(spacing: 8) {
           ForEach([20, 35, 50, 100], id: \.self) { limit in
             Button("\(limit)") {
@@ -460,7 +460,7 @@ struct ReviewSessionView: View {
       }
     }
     .font(.caption2.monospacedDigit())
-    .foregroundStyle(.secondary)
+    .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
     .lineLimit(1)
   }
 
@@ -616,7 +616,7 @@ struct ReviewSessionView: View {
             HStack(spacing: 3) {
               Text("Vocabulary")
               Image(systemName: "arrow.up.right")
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(LearningFont.pt9p5Semibold)
             }
           }
           .buttonStyle(LearningGlassPillButtonStyle())
@@ -656,7 +656,7 @@ struct ReviewSessionView: View {
           }
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       }
 
       if case .wordbook(let planned) = item, let anchor = wordbookAnchor(for: planned.reason) {
@@ -690,13 +690,13 @@ struct ReviewSessionView: View {
                 if case .wordbook = item {
                   Text("Wordbook Definition")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
                 }
                 FormattedMeaningText(meaning: meaning, font: .body, lineSpacing: 4)
               } else {
                 Text("No definition yet.")
                   .font(.callout)
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               }
             }
           }
@@ -714,7 +714,7 @@ struct ReviewSessionView: View {
                   if let phonetic = item.phonetic, !phonetic.isEmpty {
                     Text("/\(phonetic)/")
                       .font(.subheadline)
-                      .foregroundStyle(.secondary)
+                      .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
                       .textSelection(.enabled)
                   }
                   if let lexicon = item.lexiconName {
@@ -785,7 +785,7 @@ struct ReviewSessionView: View {
   private func revealSectionLabel(_ title: String, systemImage: String, tint: Color) -> some View {
     HStack(spacing: 5) {
       Image(systemName: systemImage)
-        .font(.system(size: 10, weight: .semibold))
+        .font(LearningFont.pt10Semibold)
       Text(title)
         .font(.caption.weight(.semibold))
     }
@@ -820,7 +820,7 @@ struct ReviewSessionView: View {
     VStack(alignment: .leading, spacing: 3) {
       Text(label)
         .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       HighlightedSentenceText(
         sentence: text,
         targetWord: item.displayWord,
@@ -849,17 +849,17 @@ struct ReviewSessionView: View {
         } label: {
           HStack(spacing: 5) {
             Image(systemName: showNoteEditor ? "chevron.down" : "chevron.right")
-              .font(.system(size: 9.5, weight: .semibold))
+              .font(LearningFont.pt9p5Semibold)
             Text("Personal Notes")
               .font(.caption.weight(.semibold))
             if !trimmedNote.isEmpty && !showNoteEditor {
               Text("· \(trimmedNote)")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
                 .lineLimit(1)
             }
           }
-          .foregroundStyle(showNoteEditor ? LearningTheme.primaryAccent(for: visualStyle) : .secondary)
+          .foregroundStyle(showNoteEditor ? LearningTheme.primaryAccent(for: visualStyle) : LearningTheme.secondaryText(for: visualStyle))
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

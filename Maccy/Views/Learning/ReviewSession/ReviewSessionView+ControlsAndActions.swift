@@ -31,7 +31,7 @@ extension ReviewSessionView {
               Text(scope == .wordbook ? "View Wordbook Definition" : "Show Answer")
                 .font(.subheadline.weight(.semibold))
               Text("Space")
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .font(LearningFont.pt10SemiboldMonospaced)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.16), in: Capsule())
@@ -87,7 +87,7 @@ extension ReviewSessionView {
             }
           }
           .buttonStyle(.plain)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .keyboardShortcut(areReviewShortcutsEnabled ? KeyboardShortcut(.tab, modifiers: []) : nil)
 
           Text("·")
@@ -105,7 +105,7 @@ extension ReviewSessionView {
             }
           }
           .buttonStyle(.plain)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .keyboardShortcut(areReviewShortcutsEnabled ? KeyboardShortcut("m", modifiers: []) : nil)
         }
       }
@@ -190,11 +190,11 @@ extension ReviewSessionView {
             if deferredCount > 0 && availableCount == 0 {
               Text(String(format: "%@ words still due. Continue after tomorrow's quota resets.", String(describing: deferredCount)))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             } else if availableCount == 0, let nextDue = plan?.nextDueDate {
               Text(String(format: "Next word review · %@", String(describing: reviewDateLabel(nextDue))))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             }
           }
           if !undoStack.isEmpty {

@@ -151,7 +151,7 @@ struct CaptureSettingsPage: View {
     ) {
       HStack {
         Text("Detection Mode")
-          .font(.system(size: 13, weight: .medium))
+          .font(LearningFont.pt13Medium)
         Spacer()
         Picker("Detection Mode", selection: $captureIntakeMode) {
           ForEach(CaptureIntakeMode.allCases) { mode in
@@ -241,7 +241,7 @@ struct CaptureSettingsPage: View {
             .frame(width: 22)
           Text(ignoreAllAppsExceptListed ? "No apps added to the allow list" : "No excluded apps; capture is allowed in all apps")
             .font(.callout)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         }
         .padding(.vertical, 8)
       } else {
@@ -304,7 +304,7 @@ struct CaptureSettingsPage: View {
           }
           .buttonStyle(.link)
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         }
       }
       .padding(.vertical, 8)
@@ -318,11 +318,11 @@ struct CaptureSettingsPage: View {
 
       VStack(alignment: .leading, spacing: 1) {
         Text(displayName)
-          .font(.system(size: 13, weight: .medium))
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt13Medium)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         Text(bundleId)
           .font(.caption2.monospaced())
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       }
 
       Spacer()
@@ -332,7 +332,7 @@ struct CaptureSettingsPage: View {
       } label: {
         Image(systemName: "xmark.circle.fill")
           .font(.callout)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       }
       .buttonStyle(.plain)
       .accessibilityLabel(String(format: "Remove %@", String(describing: displayName)))
@@ -350,7 +350,7 @@ struct CaptureSettingsPage: View {
       VStack(alignment: .leading, spacing: 0) {
         Text("Built-in Filter Rules")
           .font(.caption.weight(.semibold))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .padding(.top, 6)
           .padding(.bottom, 4)
 
@@ -388,11 +388,11 @@ struct CaptureSettingsPage: View {
         HStack {
           Text("Custom Regular Expressions")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           Spacer()
           Text(String(format: "%@ / %@ enabled", String(describing: customRegexRules.filter(\.isEnabled).count), String(describing: customRegexRules.count)))
             .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         }
 
         // 快捷预设模板
@@ -454,7 +454,7 @@ struct CaptureSettingsPage: View {
           } else if isDuplicateNewRegex {
             Label("This regular expression is already in the list", systemImage: "info.circle.fill")
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
         }
 
@@ -463,7 +463,7 @@ struct CaptureSettingsPage: View {
           HStack(spacing: 8) {
             Text("Test Rules")
               .font(.caption.weight(.semibold))
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             Spacer()
             regexTestResultBadge
           }
@@ -497,7 +497,7 @@ struct CaptureSettingsPage: View {
           if !rule.name.isEmpty {
             Text(rule.name)
               .font(.caption.weight(.semibold))
-              .foregroundStyle(.primary)
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           }
           if let syntaxError {
             SubtleTagPill(String(format: "Invalid syntax: %@", String(describing: syntaxError)), tint: LearningTheme.coral)
@@ -517,7 +517,7 @@ struct CaptureSettingsPage: View {
       } label: {
         Image(systemName: "trash")
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Delete Rule")
@@ -562,11 +562,11 @@ struct CaptureSettingsPage: View {
           VStack(alignment: .leading, spacing: 6) {
             HStack {
               Text("Clipboard Poll Interval")
-                .font(.system(size: 13, weight: .medium))
+                .font(LearningFont.pt13Medium)
               Spacer()
               Text(String(format: NSLocalizedString("%.1f sec", comment: ""), clipboardCheckInterval))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             }
             Slider(value: $clipboardCheckInterval, in: 0.2...2.0, step: 0.1)
           }
@@ -577,7 +577,7 @@ struct CaptureSettingsPage: View {
           VStack(alignment: .leading, spacing: 8) {
             HStack {
               Text("Sensitive Clipboard Types (UTI) Exemptions")
-                .font(.system(size: 13, weight: .medium))
+                .font(LearningFont.pt13Medium)
               Spacer()
               Button("Restore Defaults") {
                 Defaults.reset(.ignoredPasteboardTypes)
@@ -591,14 +591,14 @@ struct CaptureSettingsPage: View {
               HStack(spacing: 8) {
                 Text(type)
                   .font(.system(.caption, design: .monospaced))
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
                 Spacer()
                 Button {
                   ignoredPasteboardTypes.remove(type)
                 } label: {
                   Image(systemName: "xmark.circle.fill")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
                 }
                 .buttonStyle(.plain)
               }
@@ -623,7 +623,7 @@ struct CaptureSettingsPage: View {
           // 3. 捕获与过滤管线诊断
           VStack(alignment: .leading, spacing: 6) {
             Text("Capture Filter Pipeline Diagnostics")
-              .font(.system(size: 13, weight: .medium))
+              .font(LearningFont.pt13Medium)
             TextField("Paste sample text to see real filter pipeline output (lemmatization / POS / skip reasons)", text: $diagnosticInput)
               .textFieldStyle(.roundedBorder)
 
@@ -638,7 +638,7 @@ struct CaptureSettingsPage: View {
         HStack {
           Text("Advanced Settings")
             .font(.callout)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           Spacer()
           SubtleTagPill(String(format: NSLocalizedString("%.1fs · %@ filters", comment: ""), clipboardCheckInterval, String(describing: ignoredPasteboardTypes.count)))
         }
@@ -661,7 +661,7 @@ struct CaptureSettingsPage: View {
             .foregroundStyle(LearningTheme.pomodoroGreen)
           Text(String(format: "Surface: %@  |  Lemma: %@  |  Inferred POS: %@", String(describing: cand.surfaceForm), String(describing: cand.lemma ?? cand.normalizedWord), String(describing: cand.inferredPartOfSpeech ?? "—")))
             .font(.caption2.monospaced())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         }
       case .skipped(let reason):
         VStack(alignment: .leading, spacing: 4) {
@@ -670,7 +670,7 @@ struct CaptureSettingsPage: View {
             .foregroundStyle(LearningTheme.warningOrange)
           Text(String(format: "Reason code: %@", String(describing: reason.rawValue)))
             .font(.caption2.monospaced())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         }
       }
     }

@@ -63,7 +63,7 @@ extension VocabularyLibraryView {
               .font(.caption2.monospacedDigit())
               .foregroundStyle(secondaryText)
             Image(systemName: "chevron.down")
-              .font(.system(size: 8.5, weight: .semibold))
+              .font(LearningFont.pt8p5Semibold)
               .foregroundStyle(secondaryText.opacity(0.7))
           }
           .padding(.horizontal, 6)
@@ -89,13 +89,13 @@ extension VocabularyLibraryView {
         } label: {
           HStack(spacing: 4) {
             Image(systemName: "arrow.up.arrow.down")
-              .font(.system(size: 10))
+              .font(LearningFont.pt10)
               .foregroundStyle(secondaryText)
             Text(sortOption.localizedTitle)
               .font(.caption)
               .foregroundStyle(secondaryText)
             Image(systemName: "chevron.down")
-              .font(.system(size: 8, weight: .semibold))
+              .font(LearningFont.pt8Semibold)
               .foregroundStyle(secondaryText.opacity(0.65))
           }
           .padding(.horizontal, 6)
@@ -119,7 +119,7 @@ extension VocabularyLibraryView {
             Spacer(minLength: 4)
           } else if let statusMsg = batchAIStatusMessage {
             Image(systemName: "sparkles")
-              .font(.system(size: 10, weight: .semibold))
+              .font(LearningFont.pt10Semibold)
               .foregroundStyle(accent)
             Text(statusMsg)
               .font(.caption2)
@@ -130,7 +130,7 @@ extension VocabularyLibraryView {
               batchAIStatusMessage = nil
             } label: {
               Image(systemName: "xmark")
-                .font(.system(size: 9, weight: .semibold))
+                .font(LearningFont.pt9Semibold)
                 .foregroundStyle(secondaryText.opacity(0.75))
             }
             .buttonStyle(MarginPressButtonStyle())
@@ -279,7 +279,7 @@ extension VocabularyLibraryView {
             }
           } label: {
             Image(systemName: "chevron.left")
-              .font(.system(size: 11, weight: .semibold))
+              .font(LearningFont.pt11Semibold)
               .frame(width: 26, height: 26)
               .background(
                 LearningTheme.controlSurfaceFill(for: visualStyle),
@@ -315,7 +315,7 @@ extension VocabularyLibraryView {
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(secondaryText)
               Image(systemName: "chevron.down")
-                .font(.system(size: 8.5, weight: .semibold))
+                .font(LearningFont.pt8p5Semibold)
                 .foregroundStyle(secondaryText.opacity(0.7))
             }
             .frame(maxWidth: .infinity)
@@ -354,7 +354,7 @@ extension VocabularyLibraryView {
             }
           } label: {
             Image(systemName: "chevron.right")
-              .font(.system(size: 11, weight: .semibold))
+              .font(LearningFont.pt11Semibold)
               .frame(width: 26, height: 26)
               .background(
                 LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: !isToday),
@@ -488,7 +488,7 @@ extension VocabularyLibraryView {
       Spacer()
 
       Image(systemName: hasSearchOrFilter ? "magnifyingglass" : "calendar.badge.clock")
-        .font(.system(size: 26))
+        .font(LearningFont.pt26)
         .foregroundStyle(secondaryText.opacity(0.55))
 
       if hasSearchOrFilter {

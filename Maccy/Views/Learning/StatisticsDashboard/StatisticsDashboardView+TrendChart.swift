@@ -153,7 +153,7 @@ extension StatisticsDashboardView {
           VStack(alignment: .leading, spacing: 4) {
             Text(titleText)
               .font(.headline)
-              .foregroundStyle(.primary)
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
               .lineLimit(1)
 
             HStack(spacing: 12) {
@@ -169,7 +169,7 @@ extension StatisticsDashboardView {
               panTrend(by: 1)
             } label: {
               Image(systemName: "chevron.left")
-                .font(.system(size: 10, weight: .semibold))
+                .font(LearningFont.pt10Semibold)
                 .frame(width: 22, height: 22)
                 .background(
                   LearningTheme.controlSurfaceFill(for: visualStyle),
@@ -204,7 +204,7 @@ extension StatisticsDashboardView {
               panTrend(by: -1)
             } label: {
               Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
+                .font(LearningFont.pt10Semibold)
                 .frame(width: 22, height: 22)
                 .background(
                   LearningTheme.controlSurfaceFill(for: visualStyle),
@@ -403,7 +403,7 @@ private struct TrendChartPlot: View {
         .annotation(position: .top, spacing: 5) {
           Text(formatTrendMinuteLabel(minutes))
             .font(.caption.weight(.semibold).monospacedDigit())
-            .foregroundStyle(.primary)
+            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         }
       }
 
@@ -425,7 +425,7 @@ private struct TrendChartPlot: View {
           .annotation(position: overlapsDuration ? .bottom : .top, spacing: 5) {
             Text("\(Int(words))")
               .font(.caption.weight(.semibold).monospacedDigit())
-              .foregroundStyle(.primary)
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           }
         }
       }
@@ -529,13 +529,13 @@ private struct TrendChartPlot: View {
           HStack(spacing: 5) {
             if isFocusedPinned {
               Image(systemName: "pin.fill")
-                .font(.system(size: 8.5, weight: .semibold))
+                .font(LearningFont.pt8p5Semibold)
                 .foregroundStyle(trendWordColor)
                 .transition(.scale.combined(with: .opacity))
             }
             Text(String(format: NSLocalizedString("%@ · %@ words · %@", comment: ""), String(describing: StatisticsDashboardView.shortDateFormatter.string(from: item.date)), String(describing: wordCount), String(describing: StatisticsDashboardView.formatDurationText(seconds: item.studyDurationSeconds))))
               .font(.caption.weight(.medium).monospacedDigit())
-              .foregroundStyle(.primary)
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           }
           .padding(.horizontal, 9)
           .padding(.vertical, 3.5)

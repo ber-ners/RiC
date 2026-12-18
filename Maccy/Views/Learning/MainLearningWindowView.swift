@@ -311,7 +311,7 @@ struct MainLearningWindowView: View {
   private func sidebarGroup(_ group: MainNavigationSection.SidebarGroup) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       Text(group.localizedTitle)
-        .font(.system(size: 10.5, weight: .semibold))
+        .font(LearningFont.pt10p5Semibold)
         .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.82))
         .tracking(0.4)
         .padding(.leading, 12)
@@ -461,7 +461,7 @@ private struct SidebarNavigationRow: View {
 
         if section == .review, let count = reviewCount, count > 0 {
           Text(verbatim: "\(count)")
-            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+            .font(LearningFont.pt11Semibold.monospacedDigit())
             .foregroundStyle(isSelected ? activeForeground : inactiveForeground.opacity(0.78))
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
@@ -471,7 +471,7 @@ private struct SidebarNavigationRow: View {
             )
         } else if isHovered && !isSelected {
           Text(verbatim: "⌘\(section.shortcutNumber)")
-            .font(.system(size: 10, weight: .medium, design: .monospaced))
+            .font(LearningFont.pt10MediumMonospaced)
             .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.75))
         }
       }
@@ -531,7 +531,7 @@ private struct SidebarStudyTimerStatus: View {
       } label: {
         HStack(spacing: 5) {
           Image(systemName: "stop.circle")
-            .font(.system(size: 12.5))
+            .font(LearningFont.pt12p5)
           duration(studyTracker.formattedElapsed)
         }
         .foregroundStyle(runningTint.opacity(isStopHovered ? 1 : 0.86))
@@ -555,7 +555,7 @@ private struct SidebarStudyTimerStatus: View {
     } else if studyTracker.isAutoTrackingActive || studyTracker.isAutoPausedForIdle {
       HStack(spacing: 5) {
         Image(systemName: studyTracker.isAutoPausedForIdle ? "pause.circle" : "clock")
-          .font(.system(size: 12.5))
+          .font(LearningFont.pt12p5)
         duration(studyTracker.formattedLiveSession)
       }
       .padding(.horizontal, 7)
@@ -573,7 +573,7 @@ private struct SidebarStudyTimerStatus: View {
 
   private func duration(_ value: String) -> some View {
     Text(value)
-      .font(.system(size: 11, weight: .medium).monospacedDigit())
+      .font(LearningFont.pt11Medium.monospacedDigit())
       .fixedSize(horizontal: true, vertical: false)
   }
 }
@@ -608,13 +608,13 @@ private struct SidebarCaptureControl: View {
               .frame(width: 18, height: 18)
           }
           Image(systemName: capturePaused ? "pause.fill" : "dot.radiowaves.left.and.right")
-            .font(.system(size: 10.5, weight: .semibold))
+            .font(LearningFont.pt10p5Semibold)
             .foregroundStyle(tint)
         }
         .frame(width: 18, height: 18)
 
         Text(status)
-          .font(.system(size: 11, weight: .medium))
+          .font(LearningFont.pt11Medium)
           .foregroundStyle(tint.opacity(isHovered ? 1 : 0.9))
           .lineLimit(1)
       }

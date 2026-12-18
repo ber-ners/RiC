@@ -220,7 +220,7 @@ struct StatisticsRingSidebar: View {
       VStack(spacing: 2) {
         // 环心数字随 hover 频繁切换，直接刷新文本不做数字翻牌动画，避免悬停期间持续离屏合成。
         Text("\(totalValue)")
-          .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+          .font(LearningFont.pt20BoldRounded.monospacedDigit())
           .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         if let active {
           Text(active.label)
@@ -228,8 +228,8 @@ struct StatisticsRingSidebar: View {
             .foregroundStyle(active.color)
           if data.totalCount > 0 {
             Text((Double(active.count) / Double(data.totalCount)).formatted(.percent.precision(.fractionLength(0))))
-              .font(.system(size: 10, weight: .medium).monospacedDigit())
-              .foregroundStyle(.secondary)
+              .font(LearningFont.pt10Medium.monospacedDigit())
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
         }
       }
@@ -267,12 +267,12 @@ struct StatisticsRingSidebar: View {
           .fill(slice.color)
           .frame(width: 6.5, height: 6.5)
         Text(slice.label)
-          .font(.system(size: 10.5, weight: .medium))
+          .font(LearningFont.pt10p5Medium)
           .foregroundStyle(isSelected ? .primary : .secondary)
           .lineLimit(1)
         Spacer(minLength: 2)
         Text(slice.count.formatted())
-          .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
+          .font(LearningFont.pt10p5SemiboldRounded.monospacedDigit())
           .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           .lineLimit(1)
       }
@@ -327,14 +327,14 @@ struct StatisticsRingStudyDuration: View {
 
     HStack(spacing: 4) {
       Text(NSLocalizedString("Study Duration", comment: ""))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       Spacer(minLength: 0)
       // 1Hz 实时时长直接刷新文本，不做每秒数字过渡动画。
       Text(StatisticsDashboardView.formatDurationText(seconds: total))
         .fontWeight(.semibold)
         .monospacedDigit()
     }
-    .font(.system(size: 10.5, weight: .medium))
+    .font(LearningFont.pt10p5Medium)
     .lineLimit(1)
     .minimumScaleFactor(0.75)
     .padding(.horizontal, 7.5)

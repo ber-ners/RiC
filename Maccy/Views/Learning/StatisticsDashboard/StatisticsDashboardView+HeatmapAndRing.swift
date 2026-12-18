@@ -128,7 +128,7 @@ private struct StatisticsActivityHeatmapCard: View {
             ? StatisticsDashboardView.sameYearDayFormatter : StatisticsDashboardView.otherYearDayFormatter
           Text("\(formatter.string(from: startDate)) – \(formatter.string(from: endDate))")
             .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .lineLimit(1)
         }
       }
@@ -180,7 +180,7 @@ private struct StatisticsActivityHeatmapCard: View {
       panHeatmapMonth(by: delta)
     } label: {
       Image(systemName: icon)
-        .font(.system(size: 10, weight: .semibold))
+        .font(LearningFont.pt10Semibold)
         .frame(width: 24, height: 24)
         .background(
           shape.fill(
@@ -207,7 +207,7 @@ private struct StatisticsActivityHeatmapCard: View {
       ForEach(Array(orderedWeekdaySymbols.enumerated()), id: \.offset) { row, symbol in
         Text(symbol)
           .font(.caption2.weight(.medium))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
           .layoutValue(key: ActivityCalendarPosition.self, value: .weekday(row))
           .accessibilityHidden(true)
@@ -216,7 +216,7 @@ private struct StatisticsActivityHeatmapCard: View {
       ForEach(resolvedMonthLabels(for: weeks), id: \.weekIndex) { item in
         Text(item.label)
           .font(.caption2.weight(.semibold).monospacedDigit())
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .fixedSize()
           .layoutValue(key: ActivityCalendarPosition.self, value: .month(item.weekIndex))
           .accessibilityHidden(true)
@@ -281,7 +281,7 @@ private struct StatisticsActivityHeatmapCard: View {
       Spacer()
       Text("Few")
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       ForEach(0...4, id: \.self) { level in
         RoundedRectangle(cornerRadius: 2.5, style: .continuous)
           .fill(LearningTheme.heatmapColor(level: level, style: visualStyle))
@@ -296,7 +296,7 @@ private struct StatisticsActivityHeatmapCard: View {
       }
       Text("Many")
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
     }
   }
 
@@ -304,7 +304,7 @@ private struct StatisticsActivityHeatmapCard: View {
     VStack(alignment: .leading, spacing: 10) {
       Text(StatisticsDashboardView.dayDetailFormatter.string(from: day.date))
         .font(.caption.weight(.semibold).monospacedDigit())
-        .foregroundStyle(.primary)
+        .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
       VStack(alignment: .leading, spacing: 6) {
         popoverMetricRow(label: NSLocalizedString("New Words", comment: ""), value: String(format: NSLocalizedString("%@ words", comment: ""), String(describing: day.newWordsCount)))
@@ -329,7 +329,7 @@ private struct StatisticsActivityHeatmapCard: View {
           HStack(spacing: 4) {
             Text("View Today's Words")
             Image(systemName: "arrow.right")
-              .font(.system(size: 9.5, weight: .semibold))
+              .font(LearningFont.pt9p5Semibold)
           }
           .font(.caption.weight(.semibold))
           .foregroundStyle(LearningTheme.sectionAccent(for: visualStyle))
@@ -346,11 +346,11 @@ private struct StatisticsActivityHeatmapCard: View {
     HStack {
       Text(label)
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       Spacer(minLength: 10)
       Text(value)
         .font(.caption.weight(.semibold).monospacedDigit())
-        .foregroundStyle(.primary)
+        .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
     }
   }
 
