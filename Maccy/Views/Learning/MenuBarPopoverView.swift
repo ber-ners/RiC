@@ -74,7 +74,9 @@ struct MenuBarPopoverView: View {
       lookupField
         .padding(.horizontal, Self.horizontalInset)
         .padding(.vertical, 12)
-        .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.025))
+        .background {
+          windowChromeFill(alpha: 0.025)
+        }
 
       ScrollView {
         VStack(alignment: .leading, spacing: 10) {
@@ -117,7 +119,9 @@ struct MenuBarPopoverView: View {
         .padding(.horizontal, Self.horizontalInset)
         .padding(.top, 6)
         .padding(.bottom, 10)
-        .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.02))
+        .background {
+          windowChromeFill(alpha: 0.02)
+        }
     }
     .frame(width: Self.panelWidth, height: 430)
     .background {
@@ -154,6 +158,13 @@ struct MenuBarPopoverView: View {
     }
     .onChange(of: lookupQuery) { _, newValue in
       performLookup(newValue)
+    }
+  }
+
+  @ViewBuilder
+  private func windowChromeFill(alpha: CGFloat) -> some View {
+    if LearningTheme.hasOpaqueSurface(windowSurface) {
+      LearningTheme.nestedOverlay(for: visualStyle, alpha: alpha)
     }
   }
 
@@ -264,7 +275,11 @@ struct MenuBarPopoverView: View {
           .font(.caption)
           .padding(.horizontal, 10)
           .padding(.vertical, 6)
-          .background(LearningTheme.controlSurfaceFill(for: visualStyle), in: sentenceShape)
+          .background {
+            if windowSurface == .solid {
+              sentenceShape.fill(LearningTheme.controlSurfaceFill(for: visualStyle))
+            }
+          }
           .overlay(
             sentenceShape.strokeBorder(
               LearningTheme.controlSurfaceBorder(for: visualStyle),

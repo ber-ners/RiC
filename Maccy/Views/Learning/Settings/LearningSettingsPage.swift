@@ -76,7 +76,8 @@ struct LearningSettingsPage: View {
 
       if learningSourceWordbookEnabled {
         SettingsRow(
-          title: NSLocalizedString("Current Wordbook", comment: "")
+          title: NSLocalizedString("Current Wordbook", comment: ""),
+          indentLevel: 1
         ) {
           Picker("Current Wordbook", selection: Binding(
             get: { selectedBookID },

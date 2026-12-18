@@ -81,6 +81,14 @@ nonisolated extension Defaults.Keys {
   static let learningBackgroundBlur = Key<Double>("learningBackgroundBlur", default: 0.80, suite: preferencesSuite)
   static let learningGlassUsesLightAppearance = Key<Bool>("learningGlassUsesLightAppearance", default: false, suite: preferencesSuite)
   static let learningBackgroundOpacity = Key<Double>("learningBackgroundOpacity", default: 0.35, suite: preferencesSuite)
+  /// 玻璃模式背景不透明度（0...1），语义与 Margin 的「背景不透明度」一致。
+  /// 未设置时沿用 `learningBackgroundOpacity`，避免老用户升级后背景突变。
+  nonisolated static let learningBackgroundTintOpacityStorageKey = "learningBackgroundTintOpacity"
+  static let learningBackgroundTintOpacity = Key<Double>(
+    learningBackgroundTintOpacityStorageKey,
+    default: 0.95,
+    suite: preferencesSuite
+  )
   static let learningBackgroundTintHex = Key<String>("learningBackgroundTintHex", default: "#1E2124", suite: preferencesSuite)
   static let learningGlassMaterial = Key<LearningGlassMaterial>("learningGlassMaterial", default: .frosted, suite: preferencesSuite)
   static let learningBackgroundCustomTintEnabled = Key<Bool>("learningBackgroundCustomTintEnabled", default: false, suite: preferencesSuite)

@@ -112,7 +112,7 @@ struct UnifiedStudyTimeControlView: View {
           .background(
             isActiveNow
               ? LearningTheme.accentBadgeFill(for: visualStyle)
-              : elevatedCardBackground,
+              : LearningTheme.surfaceFill(for: visualStyle),
             in: Capsule()
           )
           .overlay(

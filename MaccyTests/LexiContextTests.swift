@@ -2653,10 +2653,17 @@ struct LexiContextTests {
     // Margin 背景默认值（Defaults 与 Theme 常量保持一致）。
     #expect(LearningTheme.defaultBackgroundBlur == 0.80)
     #expect(LearningTheme.defaultBackgroundOpacity == 0.35)
+    #expect(LearningTheme.defaultBackgroundTintOpacity == 0.95)
+    #expect(LearningTheme.marginDefaultWindowAlpha == 0.95)
     #expect(Defaults.Keys.learningWindowSurface.defaultValue == .glass)
     #expect(Defaults.Keys.learningBackgroundBlur.defaultValue == 0.80)
     #expect(Defaults.Keys.learningBackgroundOpacity.defaultValue == 0.35)
+    #expect(Defaults.Keys.learningBackgroundTintOpacity.defaultValue == 0.95)
     #expect(LearningTheme.defaultAccentHex == "#49A3B0")
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: 0.70) == 0.70)
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: 1.5) == 1.0)
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: -0.5) == 0.0)
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: .nan) == 0.95)
 
     // 连续滑块：模糊 / 不透明度裁剪到 0...1。
     #expect(LearningTheme.clampedBackgroundBlur(-0.5) == 0)
@@ -2673,14 +2680,31 @@ struct LexiContextTests {
     #expect(abs(LearningTheme.glassBlurAlpha(0.8) - 0.8) < 0.0001)
     #expect(LearningTheme.glassBlurAlpha(1.5) == 1)
 
-    // 背后模糊仅在玻璃材质、模糊 > 0 且不透明度 < 100% 时显示。
+    // 背后模糊仅在玻璃材质且模糊 > 0 时显示；背景色调深度不再隐藏毛玻璃本身。
     #expect(LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.8, opacity: 0.35))
     #expect(LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.2, opacity: 0))
+    #expect(LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.8, opacity: 1.0))
     #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .solid, blur: 0.8, opacity: 0.35))
     #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0, opacity: 0.35))
     #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: -0.2, opacity: 0.35))
-    #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.8, opacity: 1.0))
-    #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.8, opacity: 1.5))
+
+    // 背景色调层随不透明度联动：0% 完全透明，100% 为不透明画布底色。
+    let clearGlassTint = try #require(NSColor(LearningTheme.backgroundGlassTintFill(isDark: true, opacity: 0)).usingColorSpace(.sRGB))
+    #expect(abs(clearGlassTint.alphaComponent) < 0.001)
+    let deepGlassTint = try #require(NSColor(LearningTheme.backgroundGlassTintFill(isDark: true, opacity: 0.7)).usingColorSpace(.sRGB))
+    #expect(abs(deepGlassTint.alphaComponent - 0.7) < 0.001)
+    let deepLightGlassTint = try #require(NSColor(LearningTheme.backgroundGlassTintFill(isDark: false, opacity: 1.5)).usingColorSpace(.sRGB))
+    #expect(abs(deepLightGlassTint.alphaComponent - 1.0) < 0.001)
+
+    // 自定义背景色启用时使用用户 hex，否则用明暗中性色。
+    let customBase = LearningTheme.glassTintBaseColor(isDark: true, tintHex: "#1E2124", customTintEnabled: true)
+    #expect(LearningTheme.hexString(from: customBase) == "#1E2124")
+    let neutralBase = LearningTheme.glassTintBaseColor(isDark: true, tintHex: "#1E2124", customTintEnabled: false)
+    #expect(LearningTheme.hexString(from: neutralBase) == "#252729")
+
+    // Margin 只有一层着色：窗口 backgroundColor 始终透明，避免双层叠加。
+    #expect(LearningTheme.glassCanvasNSColor(isDark: true, opacity: 0.7).alphaComponent == 0)
+    #expect(LearningTheme.glassCanvasNSColor(isDark: false, opacity: 0).alphaComponent == 0)
 
     // 窗口模糊材质映射：深色 .hudWindow / 浅色 .contentBackground。
     #expect(LearningTheme.workspaceMaterial(isDark: true) == .hudWindow)
@@ -2723,6 +2747,49 @@ struct LexiContextTests {
     #expect(abs(sidebarTintNearOne.alphaComponent - 1.0) < 0.001)
     let sidebarTintClampedHigh = try #require(NSColor(LearningTheme.sidebarGlassTint(isDark: false, opacity: 1.5)).usingColorSpace(.sRGB))
     #expect(abs(sidebarTintClampedHigh.alphaComponent - 1.0) < 0.001)
+
+    // 表面令牌：玻璃模式使用克制的半透明微明度差浮层（既有填充但不实底）；纯色模式保留实色与分层。
+    let previousSurface = Defaults[.learningWindowSurface]
+    let previousStyle = Defaults[.learningVisualStyle]
+    defer {
+      Defaults[.learningWindowSurface] = previousSurface
+      Defaults[.learningVisualStyle] = previousStyle
+    }
+
+    Defaults[.learningWindowSurface] = .glass
+    Defaults[.learningVisualStyle] = .darkPink
+    #expect(!LearningTheme.hasOpaqueSurface(.glass))
+    #expect(!LearningTheme.hasOpaqueWindow(.glass))
+    for color in [
+      LearningTheme.surfaceFill(for: .darkPink),
+      LearningTheme.sidebarSurfaceFill,
+      LearningTheme.surfaceCardFill(for: .darkPink),
+      LearningTheme.cardSurfaceFill(for: .darkPink),
+      LearningTheme.controlSurfaceFill(for: .darkPink),
+      LearningTheme.controlSurfaceFill(for: .darkPink, isHovered: true),
+      LearningTheme.glassCardFill(for: .darkPink),
+      LearningTheme.glassControlFill(for: .darkPink, isHovered: true),
+      LearningTheme.nestedSurfaceFill(for: .darkPink),
+      LearningTheme.nestedSurfaceFill(for: .darkPink, isHovered: true)
+    ] {
+      let resolved = try #require(NSColor(color).usingColorSpace(.sRGB))
+      #expect(resolved.alphaComponent > 0.02 && resolved.alphaComponent < 0.12)
+    }
+
+    Defaults[.learningWindowSurface] = .solid
+    Defaults[.learningVisualStyle] = .darkPink
+    #expect(LearningTheme.hasOpaqueSurface(.solid))
+    #expect(LearningTheme.hasOpaqueWindow(.solid))
+    let solidCanvas = try #require(NSColor(LearningTheme.surfaceFill(for: .darkPink)).usingColorSpace(.sRGB))
+    #expect(abs(solidCanvas.alphaComponent - 1.0) < 0.001)
+    let solidSidebar = try #require(NSColor(LearningTheme.sidebarSurfaceFill).usingColorSpace(.sRGB))
+    #expect(abs(solidSidebar.alphaComponent - 1.0) < 0.001)
+    let solidCard = try #require(NSColor(LearningTheme.cardSurfaceFill(for: .darkPink)).usingColorSpace(.sRGB))
+    #expect(abs(solidCard.alphaComponent - 1.0) < 0.001)
+    let solidControl = try #require(NSColor(LearningTheme.controlSurfaceFill(for: .darkPink, isHovered: true)).usingColorSpace(.sRGB))
+    #expect(solidControl.alphaComponent > 0.05)
+    let solidNested = try #require(NSColor(LearningTheme.nestedSurfaceFill(for: .darkPink, isHovered: true)).usingColorSpace(.sRGB))
+    #expect(solidNested.alphaComponent > 0.05)
   }
 
   @Test("自定义强调色按当前皮肤解析并随深浅背景切换 variant")
@@ -2778,7 +2845,7 @@ struct LexiContextTests {
     #expect(MainNavigationSection.allCases.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6])
     #expect(MainNavigationSection.allCases.map(\.studyTrackingIdentifier) == ["词汇库", "今日新词", "日常复习", "词库管理", "学习统计", "偏好设置"])
     #expect(MainNavigationSection.SidebarGroup.learningFlow.sections == [.vocabulary, .wordbook, .review])
-    #expect(MainNavigationSection.SidebarGroup.resources.sections == [.lexicons, .statistics])
+    #expect(MainNavigationSection.SidebarGroup.resources.sections == [.lexicons])
 
     #expect(SpeechAccent.resolve("us") == .us)
     #expect(SpeechAccent.resolve("uk") == .uk)

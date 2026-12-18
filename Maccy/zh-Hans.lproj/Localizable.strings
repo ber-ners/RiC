@@ -394,6 +394,7 @@
 "Extract & Collect" = "拆词收录";
 "Extract Content Words from Phrases" = "从短语中提取实词";
 "Extract Words & Explain" = "提取单词并解释";
+"Extract Words" = "提取单词";
 "Extract Words from Phrase" = "从短语提取单词";
 "Extract Words…" = "提取单词…";
 "Extract individual words from the passage." = "从段落中提取单词。";
@@ -512,6 +513,7 @@
 "Lexicon Example" = "词库例句";
 "Lexicon File" = "词库文件";
 "Lexicon Management" = "词库管理";
+"%1$@ of %2$@ lexicons enabled · %3$@ indexed entries" = "已启用 %1$@ / %2$@ 词库 · 索引 %3$@ 条";
 "Lexicon Match" = "词库匹配";
 "Lexicon Tag" = "词库标签";
 "Lexicons" = "词库";
@@ -872,6 +874,7 @@
 "Study Sources" = "学习来源";
 "Study Statistics Center" = "学习统计中心";
 "Study Statistics" = "学习统计";
+"Your recent learning at a glance" = "一览近期学习情况";
 "Study Time This Month" = "本月学习时间";
 "Study Time Today" = "今日学习时长";
 "Study Timer" = "学习计时";
@@ -1158,6 +1161,8 @@
 "Appearance Preview" = "外观预览";
 "Appearance Tone" = "明暗基调";
 "Background Tint" = "背景染色";
+"Adjusts window tint opacity: 0% shows the wallpaper through, 100% fills with the background color." = "调整窗口色调不透明度：0% 完全透出壁纸，100% 铺满背景色。";
+"Adjusts the strength of the translucent window tint layer; 0% stays clear and higher values deepen the background." = "调整半透明窗口色调层的强弱：0% 保持清透，数值越高背景越深。";
 "Dark" = "深色";
 "Light" = "浅色";
 "Reset all appearance settings to their defaults." = "恢复全部外观设置的默认值。";
@@ -1169,3 +1174,40 @@
 "Plum Dusk" = "暮梅紫";
 "Soft Linen" = "柔亚麻";
 "Lavender Mist" = "薰衣草雾";
+
+/* New UI strings (settings window, statistics period, toolbar and vocabulary) */
+"%@ due today" = "%@ 个待复习";
+"About" = "关于";
+"Appearance" = "外观";
+"Capture methods, intake rules, app scope and filters" = "捕获方式、收录规则、应用范围与内容过滤";
+"Collecting %@…" = "正在收录 %@…";
+"Configure AI to fill definitions" = "配置 AI 后可补全释义";
+"Day" = "日";
+"Fill definition with AI" = "使用 AI 补全释义";
+"Filter" = "筛选";
+"Filter and Sort" = "筛选与排序";
+"Filter, Sort and Batch Actions" = "筛选、排序与批量操作";
+"Global capture and learning window shortcuts" = "全局捕获与学习窗口快捷键";
+"Heatmap" = "热力图";
+"Heatmap View" = "热力图视图";
+"Integrations" = "集成";
+"Line" = "折线";
+"Next Period" = "下一周期";
+"Period: %@" = "周期：%@";
+"Preferences (⌘,)" = "偏好设置 (⌘,)";
+"Previous Period" = "上一周期";
+"Quick add or look up a word…" = "快速添加或查词…";
+"Review plan, study timer, backup and export" = "复习计划、学习计时、备份与导出";
+"Search" = "搜索";
+"Search Vocabulary (⌘F)" = "搜索词汇 (⌘F)";
+"Select text to capture automatically, or use the shortcut to add a word." = "选中文本会自动收录，或使用快捷键添加单词。";
+"Shortcuts" = "快捷键";
+"Statistics Period" = "统计周期";
+"Study Statistics (⌘5)" = "学习统计 (⌘5)";
+"Study sources, daily plan, priorities and AI definitions" = "学习来源、每日计划、选词优先级与 AI 释义";
+"System permissions, launch options and notifications" = "系统权限、启动选项与通知";
+"Toggle Sidebar" = "显示/隐藏侧栏";
+"Toggle Sidebar (⌘⇧S)" = "切换侧栏 (⌘⇧S)";
+"Tone, window material, background and accent color" = "明暗基调、窗口材质、背景与强调色";
+"Version, updates and product information" = "版本、更新与产品信息";
+"Week" = "周";

@@ -95,7 +95,8 @@ struct CaptureSettingsPage: View {
       SettingsRowDivider()
 
       SettingsRow(
-        title: NSLocalizedString("Global Selection Capture", comment: "")
+        title: NSLocalizedString("Global Selection Capture", comment: ""),
+        indentLevel: 1
       ) {
         HStack(spacing: 8) {
           if let shortcut = KeyboardShortcuts.getShortcut(for: .captureSelection) {
@@ -137,6 +138,7 @@ struct CaptureSettingsPage: View {
 
       SettingsToggleRow(
         title: NSLocalizedString("Clipboard Monitoring", comment: ""),
+        indentLevel: 1,
         isOn: $passiveClipboardCaptureEnabled,
         isDisabled: ignoreEvents
       )
@@ -380,7 +382,7 @@ struct CaptureSettingsPage: View {
         )
       }
 
-      SettingsCardDivider()
+      SettingsRowDivider()
         .padding(.vertical, 8)
 
       // 2. 自定义正则表达式

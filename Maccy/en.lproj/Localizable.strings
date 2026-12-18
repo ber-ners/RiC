@@ -394,6 +394,7 @@
 "Extract & Collect" = "Extract & Collect";
 "Extract Content Words from Phrases" = "Extract Content Words from Phrases";
 "Extract Words & Explain" = "Extract Words & Explain";
+"Extract Words" = "Extract Words";
 "Extract Words from Phrase" = "Extract Words from Phrase";
 "Extract Words…" = "Extract Words…";
 "Extract individual words from the passage." = "Extract individual words from the passage.";
@@ -512,6 +513,7 @@
 "Lexicon Example" = "Lexicon Example";
 "Lexicon File" = "Lexicon File";
 "Lexicon Management" = "Lexicon Management";
+"%1$@ of %2$@ lexicons enabled · %3$@ indexed entries" = "%1$@ of %2$@ lexicons enabled · %3$@ indexed entries";
 "Lexicon Match" = "Lexicon Match";
 "Lexicon Tag" = "Lexicon Tag";
 "Lexicons" = "Lexicons";
@@ -872,6 +874,7 @@
 "Study Sources" = "Study Sources";
 "Study Statistics Center" = "Study Statistics Center";
 "Study Statistics" = "Study Statistics";
+"Your recent learning at a glance" = "Your recent learning at a glance";
 "Study Time This Month" = "Study Time This Month";
 "Study Time Today" = "Study Time Today";
 "Study Timer" = "Study Timer";
@@ -1155,6 +1158,8 @@
 "Appearance Preview" = "Appearance Preview";
 "Appearance Tone" = "Appearance Tone";
 "Background Tint" = "Background Tint";
+"Adjusts window tint opacity: 0% shows the wallpaper through, 100% fills with the background color." = "Adjusts window tint opacity: 0% shows the wallpaper through, 100% fills with the background color.";
+"Adjusts the strength of the translucent window tint layer; 0% stays clear and higher values deepen the background." = "Adjusts the strength of the translucent window tint layer; 0% stays clear and higher values deepen the background.";
 "Dark" = "Dark";
 "Light" = "Light";
 "Reset all appearance settings to their defaults." = "Reset all appearance settings to their defaults.";
@@ -1166,3 +1171,40 @@
 "Plum Dusk" = "Plum Dusk";
 "Soft Linen" = "Soft Linen";
 "Lavender Mist" = "Lavender Mist";
+
+/* New UI strings (settings window, statistics period, toolbar and vocabulary) */
+"%@ due today" = "%@ due today";
+"About" = "About";
+"Appearance" = "Appearance";
+"Capture methods, intake rules, app scope and filters" = "Capture methods, intake rules, app scope and filters";
+"Collecting %@…" = "Collecting %@…";
+"Configure AI to fill definitions" = "Configure AI to fill definitions";
+"Day" = "Day";
+"Fill definition with AI" = "Fill definition with AI";
+"Filter" = "Filter";
+"Filter and Sort" = "Filter and Sort";
+"Filter, Sort and Batch Actions" = "Filter, Sort and Batch Actions";
+"Global capture and learning window shortcuts" = "Global capture and learning window shortcuts";
+"Heatmap" = "Heatmap";
+"Heatmap View" = "Heatmap View";
+"Integrations" = "Integrations";
+"Line" = "Line";
+"Next Period" = "Next Period";
+"Period: %@" = "Period: %@";
+"Preferences (⌘,)" = "Preferences (⌘,)";
+"Previous Period" = "Previous Period";
+"Quick add or look up a word…" = "Quick add or look up a word…";
+"Review plan, study timer, backup and export" = "Review plan, study timer, backup and export";
+"Search" = "Search";
+"Search Vocabulary (⌘F)" = "Search Vocabulary (⌘F)";
+"Select text to capture automatically, or use the shortcut to add a word." = "Select text to capture automatically, or use the shortcut to add a word.";
+"Shortcuts" = "Shortcuts";
+"Statistics Period" = "Statistics Period";
+"Study Statistics (⌘5)" = "Study Statistics (⌘5)";
+"Study sources, daily plan, priorities and AI definitions" = "Study sources, daily plan, priorities and AI definitions";
+"System permissions, launch options and notifications" = "System permissions, launch options and notifications";
+"Toggle Sidebar" = "Toggle Sidebar";
+"Toggle Sidebar (⌘⇧S)" = "Toggle Sidebar (⌘⇧S)";
+"Tone, window material, background and accent color" = "Tone, window material, background and accent color";
+"Version, updates and product information" = "Version, updates and product information";
+"Week" = "Week";

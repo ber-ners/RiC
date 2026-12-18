@@ -3,7 +3,7 @@ import Defaults
 import SwiftUI
 
 extension StatisticsDashboardView {
-  // MARK: - 3. 第 2 行并排：近 5 天单词与时间折线图 + 来源与词库
+  // MARK: - 3. 第 2 行并排：学习趋势（堆叠柱状图） + 来源与词库
 
   var primaryChartsRow: some View {
     ViewThatFits(in: .horizontal) {
@@ -22,12 +22,28 @@ extension StatisticsDashboardView {
     }
   }
 
+  /// 新词：主强调色。
+  var trendNewWordsColor: Color {
+    LearningTheme.primaryAccent(for: visualStyle)
+  }
+
+  /// 复习：柔天蓝。
+  var trendReviewsColor: Color {
+    LearningTheme.softBlue
+  }
+
+  /// 捕获：暖琥珀。
+  var trendCapturesColor: Color {
+    LearningTheme.amber
+  }
+
+  // 兼容既有引用
   var trendDurationColor: Color {
-    LearningTheme.slate
+    trendReviewsColor
   }
 
   var trendWordColor: Color {
-    LearningTheme.primaryAccent(for: visualStyle)
+    trendNewWordsColor
   }
 
   var maxTrendDayOffset: Int {
@@ -38,22 +54,62 @@ extension StatisticsDashboardView {
     return max(0, totalSpan - (Self.trendDays - 1))
   }
 
-  func buildTrendSeries(offset: Int) -> (visible: [DailyLearningMetric], padded: [DailyLearningMetric]) {
-    let todayStart = calendar.startOfDay(for: .now)
-    let clampedOffset = min(max(0, offset), maxTrendDayOffset)
-    let endDay = calendar.date(byAdding: .day, value: -clampedOffset, to: todayStart) ?? todayStart
-    let startDay = calendar.date(byAdding: .day, value: -(Self.trendDays - 1), to: endDay) ?? endDay
-    let windowStart = calendar.date(byAdding: .day, value: -1, to: startDay) ?? startDay
-    let windowEnd = min(todayStart, calendar.date(byAdding: .day, value: 1, to: endDay) ?? endDay)
+  /// 根据全局周期（day / week / month）与锚定日推导趋势图可见自然日：
+  /// - day：截至锚定日的近 7 天窗口；
+  /// - week：锚定日所在自然周的 7 天；
+  /// - month：锚定日所在自然月的全部日期。
+  func trendVisibleDays() -> [Date] {
+    let today = calendar.startOfDay(for: .now)
+    let anchor = min(calendar.startOfDay(for: periodAnchorDate), today)
+    let rawStart = calendar.startOfDay(for: periodStart)
+    let rawEnd = calendar.startOfDay(for: periodEnd)
 
-    // heatmapDays 已按自然日连续升序覆盖全年：只对 7 天窗口做二分定位并建小字典，
+    let rangeStart: Date
+    let rangeEnd: Date
+    switch dashboardPeriod {
+    case .day:
+      let end = anchor
+      rangeStart = calendar.date(byAdding: .day, value: -6, to: end) ?? end
+      rangeEnd = end
+    case .week:
+      let start = rawStart
+      let weekLastDay = calendar.date(byAdding: .day, value: 6, to: start) ?? start
+      rangeStart = start
+      rangeEnd = max(start, min(rawEnd, weekLastDay))
+    case .month:
+      let start = rawStart
+      let anchorMonth = calendar.dateInterval(of: .month, for: anchor)
+      let monthLastDay = anchorMonth
+        .flatMap { calendar.date(byAdding: .day, value: -1, to: $0.end) }
+        .map { calendar.startOfDay(for: $0) } ?? start
+      rangeStart = start
+      rangeEnd = max(start, min(rawEnd, monthLastDay))
+    }
+
+    guard rangeStart <= rangeEnd else { return [rangeStart] }
+    var days: [Date] = []
+    var cursor = rangeStart
+    while cursor <= rangeEnd, days.count < 62 {
+      days.append(cursor)
+      guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+      cursor = next
+    }
+    return days
+  }
+
+  /// 为给定自然日窗口构建按天对齐的指标序列（缺失日期补零）。
+  func buildTrendSeries(days: [Date]? = nil) -> [DailyLearningMetric] {
+    let visibleDays = days ?? trendVisibleDays()
+    guard let windowStart = visibleDays.first, let windowEnd = visibleDays.last else { return [] }
+
+    // heatmapDays 已按自然日连续升序覆盖全年：只对窗口做二分定位并建小字典，
     // 避免每次 body 重算都遍历整年数据构建 Dictionary。
-    let days = snapshot.heatmapDays
+    let allDays = snapshot.heatmapDays
     var lo = 0
-    var hi = days.count
+    var hi = allDays.count
     while lo < hi {
       let mid = (lo + hi) / 2
-      if days[mid].date < windowStart {
+      if allDays[mid].date < windowStart {
         lo = mid + 1
       } else {
         hi = mid
@@ -61,10 +117,10 @@ extension StatisticsDashboardView {
     }
 
     var metricByDay: [Date: DailyLearningMetric] = [:]
-    metricByDay.reserveCapacity(Self.trendDays + 2)
+    metricByDay.reserveCapacity(visibleDays.count)
     var index = lo
-    while index < days.count {
-      let day = days[index]
+    while index < allDays.count {
+      let day = allDays[index]
       if day.date > windowEnd { break }
       let key = calendar.startOfDay(for: day.date)
       metricByDay[key] = DailyLearningMetric(
@@ -77,7 +133,7 @@ extension StatisticsDashboardView {
       index += 1
     }
 
-    func metric(for day: Date) -> DailyLearningMetric {
+    return visibleDays.map { day in
       let key = calendar.startOfDay(for: day)
       return metricByDay[key] ?? DailyLearningMetric(
         date: key,
@@ -87,64 +143,28 @@ extension StatisticsDashboardView {
         studyDurationSeconds: 0
       )
     }
-
-    let visible: [DailyLearningMetric] = (0..<Self.trendDays).compactMap { idx in
-      calendar.date(byAdding: .day, value: idx, to: startDay).map(metric(for:))
-    }
-
-    // 前后各多取 1 天用于平滑平移时边缘曲线自然滑入/滑出
-    let padded: [DailyLearningMetric] = (-1...Self.trendDays).compactMap { idx in
-      guard let day = calendar.date(byAdding: .day, value: idx, to: startDay), day <= todayStart else {
-        return nil
-      }
-      return metric(for: day)
-    }
-
-    return (visible, padded)
   }
 
-  func panTrend(by delta: Int) {
-    let current = min(trendDayOffset, maxTrendDayOffset)
-    let next = min(max(0, current + delta), maxTrendDayOffset)
-    guard next != current,
-          let target = calendar.date(byAdding: .day, value: current - next, to: displayedMetricsDate) else {
-      return
-    }
-    // 图表平移动画由 TrendChartPlot 内部的 .animation(value: clampedOffset) 单独承担，
-    // 不再用整页 reflow 事务包裹，避免带动统计指标条与来源面板重排。
-    trendDayOffset = next
-    selectStatisticsDate(target)
-  }
-
-  /// 近 5 天单词数与学习时长合并折线图（Apple 原生低饱和渐变面积曲线 + 按天平滑平移）
+  /// 学习趋势卡片：圆角堆叠柱状图（新词 / 复习 / 捕获），跟随全局周期与锚定日。
   var fiveDayTrendCard: some View {
-    let clampedOffset = min(max(0, trendDayOffset), maxTrendDayOffset)
-    let series = buildTrendSeries(offset: clampedOffset)
-    let visibleTrend = series.visible
-    let paddedTrend = series.padded
-    let visibleDays = visibleTrend.map(\.date)
+    let visibleDays = trendVisibleDays()
+    let series = buildTrendSeries(days: visibleDays)
+    let hasData = series.contains {
+      ($0.newWordsCount + $0.reviewsCount + $0.capturesCount) > 0 || $0.studyDurationSeconds > 0
+    }
+    let defaultFocusDate: Date? = visibleDays.contains {
+      calendar.isDate($0, inSameDayAs: displayedMetricsDate)
+    } ? displayedMetricsDate : nil
 
-    let hasData = visibleTrend.contains { ($0.newWordsCount + $0.reviewsCount) > 0 || $0.studyDurationSeconds > 0 }
-    let maxVal = visibleTrend.map {
-      max(Double($0.newWordsCount + $0.reviewsCount), $0.studyMinutes)
-    }.max() ?? 0
-    let upperBound = max(5.0, ceil(maxVal * 1.25))
-
-    let domainStart = (visibleDays.first ?? .now).addingTimeInterval(-10 * 3600)
-    let domainEnd = (visibleDays.last ?? .now).addingTimeInterval(10 * 3600)
-
-    let defaultFocusDate: Date? = metricsDate.map { _ in displayedMetricsDate }
-
-    let canPanEarlier = clampedOffset < maxTrendDayOffset
-    let canPanLater = clampedOffset > 0
     let titleText: String = {
-      if clampedOffset == 0 {
-        return NSLocalizedString("5-Day Study Trend", comment: "")
+      guard let first = visibleDays.first, let last = visibleDays.last else {
+        return NSLocalizedString("Study Activity", comment: "")
       }
-      if let first = visibleDays.first, let last = visibleDays.last {
-        return String(format: NSLocalizedString("Study Trend · %@–%@", comment: ""), String(describing: Self.shortDateFormatter.string(from: first)), String(describing: Self.shortDateFormatter.string(from: last)))
-      }
-      return NSLocalizedString("5-Day Study Trend", comment: "")
+      return String(
+        format: NSLocalizedString("Study Trend · %@–%@", comment: ""),
+        String(describing: Self.shortDateFormatter.string(from: first)),
+        String(describing: Self.shortDateFormatter.string(from: last))
+      )
     }()
 
     return elevatedCard(padding: 16) {
@@ -157,76 +177,19 @@ extension StatisticsDashboardView {
               .lineLimit(1)
 
             HStack(spacing: 12) {
-              trendLegendPill(label: NSLocalizedString("Duration (min)", comment: ""), color: trendDurationColor)
-              trendLegendPill(label: NSLocalizedString("Word Count", comment: ""), color: trendWordColor)
+              trendLegendPill(label: NSLocalizedString("New Words", comment: ""), color: trendNewWordsColor)
+              trendLegendPill(label: NSLocalizedString("Review", comment: ""), color: trendReviewsColor)
+              trendLegendPill(label: NSLocalizedString("Capture", comment: ""), color: trendCapturesColor)
             }
           }
 
           Spacer(minLength: 4)
-
-          HStack(spacing: 4) {
-            Button {
-              panTrend(by: 1)
-            } label: {
-              Image(systemName: "chevron.left")
-                .font(LearningFont.pt10Semibold)
-                .frame(width: 22, height: 22)
-                .background(
-                  LearningTheme.controlSurfaceFill(for: visualStyle),
-                  in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-                )
-            }
-            .buttonStyle(MarginPressButtonStyle(scale: 0.94))
-            .foregroundStyle(canPanEarlier ? .secondary : .quaternary)
-            .disabled(!canPanEarlier)
-            .accessibilityLabel(NSLocalizedString("Move One Day Back", comment: ""))
-
-            if clampedOffset > 0 {
-              Button {
-                selectStatisticsDate(.now)
-              } label: {
-                Text("Today")
-                  .font(.caption2.weight(.semibold))
-                  .foregroundStyle(trendWordColor)
-                  .padding(.horizontal, 7)
-                  .frame(height: 22)
-                  .background(trendWordColor.opacity(0.10), in: Capsule())
-                  .overlay(
-                    Capsule()
-                      .strokeBorder(trendWordColor.opacity(0.26), lineWidth: LearningTheme.thinBorderWidth)
-                  )
-              }
-              .buttonStyle(.plain)
-              .transition(.opacity.combined(with: .scale(scale: 0.92)))
-            }
-
-            Button {
-              panTrend(by: -1)
-            } label: {
-              Image(systemName: "chevron.right")
-                .font(LearningFont.pt10Semibold)
-                .frame(width: 22, height: 22)
-                .background(
-                  LearningTheme.controlSurfaceFill(for: visualStyle),
-                  in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-                )
-            }
-            .buttonStyle(MarginPressButtonStyle(scale: 0.94))
-            .foregroundStyle(canPanLater ? .secondary : .quaternary)
-            .disabled(!canPanLater)
-            .accessibilityLabel(NSLocalizedString("Move One Day Forward", comment: ""))
-          }
         }
 
         TrendChartPlot(
-          visibleTrend: visibleTrend,
-          paddedTrend: paddedTrend,
+          items: series,
           visibleDays: visibleDays,
-          upperBound: upperBound,
-          domainStart: domainStart,
-          domainEnd: domainEnd,
           hasData: hasData,
-          clampedOffset: clampedOffset,
           defaultFocusDate: defaultFocusDate,
           pinnedTrendDate: pinnedTrendDate,
           selectionResetToken: trendSelectionResetToken,
@@ -257,16 +220,11 @@ extension StatisticsDashboardView {
   /// 来源应用（真实 macOS 图标 + 渐变进度条）与词库标签（默认显示当日，支持按天切换）
 }
 
-/// 独立隔离折线图 hover 状态，避免鼠标移动触发整个统计看板重算。
+/// 独立隔离堆叠柱状图 hover 状态，避免鼠标移动触发整个统计看板重算。
 private struct TrendChartPlot: View {
-  let visibleTrend: [DailyLearningMetric]
-  let paddedTrend: [DailyLearningMetric]
+  let items: [DailyLearningMetric]
   let visibleDays: [Date]
-  let upperBound: Double
-  let domainStart: Date
-  let domainEnd: Date
   let hasData: Bool
-  let clampedOffset: Int
   let defaultFocusDate: Date?
   let pinnedTrendDate: Date?
   let selectionResetToken: Int
@@ -279,158 +237,115 @@ private struct TrendChartPlot: View {
 
   private var calendar: Calendar { Calendar.current }
 
-  private var trendDurationColor: Color {
-    LearningTheme.slate
-  }
-
-  private var trendWordColor: Color {
+  private var newWordsColor: Color {
     LearningTheme.primaryAccent(for: visualStyle)
   }
 
-  private var elevatedCardBackground: Color {
-    LearningTheme.glassCardFill(for: visualStyle)
+  private var reviewsColor: Color {
+    LearningTheme.softBlue
+  }
+
+  private var capturesColor: Color {
+    LearningTheme.amber
+  }
+
+  private var surfaceFill: Color {
+    LearningTheme.surfaceFill(for: visualStyle)
   }
 
   private var activeTrendDate: Date? {
     hoveredDate ?? defaultFocusDate
   }
 
+  private var focusedItem: DailyLearningMetric? {
+    guard let selected = activeTrendDate else { return nil }
+    return items.first { calendar.isDate($0.date, inSameDayAs: selected) }
+  }
+
+  private var axisDates: [Date] {
+    let count = visibleDays.count
+    if count <= 8 { return visibleDays }
+    let step = count <= 14 ? 2 : 5
+    return visibleDays.enumerated().compactMap { index, day in
+      index % step == 0 ? day : nil
+    }
+  }
+
+  private func formatAxisCount(_ value: Double) -> String {
+    "\(Int(value.rounded()))"
+  }
+
   var body: some View {
-    let focusedItem: DailyLearningMetric? = {
-      guard let selected = activeTrendDate else { return nil }
-      return visibleTrend.first { calendar.isDate($0.date, inSameDayAs: selected) }
-    }()
+    let focused = focusedItem
     let isFocusedPinned = pinnedTrendDate.map { pinned in
-      focusedItem.map { calendar.isDate($0.date, inSameDayAs: pinned) } == true
+      focused.map { calendar.isDate($0.date, inSameDayAs: pinned) } == true
     } == true
 
-    let peakDurationItem: DailyLearningMetric? = visibleTrend
-      .filter { $0.studyMinutes > 0 }
-      .max(by: { $0.studyMinutes < $1.studyMinutes })
+    let maxTotal = items.map {
+      Double($0.newWordsCount + $0.reviewsCount + $0.capturesCount)
+    }.max() ?? 0
+    let upperBound = max(5.0, ceil(maxTotal * 1.2))
 
-    let peakWordItem: DailyLearningMetric? = visibleTrend
-      .filter { ($0.newWordsCount + $0.reviewsCount) > 0 }
-      .max(by: { ($0.newWordsCount + $0.reviewsCount) < ($1.newWordsCount + $1.reviewsCount) })
+    let dayCount = max(1, visibleDays.count)
+    let barWidth: CGFloat = dayCount <= 7 ? 20 : (dayCount <= 14 ? 12 : 7)
+    let highlightHalfDay: TimeInterval = 0.44 * 86_400
 
-    let highlightedDurationItem = focusedItem ?? peakDurationItem
-    let highlightedWordItem = focusedItem ?? peakWordItem
-    let guideDate = focusedItem?.date ?? peakDurationItem?.date ?? peakWordItem?.date
+    let domainStart = (visibleDays.first ?? .now).addingTimeInterval(-12 * 3_600)
+    let domainEnd = (visibleDays.last ?? .now).addingTimeInterval(12 * 3_600)
+    let activeDayStart = focused.map { calendar.startOfDay(for: $0.date) }
 
     // 本地化标签在 body 顶部只解析一次，避免在每个 Mark 与每次 hover 重算时重复查表。
     let dateLabel = NSLocalizedString("Date", comment: "")
-    let durationLabel = NSLocalizedString("Duration", comment: "")
-    let wordCountLabel = NSLocalizedString("Word Count", comment: "")
-    let durationSeriesLabel = NSLocalizedString("Duration (min)", comment: "")
-    let metricsLabel = NSLocalizedString("Metrics", comment: "")
-    let referenceLineLabel = NSLocalizedString("Reference Line", comment: "")
+    let countLabel = NSLocalizedString("Word Count", comment: "")
+    let seriesLabel = NSLocalizedString("Metrics", comment: "")
+    let newWordsLabel = NSLocalizedString("New Words", comment: "")
+    let reviewsLabel = NSLocalizedString("Review", comment: "")
+    let capturesLabel = NSLocalizedString("Capture", comment: "")
 
     return Chart {
-      if let guideDate {
-        RuleMark(x: .value(referenceLineLabel, guideDate))
-          .foregroundStyle(Color.primary.opacity(focusedItem == nil ? 0.06 : 0.18))
-          .lineStyle(StrokeStyle(lineWidth: 1))
+      if let activeDayStart {
+        RectangleMark(
+          xStart: .value(dateLabel, activeDayStart.addingTimeInterval(-highlightHalfDay)),
+          xEnd: .value(dateLabel, activeDayStart.addingTimeInterval(highlightHalfDay)),
+          yStart: .value(countLabel, 0.0),
+          yEnd: .value(countLabel, upperBound)
+        )
+        .foregroundStyle(newWordsColor.opacity(0.09))
+        .cornerRadius(6, style: .continuous)
       }
 
-      ForEach(paddedTrend) { item in
-        let words = Double(item.newWordsCount + item.reviewsCount)
-        let minutes = item.studyMinutes
-
-        AreaMark(
+      ForEach(items) { item in
+        BarMark(
           x: .value(dateLabel, item.date),
-          y: .value(durationLabel, minutes),
-          series: .value(metricsLabel, durationSeriesLabel),
-          stacking: .unstacked
+          y: .value(countLabel, Double(item.newWordsCount)),
+          width: .fixed(barWidth)
         )
-        .foregroundStyle(
-          LinearGradient(
-            colors: [
-              trendDurationColor.opacity(LearningTheme.prefersLightBackdropText(for: visualStyle) ? 0.20 : 0.26),
-              trendDurationColor.opacity(0.01)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-          )
-        )
-        .interpolationMethod(.monotone)
+        .foregroundStyle(by: .value(seriesLabel, newWordsLabel))
+        .cornerRadius(3, style: .continuous)
 
-        AreaMark(
+        BarMark(
           x: .value(dateLabel, item.date),
-          y: .value(wordCountLabel, words),
-          series: .value(metricsLabel, wordCountLabel),
-          stacking: .unstacked
+          y: .value(countLabel, Double(item.reviewsCount)),
+          width: .fixed(barWidth)
         )
-        .foregroundStyle(
-          LinearGradient(
-            colors: [
-              trendWordColor.opacity(LearningTheme.prefersLightBackdropText(for: visualStyle) ? 0.17 : 0.24),
-              trendWordColor.opacity(0.01)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-          )
-        )
-        .interpolationMethod(.monotone)
+        .foregroundStyle(by: .value(seriesLabel, reviewsLabel))
+        .cornerRadius(3, style: .continuous)
 
-        LineMark(
+        BarMark(
           x: .value(dateLabel, item.date),
-          y: .value(durationLabel, minutes),
-          series: .value(metricsLabel, durationSeriesLabel)
+          y: .value(countLabel, Double(item.capturesCount)),
+          width: .fixed(barWidth)
         )
-        .foregroundStyle(trendDurationColor)
-        .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
-        .interpolationMethod(.monotone)
-
-        LineMark(
-          x: .value(dateLabel, item.date),
-          y: .value(wordCountLabel, words),
-          series: .value(metricsLabel, wordCountLabel)
-        )
-        .foregroundStyle(trendWordColor)
-        .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
-        .interpolationMethod(.monotone)
-      }
-
-      if let target = highlightedDurationItem,
-         (focusedItem != nil || target.studyMinutes > 0) {
-        let minutes = target.studyMinutes
-        PointMark(
-          x: .value(dateLabel, target.date),
-          y: .value(durationLabel, minutes)
-        )
-        .symbol {
-          trendNodeMarker(color: trendDurationColor, isFocused: focusedItem != nil)
-        }
-        .annotation(position: .top, spacing: 5) {
-          Text(formatTrendMinuteLabel(minutes))
-            .font(.caption.weight(.semibold).monospacedDigit())
-            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
-        }
-      }
-
-      if let target = highlightedWordItem {
-        let words = Double(target.newWordsCount + target.reviewsCount)
-        if focusedItem != nil || words > 0 {
-          let overlapsDuration =
-            highlightedDurationItem.map {
-              calendar.isDate($0.date, inSameDayAs: target.date) &&
-              abs($0.studyMinutes - words) < upperBound * 0.14
-            } == true
-          PointMark(
-            x: .value(dateLabel, target.date),
-            y: .value(wordCountLabel, words)
-          )
-          .symbol {
-            trendNodeMarker(color: trendWordColor, isFocused: focusedItem != nil)
-          }
-          .annotation(position: overlapsDuration ? .bottom : .top, spacing: 5) {
-            Text("\(Int(words))")
-              .font(.caption.weight(.semibold).monospacedDigit())
-              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
-          }
-        }
+        .foregroundStyle(by: .value(seriesLabel, capturesLabel))
+        .cornerRadius(3, style: .continuous)
       }
     }
     .chartLegend(.hidden)
+    .chartForegroundStyleScale([
+      newWordsLabel: newWordsColor,
+      reviewsLabel: reviewsColor,
+      capturesLabel: capturesColor
+    ])
     .chartYScale(domain: 0...upperBound)
     .chartXScale(domain: domainStart...domainEnd)
     .chartPlotStyle { plotArea in
@@ -449,7 +364,7 @@ private struct TrendChartPlot: View {
               let xInPlot = location.x - plotRect.origin.x
               guard xInPlot >= 0, xInPlot <= plotRect.width,
                     let date: Date = proxy.value(atX: xInPlot),
-                    let nearest = visibleTrend.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }) else {
+                    let nearest = items.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }) else {
                 return
               }
               // hover 直接切换聚焦日期：不进入 Chart 动画事务，避免鼠标移动触发整图 reflow。
@@ -469,7 +384,7 @@ private struct TrendChartPlot: View {
                 let plotRect = geo[plotFrame]
                 let xInPlot = min(max(0, value.location.x - plotRect.origin.x), plotRect.width)
                 guard let date: Date = proxy.value(atX: xInPlot),
-                      let nearest = visibleTrend.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }) else {
+                      let nearest = items.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }) else {
                   return
                 }
                 let isUnpinning = pinnedTrendDate.map { calendar.isDate($0, inSameDayAs: nearest.date) } == true
@@ -486,7 +401,7 @@ private struct TrendChartPlot: View {
           .foregroundStyle(LearningTheme.hairline(for: visualStyle, elevated: false))
         if let num = value.as(Double.self) {
           AxisValueLabel {
-            Text("\(Int(num.rounded()))")
+            Text(formatAxisCount(num))
               .font(.caption2.monospacedDigit())
               .foregroundStyle(Color.primary.opacity(0.48))
           }
@@ -494,10 +409,10 @@ private struct TrendChartPlot: View {
       }
     }
     .chartXAxis {
-      AxisMarks(values: visibleDays) { value in
+      AxisMarks(values: axisDates) { value in
         if let date = value.as(Date.self) {
-          let isActiveDate = focusedItem.map { calendar.isDate($0.date, inSameDayAs: date) } == true
-          AxisValueLabel(centered: false, anchor: .top, verticalSpacing: 6) {
+          let isActiveDate = focused.map { calendar.isDate($0.date, inSameDayAs: date) } == true
+          AxisValueLabel {
             Text(StatisticsDashboardView.shortDateFormatter.string(from: date))
               .font(.caption2.weight(isActiveDate ? .semibold : .regular).monospacedDigit())
               .foregroundStyle(isActiveDate ? Color.primary : Color.primary.opacity(0.62))
@@ -505,17 +420,15 @@ private struct TrendChartPlot: View {
         }
       }
     }
-    // 仅平移（offset）驱动图表几何动画；hover / 置顶仅更新标记与浮层，不再触发整图 reflow。
+    // 仅周期/窗口变化驱动图表几何动画；hover / 置顶仅更新高亮列与浮层，不触发整图 reflow。
     .animation(
       LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion),
-      value: clampedOffset
+      value: visibleDays
     )
     .frame(height: 196)
     .overlay {
       if !hasData {
-        Text(clampedOffset == 0
-          ? NSLocalizedString("No study records in the last 5 days", comment: "")
-          : NSLocalizedString("No study records for this period", comment: ""))
+        Text(NSLocalizedString("No study records for this period", comment: ""))
           .font(.caption)
           .foregroundStyle(.tertiary)
           .allowsHitTesting(false)
@@ -524,27 +437,39 @@ private struct TrendChartPlot: View {
     }
     .overlay(alignment: .topLeading) {
       ZStack(alignment: .topLeading) {
-        if let item = focusedItem {
-          let wordCount = item.newWordsCount + item.reviewsCount
+        if let item = focused {
+          let breakdown = String(
+            format: NSLocalizedString("%@ new, %@ reviews, %@ captures", comment: ""),
+            String(describing: item.newWordsCount),
+            String(describing: item.reviewsCount),
+            String(describing: item.capturesCount)
+          )
           HStack(spacing: 5) {
             if isFocusedPinned {
               Image(systemName: "pin.fill")
                 .font(LearningFont.pt8p5Semibold)
-                .foregroundStyle(trendWordColor)
+                .foregroundStyle(newWordsColor)
                 .transition(.scale.combined(with: .opacity))
             }
-            Text(String(format: NSLocalizedString("%@ · %@ words · %@", comment: ""), String(describing: StatisticsDashboardView.shortDateFormatter.string(from: item.date)), String(describing: wordCount), String(describing: StatisticsDashboardView.formatDurationText(seconds: item.studyDurationSeconds))))
+            Text(
+              String(
+                format: NSLocalizedString("%@ · %@ words · %@", comment: ""),
+                String(describing: StatisticsDashboardView.shortDateFormatter.string(from: item.date)),
+                String(describing: breakdown),
+                String(describing: StatisticsDashboardView.formatDurationText(seconds: item.studyDurationSeconds))
+              )
+            )
               .font(.caption.weight(.medium).monospacedDigit())
               .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           }
           .padding(.horizontal, 9)
           .padding(.vertical, 3.5)
-          .background(elevatedCardBackground.opacity(0.95), in: Capsule())
+          .background(surfaceFill.opacity(0.95), in: Capsule())
           .overlay(
             Capsule()
               .strokeBorder(
                 isFocusedPinned
-                  ? trendWordColor.opacity(0.45)
+                  ? newWordsColor.opacity(0.45)
                   : LearningTheme.hairline(for: visualStyle, elevated: true),
                 lineWidth: isFocusedPinned ? 1 : 0.75
               )
@@ -562,31 +487,5 @@ private struct TrendChartPlot: View {
     .onChange(of: selectionResetToken) { _, _ in
       hoveredDate = nil
     }
-  }
-
-  private func trendNodeMarker(color: Color, isFocused: Bool) -> some View {
-    ZStack {
-      Circle()
-        .fill(color.opacity(isFocused ? 0.22 : 0))
-        .frame(width: isFocused ? 16 : 8, height: isFocused ? 16 : 8)
-      Circle()
-        .fill(color)
-        .frame(width: isFocused ? 9 : 8, height: isFocused ? 9 : 8)
-        .overlay(
-          Circle()
-            .strokeBorder(elevatedCardBackground, lineWidth: 2)
-        )
-    }
-    .animation(
-      LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion),
-      value: isFocused
-    )
-  }
-
-  private func formatTrendMinuteLabel(_ minutes: Double) -> String {
-    if minutes < 1 && minutes > 0 {
-      return String(format: "%.1f", minutes)
-    }
-    return "\(Int(minutes.rounded()))"
   }
 }

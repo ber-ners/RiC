@@ -42,6 +42,7 @@ fileprivate struct VocabularyFilterSnapshot: Sendable {
 struct VocabularyLibraryView: View {
   @Binding var selectedVocabularyId: UUID?
   @Binding var requestedDate: Date?
+  @Binding var searchFocusRequest: Int
 
   @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -78,10 +79,19 @@ struct VocabularyLibraryView: View {
 
   init(
     selectedVocabularyId: Binding<UUID?> = .constant(nil),
-    requestedDate: Binding<Date?> = .constant(nil)
+    requestedDate: Binding<Date?> = .constant(nil),
+    searchFocusRequest: Binding<Int> = .constant(0)
   ) {
     self._selectedVocabularyId = selectedVocabularyId
     self._requestedDate = requestedDate
+    self._searchFocusRequest = searchFocusRequest
+  }
+
+  /// 消费顶栏搜索聚焦请求：递增本地 token 并复位绑定，避免再次进入词库时重复自动聚焦。
+  private func consumeSearchFocusRequestIfNeeded() {
+    guard searchFocusRequest > 0 else { return }
+    searchFocusRequestToken &+= 1
+    searchFocusRequest = 0
   }
 
   /// 显式读取材质/明暗偏好，让弹层的背景与配色方案随设置变化刷新。
@@ -112,6 +122,10 @@ struct VocabularyLibraryView: View {
   @State var cachedScopedMissingMeaningVocabs: [Vocabulary] = []
   @State var cachedTrailingMetaByVocabId: [UUID: String] = [:]
   @State var searchDebounceTask: Task<Void, Never>? = nil
+  /// 低条目数引导提示：测量词表内容高度，让提示在剩余空白区域内居中。
+  @State var lowCountRowsHeight: CGFloat = 0
+  /// 顶栏搜索按钮触发聚焦：递增给 `LearningSearchField` 驱动 `@FocusState`。
+  @State var searchFocusRequestToken: Int = 0
   /// 日历柱状图按版本缓存：全量聚合不在弹层弹出动画期间同步执行。
   @State var calendarLoadTask: Task<Void, Never>? = nil
   @State var calendarDaysVersion: Int = -1
@@ -629,6 +643,7 @@ struct VocabularyLibraryView: View {
       reloadVocabularies()
       applyRequestedDateIfNeeded(requestedDate)
       syncDateScopeForExternalSelectionIfNeeded(vocabId: selectedVocabularyId, all: cachedVocabularies)
+      consumeSearchFocusRequestIfNeeded()
     }
     // 只有词汇/捕获域提交才重建工作台；评分、词库与统计保存不再触发全量刷新。
     .onChange(of: repository.vocabularyVersion) {
@@ -651,6 +666,9 @@ struct VocabularyLibraryView: View {
     }
     .onChange(of: selectedVocabularyId) { _, newId in
       syncDateScopeForExternalSelectionIfNeeded(vocabId: newId, all: cachedVocabularies)
+    }
+    .onChange(of: searchFocusRequest) { _, _ in
+      consumeSearchFocusRequestIfNeeded()
     }
     .onDisappear {
       searchDebounceTask?.cancel()

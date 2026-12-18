@@ -96,17 +96,30 @@ struct LexiconManagementView: View {
   ]
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 0) {
+      LearningPageHeader(
+        title: NSLocalizedString("Lexicon Management", comment: ""),
+        subtitle: String(
+          format: NSLocalizedString("%1$@ of %2$@ lexicons enabled · %3$@ indexed entries", comment: ""),
+          String(describing: enabledSourcesCount),
+          String(describing: sources.count),
+          String(describing: activeEntriesCount.formatted())
+        )
+      ) {
         lexiconActions
-        summaryStrip
-        feedbackBanners
-        bookshelfSection
       }
-      .padding(24)
-      .frame(maxWidth: .infinity, alignment: .leading)
+
+      ScrollView {
+        VStack(alignment: .leading, spacing: 18) {
+          summaryStrip
+          feedbackBanners
+          bookshelfSection
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .scrollIndicators(.hidden)
     }
-    .scrollIndicators(.hidden)
     .task(id: repository.lexiconVersion) {
       reloadLexiconData()
     }
@@ -210,7 +223,6 @@ struct LexiconManagementView: View {
       .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: 10))
       .disabled(isImporting)
     }
-    .frame(maxWidth: .infinity, alignment: .trailing)
   }
 
   // MARK: - 2. 轻量状态概览条

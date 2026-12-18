@@ -217,7 +217,8 @@ struct ReviewDataSettingsPage: View {
       SettingsRowDivider()
 
       SettingsRow(
-        title: NSLocalizedString("Auto-Pause After Inactivity", comment: "")
+        title: NSLocalizedString("Auto-Pause After Inactivity", comment: ""),
+        indentLevel: 1
       ) {
         Picker("Auto-Pause After Inactivity", selection: $autoStudyIdleThresholdSeconds) {
           Text("60 sec").tag(60)

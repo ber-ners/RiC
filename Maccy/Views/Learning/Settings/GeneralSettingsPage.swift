@@ -4,8 +4,19 @@ import KeyboardShortcuts
 import LaunchAtLogin
 import SwiftUI
 
+/// 独立设置窗口中的分组范围：将通用设置拆成外观 / 快捷键 / 系统集成与通知 / 关于更新四个入口。
+enum GeneralSettingsScope {
+  case all
+  case appearance
+  case shortcuts
+  case integrations
+  case about
+}
+
 /// 设置页面 1：通用（外观与界面、全局快捷键、系统集成、通知与反馈）。
 struct GeneralSettingsPage: View {
+  var scope: GeneralSettingsScope = .all
+
   @Environment(\.learningVisualStyle) private var currentStyle
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -13,7 +24,9 @@ struct GeneralSettingsPage: View {
   @Default(.learningGlassUsesLightAppearance) private var glassUsesLightAppearance
   @Default(.learningWindowSurface) private var windowSurface
   @Default(.learningBackgroundBlur) private var backgroundBlur
-  @Default(.learningBackgroundOpacity) private var backgroundOpacity
+  @Default(.learningBackgroundTintOpacity) private var backgroundTintOpacity
+  @Default(.learningBackgroundTintHex) private var tintHex
+  @Default(.learningBackgroundCustomTintEnabled) private var customTintEnabled
   @Default(.learningAccentHex) private var accentHex
   @Default(.learningCustomAccentEnabled) private var customAccentEnabled
   @Default(.silentNotificationsEnabled) private var silentNotificationsEnabled
@@ -25,11 +38,23 @@ struct GeneralSettingsPage: View {
 
   var body: some View {
     SettingsPageScrollContainer {
-      appearanceSection
-      shortcutsSection
-      systemIntegrationSection
-      notificationsSection
-      updateSection
+      switch scope {
+      case .all:
+        appearanceSection
+        shortcutsSection
+        systemIntegrationSection
+        notificationsSection
+        updateSection
+      case .appearance:
+        appearanceSection
+      case .shortcuts:
+        shortcutsSection
+      case .integrations:
+        systemIntegrationSection
+        notificationsSection
+      case .about:
+        updateSection
+      }
     }
     .onAppear {
       isAccessibilityTrusted = Accessibility.isTrusted
@@ -99,18 +124,28 @@ struct GeneralSettingsPage: View {
     let primaryText = isLightTone
       ? Color(red: 28.0 / 255, green: 30.0 / 255, blue: 34.0 / 255)
       : Color.white
-    let glassTintColor = isLightTone
-      ? Color.white
-      : Color(red: 96.0 / 255, green: 110.0 / 255, blue: 126.0 / 255)
-    // 玻璃表面用背景不透明度近似一层提亮/压暗的雾面覆盖，模糊度微调覆盖的柔和程度。
-    let glassOverlayOpacity = previewGlassOverlayOpacity
-    let glassBlurWeight = 0.75 + backgroundBlur * 0.25
+    let previewWallpaper = LinearGradient(
+      colors: [
+        isLightTone ? Color.white : Color(red: 43.0 / 255, green: 43.0 / 255, blue: 51.0 / 255),
+        isLightTone ? Color(red: 236.0 / 255, green: 239.0 / 255, blue: 244.0 / 255) : Color(red: 26.0 / 255, green: 27.0 / 255, blue: 34.0 / 255)
+      ],
+      startPoint: .topLeading,
+      endPoint: .bottomTrailing
+    )
+    let glassBase = LearningTheme.glassTintBaseColor(
+      isDark: !isLightTone,
+      tintHex: tintHex,
+      customTintEnabled: customTintEnabled
+    )
+    let glassTint = glassBase.opacity(effectiveBackgroundTintOpacity)
 
     return HStack(spacing: 0) {
       ZStack(alignment: .leading) {
-        previewBaseColor(sidebar: true)
         if isGlassSurface {
-          glassTintColor.opacity(glassOverlayOpacity * 0.9 * glassBlurWeight)
+          previewWallpaper
+          glassTint
+        } else {
+          previewBaseColor(sidebar: true)
         }
         VStack(alignment: .leading, spacing: 5) {
           HStack(spacing: 4) {
@@ -138,9 +173,11 @@ struct GeneralSettingsPage: View {
       .frame(maxHeight: .infinity)
 
       ZStack(alignment: .leading) {
-        previewBaseColor(sidebar: false)
         if isGlassSurface {
-          glassTintColor.opacity(glassOverlayOpacity * glassBlurWeight)
+          previewWallpaper
+          glassTint
+        } else {
+          previewBaseColor(sidebar: false)
         }
         VStack(alignment: .leading, spacing: 6) {
           HStack(spacing: 6) {
@@ -185,8 +222,7 @@ struct GeneralSettingsPage: View {
     .accessibilityValue(previewAccessibilityValue)
     .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: isLightTone)
     .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: isGlassSurface)
-    .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: backgroundBlur)
-    .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: backgroundOpacity)
+    .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: effectiveBackgroundTintOpacity)
   }
 
   private var previewAccentColor: Color {
@@ -198,10 +234,6 @@ struct GeneralSettingsPage: View {
     return LearningTheme.color(fromHex: resolved)
   }
 
-  private var previewGlassOverlayOpacity: Double {
-    min(max(backgroundOpacity, 0.0), 1.0) * 0.55
-  }
-
   private var previewAccessibilityValue: String {
     let tone = isLightTone
       ? LearningAppearanceTone.light.displayName
@@ -209,30 +241,20 @@ struct GeneralSettingsPage: View {
     let surface = isGlassSurface
       ? LearningWindowSurface.glass.displayName
       : LearningWindowSurface.solid.displayName
-    return "\(tone) · \(surface)"
+    let depth = Int((effectiveBackgroundTintOpacity * 100).rounded())
+    return isGlassSurface ? "\(tone) · \(surface) · \(depth)%" : "\(tone) · \(surface)"
   }
 
+  /// 纯色模式的预览底色；玻璃模式只显示分层壁纸，不再叠加中性灰实底。
   private func previewBaseColor(sidebar: Bool) -> Color {
-    // 与 Margin 中性配色一致：纯色 #252729/#303437（深）、#FCFCFD/#F4F6F8（浅）；
-    // 玻璃表面用略透的同类中性色近似模糊层下的底色。
-    switch (isGlassSurface, isLightTone) {
-    case (false, false):
-      return sidebar
-        ? Color(red: 48.0 / 255, green: 52.0 / 255, blue: 55.0 / 255)
-        : Color(red: 37.0 / 255, green: 39.0 / 255, blue: 41.0 / 255)
-    case (false, true):
+    if isLightTone {
       return sidebar
         ? Color(red: 244.0 / 255, green: 246.0 / 255, blue: 248.0 / 255)
         : Color(red: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255)
-    case (true, false):
-      return sidebar
-        ? Color(red: 48.0 / 255, green: 52.0 / 255, blue: 55.0 / 255).opacity(0.92)
-        : Color(red: 36.0 / 255, green: 38.0 / 255, blue: 40.0 / 255).opacity(0.92)
-    case (true, true):
-      return sidebar
-        ? Color(red: 244.0 / 255, green: 246.0 / 255, blue: 248.0 / 255).opacity(0.92)
-        : Color(red: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255).opacity(0.92)
     }
+    return sidebar
+      ? Color(red: 48.0 / 255, green: 52.0 / 255, blue: 55.0 / 255)
+      : Color(red: 37.0 / 255, green: 39.0 / 255, blue: 41.0 / 255)
   }
 
   // MARK: - A.1 维度 1：明暗（Appearance Tone）
@@ -339,8 +361,20 @@ struct GeneralSettingsPage: View {
     }
   }
 
+  private var effectiveBackgroundTintOpacity: Double {
+    LearningTheme.effectiveBackgroundTintOpacity(
+      defaultOpacity: LearningTheme.defaultBackgroundOpacity,
+      newOpacity: backgroundTintOpacity
+    )
+  }
+
+  /// Margin 显示的是 0–100 百分比整数（默认 95），以百分比驱动滑块步进。
+  private var marginBackgroundOpacityPercentage: Int {
+    Int((effectiveBackgroundTintOpacity * 100).rounded())
+  }
+
   private var backgroundOpacityControl: some View {
-    let percentage = Int((backgroundOpacity * 100).rounded())
+    let percentage = marginBackgroundOpacityPercentage
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 8) {
         Text(NSLocalizedString("Background Opacity", comment: ""))
@@ -354,10 +388,14 @@ struct GeneralSettingsPage: View {
           .foregroundStyle(isGlassSurface ? .secondary : .tertiary)
       }
 
-      Slider(value: $backgroundOpacity, in: 0...1)
+      Slider(value: Binding(
+        get: { Double(marginBackgroundOpacityPercentage) },
+        set: { backgroundTintOpacity = LearningTheme.clampedBackgroundTintOpacity($0 / 100) }
+      ), in: 0...100, step: 1)
         .controlSize(.small)
         .disabled(!isGlassSurface)
         .opacity(isGlassSurface ? 1.0 : 0.55)
+        .help(NSLocalizedString("Adjusts window tint opacity: 0% shows the wallpaper through, 100% fills with the background color.", comment: ""))
         .accessibilityLabel(Text(NSLocalizedString("Background Opacity", comment: "")))
         .accessibilityValue(Text("\(percentage)%"))
     }
@@ -479,7 +517,7 @@ struct GeneralSettingsPage: View {
       glassUsesLightAppearance = false
       windowSurface = .glass
       backgroundBlur = LearningTheme.defaultBackgroundBlur
-      backgroundOpacity = LearningTheme.defaultBackgroundOpacity
+      backgroundTintOpacity = LearningTheme.defaultBackgroundTintOpacity
       accentHex = LearningTheme.defaultAccentHex
       customAccentEnabled = false
     }
@@ -598,6 +636,7 @@ struct GeneralSettingsPage: View {
 
       SettingsToggleRow(
         title: NSLocalizedString("Capture Sound", comment: ""),
+        indentLevel: 1,
         isOn: $captureSoundEnabled,
         isDisabled: !silentNotificationsEnabled
       )

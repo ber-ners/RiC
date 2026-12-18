@@ -77,25 +77,37 @@ enum LearningMotion {
 
 /// 全站语义字阶，逐步替代零散的 `.font(.system(size: ...))`。
 enum LearningFont {
-  // 语义 token（优先使用）
+  // 语义 token（优先使用）：收敛为 7 个层级，避免半号字碎片化。
+  /// Hero 主指标（28–32pt Bold Rounded）。
+  static let heroMetric: Font = .system(size: 30, weight: .bold, design: .rounded)
+  /// 页面标题 / 大标题（22–24pt）。
+  static let pageTitle: Font = .system(size: 23, weight: .bold, design: .rounded)
+  /// 区块标题（14pt Semibold）。
   static let sectionTitle: Font = .system(size: 14, weight: .semibold)
-  static let wordDisplay: Font = .system(size: 32, weight: .bold, design: .rounded)
+  /// 单词展示大字。
+  static let wordDisplay: Font = .system(size: 30, weight: .bold, design: .rounded)
+  /// 次级指标数字。
   static let metricLarge: Font = .system(size: 22, weight: .bold, design: .rounded)
   static let metricMedium: Font = .system(size: 18, weight: .bold, design: .rounded)
-  static let body: Font = .body
-  static let callout: Font = .callout
-  static let caption: Font = .caption
+  /// 正文（13pt）。
+  static let body: Font = .system(size: 13)
+  /// 说明文字（12pt）。
+  static let callout: Font = .system(size: 12)
+  /// 辅助说明（11pt）。
+  static let caption: Font = .system(size: 11)
+  /// 最小标签（10pt）。
   static let micro: Font = .system(size: 10, weight: .medium)
+  /// 单位 / 弱化后缀，比同组数字小约 30%。
+  static let metricUnit: Font = .system(size: 11, weight: .medium)
 
-  // 精确字阶 token：与既有 .system(size:weight:design:) 逐项等价，供机械收口使用；
-  // 今后调字阶只需改这里，不必逐文件搜索。
-  static let pt8Bold: Font = .system(size: 8, weight: .bold)
-  static let pt8Semibold: Font = .system(size: 8, weight: .semibold)
-  static let pt8p5Semibold: Font = .system(size: 8.5, weight: .semibold)
-  static let pt9: Font = .system(size: 9)
-  static let pt9Semibold: Font = .system(size: 9, weight: .semibold)
-  static let pt9p5Medium: Font = .system(size: 9.5, weight: .medium)
-  static let pt9p5Semibold: Font = .system(size: 9.5, weight: .semibold)
+  // 兼容既有调用点的精确 token：统一映射到上面的语义字阶，不再保留半号字号。
+  static let pt8Bold: Font = .system(size: 10, weight: .bold)
+  static let pt8Semibold: Font = .system(size: 10, weight: .semibold)
+  static let pt8p5Semibold: Font = .system(size: 10, weight: .semibold)
+  static let pt9: Font = .system(size: 10)
+  static let pt9Semibold: Font = .system(size: 10, weight: .semibold)
+  static let pt9p5Medium: Font = .system(size: 10, weight: .medium)
+  static let pt9p5Semibold: Font = .system(size: 10, weight: .semibold)
   static let pt10: Font = .system(size: 10)
   static let pt10Bold: Font = .system(size: 10, weight: .bold)
   static let pt10Medium: Font = .system(size: 10, weight: .medium)
@@ -103,35 +115,35 @@ enum LearningFont {
   static let pt10Semibold: Font = .system(size: 10, weight: .semibold)
   static let pt10SemiboldMonospaced: Font = .system(size: 10, weight: .semibold, design: .monospaced)
   static let pt10SemiboldRounded: Font = .system(size: 10, weight: .semibold, design: .rounded)
-  static let pt10p5: Font = .system(size: 10.5)
-  static let pt10p5Medium: Font = .system(size: 10.5, weight: .medium)
-  static let pt10p5Semibold: Font = .system(size: 10.5, weight: .semibold)
-  static let pt10p5SemiboldRounded: Font = .system(size: 10.5, weight: .semibold, design: .rounded)
+  static let pt10p5: Font = .system(size: 11)
+  static let pt10p5Medium: Font = .system(size: 11, weight: .medium)
+  static let pt10p5Semibold: Font = .system(size: 11, weight: .semibold)
+  static let pt10p5SemiboldRounded: Font = .system(size: 11, weight: .semibold, design: .rounded)
   static let pt11Medium: Font = .system(size: 11, weight: .medium)
   static let pt11Bold: Font = .system(size: 11, weight: .bold)
   static let pt11Semibold: Font = .system(size: 11, weight: .semibold)
-  static let pt11p5: Font = .system(size: 11.5)
-  static let pt11p5Medium: Font = .system(size: 11.5, weight: .medium)
-  static let pt11p5Semibold: Font = .system(size: 11.5, weight: .semibold)
+  static let pt11p5: Font = .system(size: 12)
+  static let pt11p5Medium: Font = .system(size: 12, weight: .medium)
+  static let pt11p5Semibold: Font = .system(size: 12, weight: .semibold)
   static let pt12: Font = .system(size: 12)
-  static let pt12p5: Font = .system(size: 12.5)
+  static let pt12p5: Font = .system(size: 13)
   static let pt12Semibold: Font = .system(size: 12, weight: .semibold)
-  static let pt12p5Medium: Font = .system(size: 12.5, weight: .medium)
-  static let pt12p5Semibold: Font = .system(size: 12.5, weight: .semibold)
+  static let pt12p5Medium: Font = .system(size: 13, weight: .medium)
+  static let pt12p5Semibold: Font = .system(size: 13, weight: .semibold)
   static let pt13: Font = .system(size: 13)
   static let pt13Medium: Font = .system(size: 13, weight: .medium)
   static let pt13Semibold: Font = .system(size: 13, weight: .semibold)
-  static let pt13p5Semibold: Font = .system(size: 13.5, weight: .semibold)
+  static let pt13p5Semibold: Font = .system(size: 14, weight: .semibold)
   static let pt14Semibold: Font = .system(size: 14, weight: .semibold)
   static let pt15Bold: Font = .system(size: 15, weight: .bold)
   static let pt16: Font = .system(size: 16)
   static let pt16Medium: Font = .system(size: 16, weight: .medium)
   static let pt16Semibold: Font = .system(size: 16, weight: .semibold)
-  static let pt19BoldRounded: Font = .system(size: 19, weight: .bold, design: .rounded)
+  static let pt19BoldRounded: Font = .system(size: 20, weight: .bold, design: .rounded)
   static let pt20BoldRounded: Font = .system(size: 20, weight: .bold, design: .rounded)
-  static let pt26: Font = .system(size: 26)
-  static let pt26Semibold: Font = .system(size: 26, weight: .semibold)
-  static let pt76BoldRounded: Font = .system(size: 76, weight: .bold, design: .rounded)
+  static let pt26: Font = .system(size: 24)
+  static let pt26Semibold: Font = .system(size: 24, weight: .semibold)
+  static let pt76BoldRounded: Font = .system(size: 64, weight: .bold, design: .rounded)
 }
 
 // MARK: - Visual Style System (Margin 四层色彩：深色 / 磨砂玻璃 / 浅色)
@@ -299,6 +311,7 @@ final class LearningAppearanceStore {
       Defaults.Keys.learningBackgroundOpacity,
       Defaults.Keys.learningBackgroundTintHex,
       Defaults.Keys.learningBackgroundCustomTintEnabled,
+      Defaults.Keys.learningBackgroundTintOpacity,
       Defaults.Keys.learningGlassMaterial,
       Defaults.Keys.learningAccentHex,
       Defaults.Keys.learningCustomAccentEnabled
@@ -333,6 +346,7 @@ enum LearningTheme {
   nonisolated static let defaultBackgroundBlur: Double = 0.80
   nonisolated static let defaultBackgroundOpacity: Double = 0.35
   nonisolated static let defaultBackgroundTintHex: String = "#1E2124"
+  nonisolated static let defaultBackgroundTintOpacity: Double = 0.95
 
   /// 当前窗口材质是否为玻璃（Translucent）；外观皮肤与材质正交。
   static var isGlassSurface: Bool {
@@ -360,13 +374,79 @@ enum LearningTheme {
     clampedBackgroundBlur(blur)
   }
 
-  /// 是否显示背后模糊：仅玻璃材质、模糊强度 > 0 且不透明度 < 100%。
+  /// 是否显示背后模糊：玻璃材质且模糊强度 > 0 时保留窗口毛玻璃；
+  /// 背景不透明度只驱动可调的半透明色调层，不再隐藏毛玻璃本身。
   nonisolated static func shouldShowGlassBackdrop(
     surface: LearningWindowSurface,
     blur: Double,
-    opacity: Double
+    opacity: Double? = nil
   ) -> Bool {
-    surface == .glass && glassBlurAlpha(blur) > 0 && clampedBackgroundOpacity(opacity) < 1.0
+    surface == .glass && glassBlurAlpha(blur) > 0
+  }
+
+  /// 玻璃模式背景不透明度（0...1），语义对应设置页的「背景不透明度」。
+  nonisolated static func clampedBackgroundTintOpacity(_ opacity: Double) -> Double {
+    clampedBackgroundOpacity(opacity)
+  }
+
+  /// 有效背景不透明度：优先使用独立键；未设置时沿用旧版 `learningBackgroundOpacity`，
+  /// 避免已保存过旧偏好的用户升级后背景突变。
+  @MainActor
+  static func effectiveBackgroundTintOpacity(
+    defaultOpacity: Double? = nil,
+    newOpacity: Double? = nil,
+    hasStoredTintOpacity: Bool? = nil
+  ) -> Double {
+    let fallback = defaultOpacity ?? defaultBackgroundTintOpacity
+    let storedTint = hasStoredTintOpacity
+      ?? (UserDefaults.standard.object(forKey: Defaults.Keys.learningBackgroundTintOpacityStorageKey) != nil)
+    let raw: Double
+    if let newOpacity {
+      raw = newOpacity
+    } else if storedTint {
+      raw = Defaults[.learningBackgroundTintOpacity]
+    } else {
+      raw = Defaults[.learningBackgroundOpacity]
+    }
+    return clampedBackgroundTintOpacity(raw.isFinite ? raw : fallback)
+  }
+
+  /// 玻璃窗口当前的有效背景不透明度（读取已保存偏好并应用旧版兜底规则）。
+  @MainActor
+  static func currentBackgroundTintOpacity() -> Double {
+    _ = LearningAppearanceStore.shared.revision
+    return effectiveBackgroundTintOpacity()
+  }
+
+  /// Margin「背景不透明度」= 95%（0.95）时对应的窗口着色 alpha。
+  /// Margin 用同一个值既控制窗口底色的 alpha，也驱动 NSVisualEffectView 的强度；
+  /// 这里不做二次叠加，避免 32% 叠加两层变成 54% 那种与 Margin 不符的观感。
+  nonisolated static let marginDefaultWindowAlpha: Double = 0.95
+
+  /// 将 0...1 的背景不透明度直接映射为窗口着色 alpha（与 Margin 一致：0 → 0，100 → 1）。
+  nonisolated static func marginWindowAlpha(fromTintDepth depth: Double) -> Double {
+    clampedBackgroundTintOpacity(depth)
+  }
+
+  /// 当前玻璃窗口着色色：用户启用自定义背景色时使用其 hex，否则用明暗基调中性色。
+  /// 这是唯一的全窗口色调层，侧栏 / 卡片 / 控件都不再各自铺实底。
+  nonisolated static func glassTintBaseColor(isDark: Bool, tintHex: String, customTintEnabled: Bool) -> Color {
+    guard customTintEnabled, !tintHex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      return isDark
+        ? Color(.sRGB, red: 37.0 / 255, green: 39.0 / 255, blue: 41.0 / 255, opacity: 1)
+        : Color(.sRGB, red: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255, opacity: 1)
+    }
+    return color(fromHex: tintHex).opacity(1)
+  }
+
+  /// Margin 风格背景色调层：亮度自适应 alpha 后再按背景不透明度缩放，
+  /// 贴合 Margin 的「半透明背景 = 色板颜色 × 背景不透明度 + 系统毛玻璃」合成。
+  nonisolated static func backgroundGlassTintFill(isDark: Bool, opacity: Double) -> Color {
+    let alpha = marginWindowAlpha(fromTintDepth: opacity)
+    guard alpha > 0 else { return .clear }
+    return isDark
+      ? Color(.sRGB, red: 37.0 / 255, green: 39.0 / 255, blue: 41.0 / 255, opacity: alpha)
+      : Color(.sRGB, red: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255, opacity: alpha)
   }
 
   // MARK: Margin 背景色（与 MarginTheme 对齐）
@@ -402,11 +482,41 @@ enum LearningTheme {
       : Color(.sRGB, red: 244.0 / 255, green: 246.0 / 255, blue: 248.0 / 255, opacity: alpha)
   }
 
-  /// NSColor 版本，供 AppDelegate 配置窗口底色使用。
+  /// 外层窗口只铺这一层毛玻璃，避免侧栏、列表和设置分别叠加色板。
+  nonisolated static func hasOpaqueSurface(_ surface: LearningWindowSurface) -> Bool {
+    surface == .solid
+  }
+
+  /// 窗口是否存在不透明白底：半透明玻璃模式不会绘制实色表面。
+  nonisolated static func hasOpaqueWindow(_ surface: LearningWindowSurface) -> Bool {
+    hasOpaqueSurface(surface)
+  }
+
+  /// 玻璃模式的侧栏、卡片和设置面板都透明；纯色模式的返回值专供不透明模式使用。
+  nonisolated static func surfaceFill(
+    _ fill: Color,
+    surface: LearningWindowSurface
+  ) -> Color {
+    hasOpaqueSurface(surface) ? fill : .clear
+  }
+
+  /// NSColor 版本，供 AppDelegate 配置窗口底色使用（玻璃模式取同一套可调色调）。
   nonisolated static func solidCanvasNSColor(isDark: Bool) -> NSColor {
     isDark
       ? NSColor(srgbRed: 37.0 / 255, green: 39.0 / 255, blue: 41.0 / 255, alpha: 1)
       : NSColor(srgbRed: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255, alpha: 1)
+  }
+
+  /// 玻璃窗口底色：Margin 只有一个着色层，由 `MarginGlassBackdrop` 统一绘制；
+  /// 窗口 backgroundColor 保持 .clear，避免两层叠加导致背景比 Margin 更实。
+  @MainActor
+  static func currentGlassCanvasNSColor(isDark: Bool) -> NSColor {
+    .clear
+  }
+
+  /// 兼容旧调用：玻璃窗口不再单独铺底色，始终透明。
+  nonisolated static func glassCanvasNSColor(isDark: Bool, opacity: Double) -> NSColor {
+    .clear
   }
 
   /// 明暗默认背景底色：深色炭灰 / 浅色纸面。
@@ -841,14 +951,17 @@ enum LearningTheme {
     )
   }
 
-  /// 左侧导航栏背景色：玻璃材质由着色层承担（返回透明）；纯色材质用 Margin 实心侧栏色。
+  /// 左侧导航栏背景色：玻璃材质保留克制的微明度差着层（与内容画布区分），纯色材质用 Margin 实心侧栏色。
+  @MainActor
   static func sidebarBackground(for style: LearningVisualStyle) -> Color {
     guard isGlassSurface else {
       return prefersLightBackdropText(for: style)
         ? solidSidebarBackground(isDark: false)
         : solidSidebarBackground(isDark: true)
     }
-    return .clear
+    return prefersLightBackdropText(for: style)
+      ? Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(0.028)
+      : Color.white.opacity(0.032)
   }
 
   /// 左侧导航栏与主内容区之间的分割线色（无边框画布：极弱，仅保留最轻微分界）。
@@ -874,19 +987,28 @@ enum LearningTheme {
     primaryAccent(for: style)
   }
 
-  /// 左侧导航栏选中项背景色（无边框画布：柔和半透明填充色差）。
+  /// 左侧导航栏选中项背景色（无边框画布：玻璃模式保留低饱和主题色填充与细描边层次）。
   static func sidebarSelectedFill(for style: LearningVisualStyle) -> Color {
+    let accent = primaryAccent(for: style)
+    if isGlassSurface {
+      return accent.opacity(prefersLightBackdropText(for: style) ? 0.14 : 0.16)
+    }
     if prefersLightBackdropText(for: style) {
-      return Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(0.055)
+      return accent.opacity(0.14)
     }
     switch style {
     case .darkPink:
-      return Color.white.opacity(0.06)
+      return accent.opacity(0.16)
     case .auroraPinkGlass:
-      return Color.white.opacity(0.065)
+      return accent.opacity(0.16)
     case .integratedReading:
-      return Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(0.055)
+      return accent.opacity(0.14)
     }
+  }
+
+  /// 左侧导航栏选中项描边色（玻璃与纯色模式均保留同色细描边，确保三态可辨）。
+  static func sidebarSelectedBorder(for style: LearningVisualStyle) -> Color {
+    primaryAccent(for: style).opacity(prefersLightBackdropText(for: style) ? 0.22 : 0.28)
   }
 
   /// 左侧导航栏选中项文字与图标前景色。
@@ -909,7 +1031,8 @@ enum LearningTheme {
     }
   }
 
-  /// 中间词表列背景色：玻璃材质返回透明由窗口着色层承担；纯色用 Margin 画布色。
+  /// 中间词表列背景色：玻璃材质透明、直接复用窗口模糊；纯色用 Margin 画布色。
+  @MainActor
   static func listColumnBackground(for style: LearningVisualStyle) -> Color {
     guard isGlassSurface else {
       return prefersLightBackdropText(for: style)
@@ -919,7 +1042,8 @@ enum LearningTheme {
     return .clear
   }
 
-  /// 右侧详情区与主内容画布背景色：玻璃材质返回透明由窗口模糊/着色层承担；纯色用 Margin 画布色。
+  /// 右侧详情区、设置页和主内容画布背景色：玻璃材质透明、直接复用窗口模糊；纯色用 Margin 画布色。
+  @MainActor
   static func detailCanvasBackground(for style: LearningVisualStyle) -> Color {
     guard isGlassSurface else {
       return prefersLightBackdropText(for: style)
@@ -966,44 +1090,115 @@ enum LearningTheme {
     return accent.opacity(isHovered ? (isLight ? 0.20 : 0.22) : (isLight ? 0.14 : 0.16))
   }
 
-  /// 词汇列表选中行背景色（无边框画布：柔和半透明填充色差）。
+  /// 词汇列表选中行背景色（低饱和主题色填充；玻璃与纯色模式均保持清晰选中反馈）。
   static func selectedListRowFill(for style: LearningVisualStyle) -> Color {
-    if prefersLightBackdropText(for: style) {
-      return Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(0.055)
-    }
-    switch style {
-    case .darkPink:
-      return Color.white.opacity(0.06)
-    case .auroraPinkGlass:
-      return Color.white.opacity(0.065)
-    case .integratedReading:
-      return Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(0.055)
-    }
+    primaryAccent(for: style).opacity(prefersLightBackdropText(for: style) ? 0.14 : 0.17)
   }
 
-  /// 词汇列表选中行描边色（弱化选中边框）。
+  /// 词汇列表选中行描边色（同色细描边，玻璃模式下同样可见）。
   static func selectedListRowBorder(for style: LearningVisualStyle) -> Color {
-    primaryAccent(for: style).opacity(prefersLightBackdropText(for: style) ? 0.18 : 0.22)
+    primaryAccent(for: style).opacity(prefersLightBackdropText(for: style) ? 0.22 : 0.28)
   }
 
-  /// 卡片容器填充色（深色浮起层 / 玻璃极轻半透明 / 浅色纸白）。
+  /// 侧栏、列表、详情、卡片与控件填充：玻璃模式返回克制的半透明微明度差浮层，纯色模式保留完整色样。
+  @MainActor
+  static func surfaceFill(for style: LearningVisualStyle) -> Color {
+    let surface = Defaults[.learningWindowSurface]
+    _ = LearningAppearanceStore.shared.revision
+    if !hasOpaqueSurface(surface) {
+      return prefersLightBackdropText(for: style)
+        ? Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(0.035)
+        : Color.white.opacity(0.04)
+    }
+    return preferredSolidCanvasFill(for: style)
+  }
+
+  @MainActor
+  static var sidebarSurfaceFill: Color {
+    let surface = Defaults[.learningWindowSurface]
+    _ = LearningAppearanceStore.shared.revision
+    if !hasOpaqueSurface(surface) {
+      return sidebarBackground(for: Defaults[.learningVisualStyle])
+    }
+    return sidebarBackground(for: Defaults[.learningVisualStyle])
+  }
+
+  private static func preferredSolidCanvasFill(for style: LearningVisualStyle) -> Color {
+    prefersLightBackdropText(for: style)
+      ? solidCanvasBackground(isDark: false)
+      : solidCanvasBackground(isDark: true)
+  }
+
+  @MainActor
   static func surfaceCardFill(for style: LearningVisualStyle) -> Color {
+    if !Defaults[.learningWindowSurface].isGlass {
+      return preferredSolidCanvasFill(for: style)
+    }
+    return prefersLightBackdropText(for: style)
+      ? Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(0.042)
+      : Color.white.opacity(0.048)
+  }
+
+  /// 控件底色：玻璃模式使用克制的半透明浮层（悬停略亮），纯色模式沿用原色样。
+  @MainActor
+  static func controlSurfaceFill(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
+    let surface = Defaults[.learningWindowSurface]
+    _ = LearningAppearanceStore.shared.revision
+    if !hasOpaqueSurface(surface) {
+      if prefersLightBackdropText(for: style) {
+        return Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255)
+          .opacity(isHovered ? 0.07 : 0.04)
+      }
+      return Color.white.opacity(isHovered ? 0.075 : 0.042)
+    }
     switch style {
     case .darkPink:
-      return darkCard
+      return Color.white.opacity(isHovered ? 0.09 : 0.055)
     case .auroraPinkGlass:
       if prefersLightBackdropText(for: style) {
-        return Color.white.opacity(0.30)
+        return Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255)
+          .opacity(isHovered ? 0.09 : 0.055)
       }
-      return Color.white.opacity(0.045)
+      return Color.white.opacity(isHovered ? 0.12 : 0.07)
     case .integratedReading:
-      return lightCard
+      return Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(isHovered ? 0.065 : 0.04)
     }
+  }
+
+  /// 卡片填充：玻璃模式保留极淡半透明底色 + 细描边区分层级；纯色模式沿用实色卡片。
+  @MainActor
+  static func cardSurfaceFill(for style: LearningVisualStyle) -> Color {
+    let surface = Defaults[.learningWindowSurface]
+    _ = LearningAppearanceStore.shared.revision
+    if !hasOpaqueSurface(surface) {
+      return prefersLightBackdropText(for: style)
+        ? Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(0.042)
+        : Color.white.opacity(0.048)
+    }
+    if style == .auroraPinkGlass {
+      return prefersLightBackdropText(for: style)
+        ? Color.white.opacity(0.30)
+        : Color.white.opacity(0.045)
+    }
+    return surfaceCardFill(for: style)
   }
 
   /// 卡片容器描边色。
   static func surfaceCardBorder(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
     hairline(for: style, elevated: isHovered)
+  }
+
+  /// 玻璃模式下无实底控件的细线边界，保证控件与下层毛玻璃之间仍有可辨识的层级。
+  static func cardRimColor(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
+    switch style {
+    case .auroraPinkGlass:
+      if prefersLightBackdropText(for: style) {
+        return Color.black.opacity(isHovered ? 0.09 : 0.075)
+      }
+      return Color.white.opacity(isHovered ? 0.09 : 0.075)
+    case .darkPink, .integratedReading:
+      return hairline(for: style, elevated: isHovered)
+    }
   }
 
   /// 卡片折光边渐变（无边框画布：收敛至 0.05–0.08 的极弱描边）。
@@ -1036,8 +1231,18 @@ enum LearningTheme {
     }
   }
 
-  /// 嵌套子区块背景色（Margin nestedOverlay）。
+  /// 嵌套浮层填充：玻璃模式保留极淡半透明浮层（悬停略亮），纯色模式保留 Margin 的悬停与选中层次。
+  @MainActor
   static func nestedSurfaceFill(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
+    let surface = Defaults[.learningWindowSurface]
+    _ = LearningAppearanceStore.shared.revision
+    if !hasOpaqueSurface(surface) {
+      if prefersLightBackdropText(for: style) {
+        return Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255)
+          .opacity(isHovered ? 0.07 : 0.038)
+      }
+      return Color.white.opacity(isHovered ? 0.075 : 0.04)
+    }
     switch style {
     case .darkPink:
       return Color.white.opacity(isHovered ? 0.08 : 0.045)
@@ -1067,26 +1272,13 @@ enum LearningTheme {
     }
   }
 
-  /// 轻量控件（搜索框、次级按钮、分段轨道）底色。
-  static func controlSurfaceFill(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {
-    switch style {
-    case .darkPink:
-      return Color.white.opacity(isHovered ? 0.09 : 0.055)
-    case .auroraPinkGlass:
-      if prefersLightBackdropText(for: style) {
-        return Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255)
-          .opacity(isHovered ? 0.09 : 0.055)
-      }
-      return Color.white.opacity(isHovered ? 0.12 : 0.07)
-    case .integratedReading:
-      return Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(isHovered ? 0.065 : 0.04)
-    }
-  }
-
   /// 轻量控件描边色（未聚焦收敛至柔和 hairline，聚焦保留弱化强调色）。
   static func controlSurfaceBorder(for style: LearningVisualStyle, isFocused: Bool = false) -> Color {
     if isFocused {
       return sectionAccent(for: style).opacity(0.55)
+    }
+    if isGlassSurface {
+      return cardRimColor(for: style)
     }
     return hairline(for: style)
   }
@@ -1106,8 +1298,10 @@ enum LearningTheme {
 
   // MARK: Adaptive Surfaces (style-driven; never read system colorScheme)
 
+  /// 玻璃模式下卡片仍保留极淡半透明底色与细描边，纯色模式沿用实色卡片。
+  @MainActor
   static func glassCardFill(for style: LearningVisualStyle) -> Color {
-    surfaceCardFill(for: style)
+    cardSurfaceFill(for: style)
   }
 
   static func glassControlFill(for style: LearningVisualStyle, isHovered: Bool = false) -> Color {

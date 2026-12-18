@@ -24,99 +24,42 @@ extension VocabularyLibraryView {
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
 
     return VStack(spacing: 6) {
-      // 1. 日期范围切换控件（按天 / 全部 + 前后翻天 + 日历弹出）
-      dateNavigationBar(scopedCount: scopedSnapshot.count, activeDays: activeDays, calendarActiveDays: calendarActiveDays)
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-
-      // 2. 全站统一磨砂玻璃搜索框
-      LearningSearchField(
-        placeholder: dateScope.isAll ? NSLocalizedString("Search all words, definitions or sentences…", comment: "") : NSLocalizedString("Search today's words, definitions or sentences…", comment: ""),
-        text: $searchText
+      // 1. 紧凑头部：日期范围 + 统一搜索框（筛选/排序收进搜索框右侧图标菜单）
+      compactListHeader(
+        scopedCount: scopedSnapshot.count,
+        activeDays: activeDays,
+        calendarActiveDays: calendarActiveDays,
+        scopedUnmatchedPhraseCount: scopedUnmatchedPhraseCount,
+        scopedMissingMeaningVocabs: scopedMissingMeaningVocabs,
+        hasConfiguredAI: hasConfiguredAI
       )
       .padding(.horizontal, 12)
+      .padding(.top, 8)
 
-      // 3. 紧凑状态筛选菜单 + 排序菜单（无横向截断）
-      HStack(spacing: 6) {
-        Menu {
-          ForEach(VocabularyFilter.allCases) { filter in
-            let badgeCount = cachedFilterCounts[filter] ?? 0
-            Button {
-              selectedFilter = filter
-            } label: {
-              if selectedFilter == filter {
-                Label("\(filter.localizedTitle) (\(badgeCount))", systemImage: "checkmark")
-              } else {
-                Text("\(filter.localizedTitle) (\(badgeCount))")
-              }
-            }
-          }
-        } label: {
-          HStack(spacing: 4) {
-            Image(systemName: "line.3.horizontal.decrease.circle")
-              .font(.caption)
-              .foregroundStyle(selectedFilter == .all ? secondaryText : accent)
-            Text(selectedFilter.localizedTitle)
-              .font(.caption.weight(selectedFilter == .all ? .regular : .semibold))
-              .foregroundStyle(selectedFilter == .all ? LearningTheme.primaryText(for: visualStyle) : accent)
-            Text("\(cachedFilterCounts[selectedFilter] ?? 0)")
-              .font(.caption2.monospacedDigit())
-              .foregroundStyle(secondaryText)
-            Image(systemName: "chevron.down")
-              .font(LearningFont.pt8p5Semibold)
-              .foregroundStyle(secondaryText.opacity(0.7))
-          }
-          .padding(.horizontal, 6)
-          .padding(.vertical, 4)
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-
-        Spacer(minLength: 4)
-
-        Menu {
-          ForEach(VocabularySortOption.allCases) { option in
-            Button {
-              sortOption = option
-            } label: {
-              if sortOption == option {
-                Label(option.localizedTitle, systemImage: "checkmark")
-              } else {
-                Text(option.localizedTitle)
-              }
-            }
-          }
-        } label: {
-          HStack(spacing: 4) {
-            Image(systemName: "arrow.up.arrow.down")
-              .font(LearningFont.pt10)
-              .foregroundStyle(secondaryText)
-            Text(sortOption.localizedTitle)
-              .font(.caption)
-              .foregroundStyle(secondaryText)
-            Image(systemName: "chevron.down")
-              .font(LearningFont.pt8Semibold)
-              .foregroundStyle(secondaryText.opacity(0.65))
-          }
-          .padding(.horizontal, 6)
-          .padding(.vertical, 4)
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-      }
-      .padding(.horizontal, 12)
-
+      // 仅在存在明确任务/状态时显示轻量状态条，避免常驻压缩列表高度。
       let showBatchExtractBanner = autoExtractWordsFromPhrases && scopedUnmatchedPhraseCount > 0
-      if showBatchExtractBanner || (hasConfiguredAI && !scopedMissingMeaningVocabs.isEmpty) || batchAIStatusMessage != nil {
+      if isBatchEnrichingAI || batchAIStatusMessage != nil || showBatchExtractBanner {
         HStack(spacing: 6) {
           if isBatchEnrichingAI {
             ProgressView()
               .controlSize(.mini)
-            Text(batchAIStatusMessage ?? "Filling in with AI…")
+            Text(batchAIStatusMessage ?? NSLocalizedString("Filling in with AI…", comment: ""))
               .font(.caption2)
               .foregroundStyle(secondaryText)
               .lineLimit(1)
             Spacer(minLength: 4)
+            Button {
+              batchAITask?.cancel()
+              batchAITask = nil
+              isBatchEnrichingAI = false
+              batchAIStatusMessage = nil
+            } label: {
+              Image(systemName: "xmark")
+                .font(LearningFont.pt10Semibold)
+                .foregroundStyle(secondaryText.opacity(0.75))
+            }
+            .buttonStyle(MarginPressButtonStyle())
+            .accessibilityLabel(NSLocalizedString("Stop AI Fill-In", comment: ""))
           } else if let statusMsg = batchAIStatusMessage {
             Image(systemName: "sparkles")
               .font(LearningFont.pt10Semibold)
@@ -130,41 +73,32 @@ extension VocabularyLibraryView {
               batchAIStatusMessage = nil
             } label: {
               Image(systemName: "xmark")
-                .font(LearningFont.pt9Semibold)
+                .font(LearningFont.pt10Semibold)
                 .foregroundStyle(secondaryText.opacity(0.75))
             }
             .buttonStyle(MarginPressButtonStyle())
-          } else {
-            Text(showBatchExtractBanner ? String(format: "%@ phrases ready for word extraction", String(describing: scopedUnmatchedPhraseCount)) : String(format: "%@ definitions to fill in", String(describing: scopedMissingMeaningVocabs.count)))
+            .accessibilityLabel(NSLocalizedString("Dismiss", comment: ""))
+          } else if showBatchExtractBanner {
+            Text(String(format: "%@ phrases ready for word extraction", String(describing: scopedUnmatchedPhraseCount)))
               .font(.caption2)
-              .foregroundStyle(secondaryText)
+              .foregroundStyle(secondaryText.opacity(0.85))
               .lineLimit(1)
             Spacer(minLength: 4)
-            if hasConfiguredAI && !scopedMissingMeaningVocabs.isEmpty {
-              Button {
-                startBatchAIEnrichment(for: scopedMissingMeaningVocabs)
-              } label: {
-                Label("AI Fill-In", systemImage: "sparkles")
-              }
-              .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
+            Button("Sort") {
+              showBatchExtractSheet = true
             }
-            if showBatchExtractBanner {
-              Button("Sort") {
-                showBatchExtractSheet = true
-              }
-              .buttonStyle(LearningGlassPillButtonStyle())
-            }
+            .buttonStyle(LearningGlassPillButtonStyle())
           }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
       }
 
       Rectangle()
-        .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.045))
-        .frame(height: LearningTheme.thinBorderWidth)
+        .fill(LearningTheme.columnSeparatorColor(for: visualStyle))
+        .frame(height: 0.5)
 
-      // 4. 词表主体或友好空状态（使用 ScrollView + LazyVStack 彻底摆脱系统蓝底框选与强行白字覆盖）
+      // 2. 词表主体或友好空状态（使用 ScrollView + LazyVStack 彻底摆脱系统蓝底框选与强行白字覆盖）
       if filtered.isEmpty {
         leftColumnEmptyState(
           allSnapshot: allSnapshot,
@@ -173,67 +107,348 @@ extension VocabularyLibraryView {
         )
       } else if dateScope.isAll && sortOption == .recent {
         let groups = cachedDayGroups
-        ScrollViewReader { scrollProxy in
-          ScrollView {
-            LazyVStack(alignment: .leading, spacing: 4) {
-              ForEach(groups) { group in
-                HStack {
-                  Text(group.title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(secondaryText)
-                  Spacer()
-                  Text(String(format: "%@ words", String(describing: group.items.count)))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(secondaryText.opacity(0.75))
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-                .padding(.bottom, 2)
+        GeometryReader { proxy in
+          ScrollViewReader { scrollProxy in
+            ScrollView {
+              VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                  ForEach(groups) { group in
+                    HStack {
+                      Text(group.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(secondaryText)
+                      Spacer()
+                      Text(String(format: "%@ words", String(describing: group.items.count)))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(secondaryText.opacity(0.75))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                    .padding(.bottom, 2)
 
-                ForEach(group.items, id: \.id) { vocab in
-                  vocabularyListRow(vocab: vocab, isSelected: displayedVocabularyId == vocab.id)
-                    .id(vocab.id)
+                    ForEach(group.items, id: \.id) { vocab in
+                      vocabularyListRow(vocab: vocab, isSelected: displayedVocabularyId == vocab.id)
+                        .id(vocab.id)
+                    }
+                  }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(
+                  GeometryReader { rowsProxy in
+                    Color.clear.preference(key: LowCountRowsHeightKey.self, value: rowsProxy.size.height)
+                  }
+                )
+
+                if filtered.count < 5 {
+                  lowCountGuideHint
+                    .frame(
+                      minHeight: max(proxy.size.height - lowCountRowsHeight - 12, 80),
+                      maxHeight: .infinity,
+                      alignment: .center
+                    )
                 }
               }
+              .frame(minHeight: proxy.size.height, alignment: .top)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-          }
-          .scrollIndicators(.hidden)
-          .onChange(of: selectedVocabularyId) { _, newId in
-            guard let newId else { return }
-            // 选择动画仅由行自身的选中指示驱动；scrollTo 在无动画事务中执行，避免把列表布局卷入动画。
-            var transaction = Transaction()
-            transaction.animation = nil
-            withTransaction(transaction) {
-              scrollProxy.scrollTo(newId)
+            .scrollIndicators(.hidden)
+            .onPreferenceChange(LowCountRowsHeightKey.self) { height in
+              if abs(height - lowCountRowsHeight) > 0.5 { lowCountRowsHeight = height }
+            }
+            .onChange(of: selectedVocabularyId) { _, newId in
+              guard let newId else { return }
+              // 选择动画仅由行自身的选中指示驱动；scrollTo 在无动画事务中执行，避免把列表布局卷入动画。
+              var transaction = Transaction()
+              transaction.animation = nil
+              withTransaction(transaction) {
+                scrollProxy.scrollTo(newId)
+              }
             }
           }
         }
       } else {
-        ScrollViewReader { scrollProxy in
-          ScrollView {
-            LazyVStack(alignment: .leading, spacing: 4) {
-              ForEach(filtered, id: \.id) { vocab in
-                vocabularyListRow(vocab: vocab, isSelected: displayedVocabularyId == vocab.id)
-                  .id(vocab.id)
+        GeometryReader { proxy in
+          ScrollViewReader { scrollProxy in
+            ScrollView {
+              VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                  ForEach(filtered, id: \.id) { vocab in
+                    vocabularyListRow(vocab: vocab, isSelected: displayedVocabularyId == vocab.id)
+                      .id(vocab.id)
+                  }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(
+                  GeometryReader { rowsProxy in
+                    Color.clear.preference(key: LowCountRowsHeightKey.self, value: rowsProxy.size.height)
+                  }
+                )
+
+                if filtered.count < 5 {
+                  lowCountGuideHint
+                    .frame(
+                      minHeight: max(proxy.size.height - lowCountRowsHeight - 12, 80),
+                      maxHeight: .infinity,
+                      alignment: .center
+                    )
+                }
               }
+              .frame(minHeight: proxy.size.height, alignment: .top)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-          }
-          .scrollIndicators(.hidden)
-          .onChange(of: selectedVocabularyId) { _, newId in
-            guard let newId else { return }
-            var transaction = Transaction()
-            transaction.animation = nil
-            withTransaction(transaction) {
-              scrollProxy.scrollTo(newId)
+            .scrollIndicators(.hidden)
+            .onPreferenceChange(LowCountRowsHeightKey.self) { height in
+              if abs(height - lowCountRowsHeight) > 0.5 { lowCountRowsHeight = height }
+            }
+            .onChange(of: selectedVocabularyId) { _, newId in
+              guard let newId else { return }
+              var transaction = Transaction()
+              transaction.animation = nil
+              withTransaction(transaction) {
+                scrollProxy.scrollTo(newId)
+              }
             }
           }
         }
       }
     }
+  }
+
+  /// 紧凑列表头部：日期分段/翻页与搜索框同层，筛选与排序收进搜索框右侧图标菜单。
+  func compactListHeader(
+    scopedCount: Int,
+    activeDays: [ActiveVocabularyDay],
+    calendarActiveDays: [ActiveVocabularyDay],
+    scopedUnmatchedPhraseCount: Int,
+    scopedMissingMeaningVocabs: [Vocabulary],
+    hasConfiguredAI: Bool
+  ) -> some View {
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+    let showBatchExtractBanner = autoExtractWordsFromPhrases && scopedUnmatchedPhraseCount > 0
+    let modeBinding = Binding<VocabularyDateMode>(
+      get: { dateScope.isAll ? .all : .byDay },
+      set: { newMode in
+        switch newMode {
+        case .byDay:
+          if dateScope.isAll { dateScope = .day(todayStart) }
+        case .all:
+          dateScope = .all
+        }
+      }
+    )
+    let hasActiveFilter = selectedFilter != .all
+
+    return VStack(spacing: 5) {
+      HStack(spacing: 4) {
+        LearningSegmentedControl(
+          options: VocabularyDateMode.allCases,
+          selection: modeBinding,
+          title: \.localizedTitle
+        )
+
+        if case .day(let selectedDay) = dateScope {
+          let isToday = calendar.isDateInToday(selectedDay)
+          HStack(spacing: 2) {
+            compactDayButton(systemImage: "chevron.left", label: "Previous Day") {
+              if let prev = calendar.date(byAdding: .day, value: -1, to: selectedDay) {
+                dateScope = .day(calendar.startOfDay(for: prev))
+              }
+            }
+
+            Button {
+              let opening = !showDatePickerPopover
+              showDatePickerPopover.toggle()
+              if opening { scheduleCalendarActiveDaysReloadIfNeeded() }
+            } label: {
+              HStack(spacing: 4) {
+                Image(systemName: "calendar")
+                  .font(.caption2)
+                  .foregroundStyle(accent)
+                Text(Self.shortDayTitle(for: selectedDay, calendar: calendar))
+                  .font(.caption.weight(.semibold))
+                  .foregroundStyle(primaryText)
+                  .lineLimit(1)
+                Text("(\(scopedCount))")
+                  .font(.caption2.monospacedDigit())
+                  .foregroundStyle(secondaryText)
+              }
+              .padding(.horizontal, 6)
+              .padding(.vertical, 4)
+              .background(
+                LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: showDatePickerPopover),
+                in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+              )
+              .overlay(
+                RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+                  .strokeBorder(
+                    showDatePickerPopover
+                      ? accent.opacity(0.25)
+                      : LearningTheme.hairline(for: visualStyle),
+                    lineWidth: LearningTheme.thinBorderWidth
+                  )
+              )
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showDatePickerPopover, arrowEdge: .bottom) {
+              VocabularyDatePickerPopover(
+                selectedDay: selectedDay,
+                activeDays: calendarActiveDays,
+                onSelectDay: { day in
+                  dateScope = .day(calendar.startOfDay(for: day))
+                }
+              )
+            }
+
+            compactDayButton(
+              systemImage: "chevron.right",
+              label: "Next Day",
+              isEnabled: !isToday
+            ) {
+              guard !isToday else { return }
+              if let next = calendar.date(byAdding: .day, value: 1, to: selectedDay) {
+                let normalized = calendar.startOfDay(for: next)
+                dateScope = .day(min(normalized, todayStart))
+              }
+            }
+          }
+
+          if !isToday {
+            compactDayButton(systemImage: "scope", label: "Back to Today") {
+              dateScope = .day(todayStart)
+            }
+          }
+        }
+
+        Spacer(minLength: 0)
+      }
+
+      HStack(spacing: 6) {
+        LearningSearchField(
+          placeholder: dateScope.isAll ? NSLocalizedString("Search all words, definitions or sentences…", comment: "") : NSLocalizedString("Search today's words, definitions or sentences…", comment: ""),
+          text: $searchText,
+          accessibilityIdentifier: "vocabulary-search-field",
+          focusRequestToken: searchFocusRequestToken
+        )
+
+        Menu {
+          Section(NSLocalizedString("Filter", comment: "")) {
+            ForEach(VocabularyFilter.allCases) { filter in
+              let badgeCount = cachedFilterCounts[filter] ?? 0
+              Button {
+                selectedFilter = filter
+              } label: {
+                if selectedFilter == filter {
+                  Label("\(filter.localizedTitle) (\(badgeCount))", systemImage: "checkmark")
+                } else {
+                  Text("\(filter.localizedTitle) (\(badgeCount))")
+                }
+              }
+            }
+          }
+          Section(NSLocalizedString("Sort", comment: "")) {
+            ForEach(VocabularySortOption.allCases) { option in
+              Button {
+                sortOption = option
+              } label: {
+                if sortOption == option {
+                  Label(option.localizedTitle, systemImage: "checkmark")
+                } else {
+                  Text(option.localizedTitle)
+                }
+              }
+            }
+          }
+          Divider()
+          Button("AI Fill-In") {
+            guard !scopedMissingMeaningVocabs.isEmpty else { return }
+            startBatchAIEnrichment(for: scopedMissingMeaningVocabs)
+          }
+          .disabled(!hasConfiguredAI || scopedMissingMeaningVocabs.isEmpty)
+          Button("Extract Words") {
+            showBatchExtractSheet = true
+          }
+          .disabled(!showBatchExtractBanner)
+          Button("+ Add Word") {
+            showQuickCaptureSheet = true
+          }
+        } label: {
+          ZStack(alignment: .topTrailing) {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+              .font(.system(size: 14, weight: hasActiveFilter ? .semibold : .regular))
+              .foregroundStyle(hasActiveFilter ? accent : secondaryText)
+              .frame(width: 28, height: 28)
+              .background(
+                LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: hasActiveFilter),
+                in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+              )
+              .overlay(
+                RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+                  .strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+              )
+            if hasActiveFilter {
+              Circle()
+                .fill(accent)
+                .frame(width: 5, height: 5)
+                .offset(x: 1, y: -1)
+            }
+          }
+          .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(NSLocalizedString("Filter, Sort and Batch Actions", comment: ""))
+        .accessibilityLabel(NSLocalizedString("Filter and Sort", comment: ""))
+      }
+    }
+  }
+
+  private func compactDayButton(
+    systemImage: String,
+    label: String,
+    isEnabled: Bool = true,
+    action: @escaping () -> Void
+  ) -> some View {
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+    return Button(action: action) {
+      Image(systemName: systemImage)
+        .font(LearningFont.pt11Semibold)
+        .frame(width: 20, height: 24)
+        .background(
+          LearningTheme.controlSurfaceFill(for: visualStyle),
+          in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+        )
+        .overlay(
+          RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+            .strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+        )
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(MarginPressButtonStyle())
+    .foregroundStyle(isEnabled ? primaryText.opacity(0.8) : secondaryText.opacity(0.4))
+    .disabled(!isEnabled)
+    .accessibilityLabel(label)
+  }
+
+  /// 条目较少时在剩余空白区域居中显示的克制引导。
+  var lowCountGuideHint: some View {
+    VStack(spacing: 6) {
+      Image(systemName: "text.cursor")
+        .font(LearningFont.pt16)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.38))
+      Text(NSLocalizedString("Select text to capture automatically, or use the shortcut to add a word.", comment: ""))
+        .font(LearningFont.pt11Medium)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.55))
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 16)
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 12)
+    .allowsHitTesting(false)
   }
 
   func dateNavigationBar(scopedCount: Int, activeDays: [ActiveVocabularyDay], calendarActiveDays: [ActiveVocabularyDay]) -> some View {
@@ -381,20 +596,25 @@ extension VocabularyLibraryView {
 
   func vocabularyListRow(vocab: Vocabulary, isSelected: Bool) -> some View {
     let timeText = cachedTrailingMetaByVocabId[vocab.id] ?? String(format: "%@ encounters", String(describing: vocab.encounterCount))
-
-    return Button {
-      // 仅更新选中 ID；选中指示动画由 VocabularyRowView 的 isSelected 驱动，避免把详情/筛选卷入动画事务。
-      selectedVocabularyId = vocab.id
-    } label: {
-      VocabularyRowView(
-        vocabulary: vocab,
-        trailingMeta: timeText,
-        isSelected: isSelected,
-        selectionNamespace: listSelectionNamespace
-      )
+    var enrichAction: (() async -> Void)? = nil
+    if apiKeyStore.hasConfiguredKey {
+      enrichAction = {
+        _ = try? await repository.aiEnrichmentService.enrichVocabularyWithAI(vocab)
+      }
     }
-    .buttonStyle(.plain)
-    .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+    return VocabularyRowView(
+      vocabulary: vocab,
+      trailingMeta: timeText,
+      isSelected: isSelected,
+      selectionNamespace: listSelectionNamespace,
+      canEnrichWithAI: apiKeyStore.hasConfiguredKey,
+      onSelect: {
+        // 仅更新选中 ID；选中指示动画由 VocabularyRowView 的 isSelected 驱动，避免把详情/筛选卷入动画事务。
+        selectedVocabularyId = vocab.id
+      },
+      onEnrich: enrichAction
+    )
     .contextMenu {
       Button("Speak Pronunciation (⌘R)") {
         let token = "word:\(vocab.id.uuidString):\(speech.preferredAccent.rawValue)"
@@ -562,6 +782,14 @@ extension VocabularyLibraryView {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
+}
+
+/// 低条目数引导提示布局用：测量词表行区域高度，让提示在剩余空白区域内居中。
+struct LowCountRowsHeightKey: PreferenceKey {
+  nonisolated static let defaultValue: CGFloat = 0
+  nonisolated static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    value = max(value, nextValue())
+  }
 }
 
 /// 词汇库列表的本地键盘监视器：↑/↓ 切换选中、Space 朗读、⌘⌫ 请求删除。

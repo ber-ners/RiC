@@ -1,8 +1,60 @@
 import AppKit
+import Defaults
 import SwiftUI
+
+/// 统一内容页头：左侧大标题 + 副标题，右侧操作区。
+/// 对齐 Margin 的内容页观感（大字号标题 + 固定不随滚动的表头），
+/// 侧栏、设置页等已有独立标题结构的页面不强制使用。
+struct LearningPageHeader<Trailing: View>: View {
+  let title: String
+  var subtitle: String? = nil
+  @ViewBuilder let trailing: Trailing
+
+  @Environment(\.learningVisualStyle) private var visualStyle
+
+  init(
+    title: String,
+    subtitle: String? = nil,
+    @ViewBuilder trailing: () -> Trailing
+  ) {
+    self.title = title
+    self.subtitle = subtitle
+    self.trailing = trailing()
+  }
+
+  var body: some View {
+    HStack(alignment: .center, spacing: 16) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title)
+          .font(LearningFont.pageTitle)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+        if let subtitle {
+          Text(subtitle)
+            .font(LearningFont.pt12p5Medium)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+            .lineLimit(1)
+        }
+      }
+      Spacer(minLength: 12)
+      trailing
+    }
+    .padding(.horizontal, 24)
+    .padding(.top, 18)
+    .padding(.bottom, 14)
+  }
+}
+
+extension LearningPageHeader where Trailing == EmptyView {
+  init(title: String, subtitle: String? = nil) {
+    self.title = title
+    self.subtitle = subtitle
+    self.trailing = EmptyView()
+  }
+}
 
 struct LearningGlassPillButtonStyle: ButtonStyle {
   @Environment(\.learningVisualStyle) private var visualStyle
+  @Default(.learningWindowSurface) private var windowSurface
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var tint: Color? = nil
 
@@ -11,6 +63,7 @@ struct LearningGlassPillButtonStyle: ButtonStyle {
       configuration: configuration,
       tint: tint,
       visualStyle: visualStyle,
+      windowSurface: windowSurface,
       reduceMotion: reduceMotion
     )
   }
@@ -20,6 +73,7 @@ private struct LearningGlassPillButtonBody: View {
   let configuration: ButtonStyle.Configuration
   let tint: Color?
   let visualStyle: LearningVisualStyle
+  let windowSurface: LearningWindowSurface
   let reduceMotion: Bool
   @State private var isHovered = false
 
@@ -30,11 +84,16 @@ private struct LearningGlassPillButtonBody: View {
       .padding(.horizontal, 11)
       .padding(.vertical, 5.5)
       .background {
-        Capsule()
-          .fill(
-            tint.map { $0.opacity(isHovered ? 0.18 : 0.11) }
-              ?? LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isHovered)
-          )
+        if tint == nil, windowSurface == .glass {
+          Capsule()
+            .strokeBorder(LearningTheme.cardRimColor(for: visualStyle), lineWidth: LearningTheme.hairlineWidth)
+        } else {
+          Capsule()
+            .fill(
+              tint.map { $0.opacity(isHovered ? 0.18 : 0.11) }
+                ?? LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isHovered)
+            )
+        }
       }
       .overlay(
         Capsule()
@@ -116,6 +175,7 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
   let isVertical: Bool
 
   @Environment(\.learningVisualStyle) private var visualStyle
+  @Default(.learningWindowSurface) private var windowSurface
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var thumbNamespace
 
@@ -149,7 +209,7 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
     }
     .padding(isVertical ? 0 : 3)
     .background {
-      if !isVertical {
+      if !isVertical, windowSurface == .solid {
         outerShape
           .fill(LearningTheme.controlSurfaceFill(for: visualStyle))
       }
@@ -157,7 +217,12 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
     .overlay {
       if !isVertical {
         outerShape
-          .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: 0.75)
+          .strokeBorder(
+            windowSurface == .glass
+              ? LearningTheme.surfaceCardBorder(for: visualStyle)
+              : LearningTheme.controlSurfaceBorder(for: visualStyle),
+            lineWidth: 0.75
+          )
       }
     }
     .fixedSize(horizontal: isVertical, vertical: false)
@@ -236,8 +301,11 @@ struct LearningSearchField: View {
   @Binding var text: String
   var onSubmit: (() -> Void)? = nil
   var accessibilityIdentifier: String? = nil
+  /// 外部焦点请求计数：递增时聚焦输入框（如顶栏搜索按钮触发）。
+  var focusRequestToken: Int = 0
 
   @Environment(\.learningVisualStyle) private var visualStyle
+  @Default(.learningWindowSurface) private var windowSurface
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @FocusState private var isFocused: Bool
 
@@ -272,10 +340,12 @@ struct LearningSearchField: View {
     }
     .padding(.horizontal, 10)
     .padding(.vertical, 7)
-    .background(
-      fieldShape
-        .fill(LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isFocused))
-    )
+    .background {
+      if windowSurface == .solid {
+        fieldShape
+          .fill(LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isFocused))
+      }
+    }
     .overlay(
       fieldShape
         .strokeBorder(
@@ -284,6 +354,13 @@ struct LearningSearchField: View {
         )
     )
     .animation(LearningMotion.resolve(LearningMotion.focus, reduceMotion: reduceMotion), value: isFocused)
+    .task(id: focusRequestToken) {
+      guard focusRequestToken > 0 else { return }
+      // 等待所属窗口/视图树完成挂载后再请求焦点，避免切分区后首次聚焦丢失。
+      try? await Task.sleep(for: .milliseconds(60))
+      guard !Task.isCancelled else { return }
+      isFocused = true
+    }
   }
 }
 

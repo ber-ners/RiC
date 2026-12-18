@@ -3,100 +3,128 @@ import Defaults
 import SwiftUI
 
 extension StatisticsDashboardView {
+  // MARK: - 来源与词库（跟随全局周期）
+
+  /// 来源应用调色板：与全站语义色一致，按排序循环取色。
+  static func sourcePalette(for style: LearningVisualStyle) -> [Color] {
+    [
+      LearningTheme.primaryAccent(for: style),
+      LearningTheme.softBlue,
+      LearningTheme.amber,
+      LearningTheme.indigo,
+      LearningTheme.pomodoroGreen,
+      LearningTheme.coral,
+      LearningTheme.warningOrange,
+      LearningTheme.slate
+    ]
+  }
+
   var sourceInsightsCard: some View {
-    let insights = dailySourceInsights
-    let displayDate = sourceInsightsDate
+    let insights = periodSourceInsights
+    let rangeID = "\(periodStart.timeIntervalSinceReferenceDate)-\(periodEnd.timeIntervalSinceReferenceDate)"
+    let loadStateID = "\(rangeID)-\(loadedSourceRange == periodRange ? "loaded" : "loading")"
 
     return elevatedCard(padding: 16) {
       VStack(alignment: .leading, spacing: 14) {
         HStack(alignment: .top, spacing: 8) {
           VStack(alignment: .leading, spacing: 3) {
-            Text("Sources & Lexicons")
+            Text(NSLocalizedString("Sources & Lexicons", comment: ""))
               .font(.headline)
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
               .lineLimit(1)
             Text(String(format: NSLocalizedString("Matched %@ · Full sentences %@", comment: ""), String(describing: Self.formatPercent(insights.matchRate)), String(describing: Self.formatPercent(insights.fullSentenceCaptureRate))))
               .font(.caption2.monospacedDigit())
               .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+              .lineLimit(1)
           }
           Spacer(minLength: 4)
-          sourceInsightsDaySwitcher
+          Text(periodRangeLabel)
+            .font(.caption2.weight(.medium).monospacedDigit())
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+            .lineLimit(1)
         }
 
-        // 仅对新内容做入场过渡（旧内容立即移除），ZStack 始终只有单个子视图参与尺寸计算，
-        // 避免新旧内容重叠导致卡片高度短暂取较大值后回落；也无需 GeometryReader 测高回写状态。
         ZStack(alignment: .topLeading) {
-          sourceInsightsContent(insights: insights, date: displayDate)
-            .fixedSize(horizontal: false, vertical: true)
-            .id(displayDate)
-            .transition(
-              .asymmetric(
-                insertion: AnyTransition(
-                  DirectionalSlideTransition(
-                    distance: 22,
-                    reduceMotion: reduceMotion,
-                    directionProvider: { sourceDirectionRef.direction }
-                  )
-                ),
-                removal: .identity
-              )
-            )
+          if loadedSourceRange != periodRange {
+            ProgressView()
+              .controlSize(.small)
+              .frame(maxWidth: .infinity, minHeight: 110)
+              .accessibilityLabel(NSLocalizedString("Loading Study Statistics", comment: ""))
+          } else {
+            sourceInsightsContent(insights: insights)
+              .fixedSize(horizontal: false, vertical: true)
+          }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: loadStateID)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
   }
 
   @ViewBuilder
-  func sourceInsightsContent(insights: SourceAndTagInsights, date: Date) -> some View {
+  func sourceInsightsContent(insights: SourceAndTagInsights) -> some View {
     VStack(alignment: .leading, spacing: 14) {
       if insights.topSourceApps.isEmpty {
-        Text(String(format: NSLocalizedString("%@No captured sources", comment: ""), String(describing: dashboardDayLabel(for: date))))
+        Text(String(format: NSLocalizedString("%@No captured sources", comment: ""), ""))
           .font(.caption)
           .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .frame(maxWidth: .infinity, minHeight: 110, alignment: .center)
       } else {
-        let maxCount = max(1, insights.topSourceApps.map(\.count).max() ?? 1)
-        let barColor = LearningTheme.primaryAccent(for: visualStyle)
-        VStack(alignment: .leading, spacing: 10) {
-          ForEach(insights.topSourceApps) { app in
-            VStack(alignment: .leading, spacing: 5) {
-              HStack(alignment: .center, spacing: 6) {
-                SourceAppIconView(
-                  bundleId: app.bundleId,
-                  appName: app.name,
-                  size: 15,
-                  fallbackTint: barColor
-                )
+        let palette = Self.sourcePalette(for: visualStyle)
+        let apps = insights.topSourceApps
+        let totalCount = max(1, apps.reduce(0) { $0 + $1.count })
+
+        // 横向分段分布条：按应用占比切分，圆角细条 + 极细间隙。
+        GeometryReader { geo in
+          let gap: CGFloat = 2
+          let segments = apps.enumerated().map { index, app -> (id: String, color: Color, ratio: CGFloat) in
+            (app.id, palette[index % palette.count], CGFloat(app.count) / CGFloat(totalCount))
+          }
+          let available = max(0, geo.size.width - gap * CGFloat(max(0, segments.count - 1)))
+          HStack(spacing: gap) {
+            ForEach(segments, id: \.id) { segment in
+              RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(segment.color.opacity(0.92))
+                .frame(width: max(3, available * segment.ratio))
+            }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(height: 10)
+        .clipShape(Capsule())
+        .accessibilityHidden(true)
+
+        // 两列列表：应用图标 + 名称 + 数量与占比。
+        LazyVGrid(
+          columns: [
+            GridItem(.flexible(minimum: 110), spacing: 12, alignment: .leading),
+            GridItem(.flexible(minimum: 110), spacing: 12, alignment: .leading)
+          ],
+          alignment: .leading,
+          spacing: 8
+        ) {
+          ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
+            let tint = palette[index % palette.count]
+            HStack(alignment: .center, spacing: 7) {
+              SourceAppIconView(
+                bundleId: app.bundleId,
+                appName: app.name,
+                size: 16,
+                fallbackTint: tint
+              )
+              VStack(alignment: .leading, spacing: 1) {
                 Text(app.name)
                   .font(.caption.weight(.medium))
                   .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
                   .lineLimit(1)
                   .truncationMode(.tail)
-                Spacer(minLength: 8)
-                Text("\(app.count) (\(Self.formatPercent(app.ratio)))")
+                Text("\(app.count) · \(Self.formatPercent(app.ratio))")
                   .font(.caption2.monospacedDigit())
                   .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
                   .lineLimit(1)
               }
-
-              GeometryReader { geo in
-                let ratio = CGFloat(app.count) / CGFloat(maxCount)
-                ZStack(alignment: .leading) {
-                  Capsule()
-                    .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07))
-                  Capsule()
-                    .fill(
-                      LinearGradient(
-                        colors: [barColor.opacity(0.82), barColor],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                      )
-                    )
-                    .frame(width: max(6, geo.size.width * ratio))
-                }
-              }
-              .frame(height: 6)
+              Spacer(minLength: 0)
             }
           }
         }
@@ -109,7 +137,7 @@ extension StatisticsDashboardView {
           .frame(height: 0.75)
 
         VStack(alignment: .leading, spacing: 8) {
-          Text("Lexicon Tag")
+          Text(NSLocalizedString("Lexicon Tag", comment: ""))
             .font(.caption.weight(.semibold))
             .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
 
@@ -158,108 +186,4 @@ extension StatisticsDashboardView {
     )
     .fixedSize()
   }
-
-  var sourceInsightsDaySwitcher: some View {
-    let todayStart = calendar.startOfDay(for: .now)
-    let isToday = calendar.isDateInToday(sourceInsightsDate)
-    let canGoNext = calendar.startOfDay(for: sourceInsightsDate) < todayStart
-
-    return HStack(spacing: 4) {
-      DayChevronButton(
-        systemImage: "chevron.left",
-        accessibilityLabel: NSLocalizedString("Previous Day", comment: ""),
-        isEnabled: true
-      ) {
-        if let prev = calendar.date(byAdding: .day, value: -1, to: sourceInsightsDate) {
-          setSourceInsightsDate(prev)
-        }
-      }
-
-      Button {
-        showSourceDatePopover.toggle()
-      } label: {
-        ZStack {
-          Text(dashboardDayLabel(for: sourceInsightsDate))
-            .font(.caption.weight(.semibold).monospacedDigit())
-            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
-            .lineLimit(1)
-            .id(sourceInsightsDate)
-            .transition(
-              DirectionalSlideTransition(
-                distance: 10,
-                reduceMotion: reduceMotion,
-                directionProvider: { sourceDirectionRef.direction }
-              )
-            )
-        }
-        .frame(minWidth: 52, alignment: .center)
-        .frame(height: 22)
-        .padding(.horizontal, 4)
-        .background(
-          showSourceDatePopover
-            ? LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: true)
-            : Color.clear,
-          in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-        )
-        .animation(LearningMotion.resolve(LearningMotion.focus, reduceMotion: reduceMotion), value: showSourceDatePopover)
-        .clipShape(RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous))
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(String(format: NSLocalizedString("Selected date: %@", comment: ""), String(describing: dashboardDayLabel(for: sourceInsightsDate))))
-      .popover(isPresented: $showSourceDatePopover, arrowEdge: .bottom) {
-        VStack(spacing: 8) {
-          DatePicker(
-            "",
-            selection: Binding(
-              get: { sourceInsightsDate },
-              set: { newDate in
-                setSourceInsightsDate(newDate)
-                showSourceDatePopover = false
-              }
-            ),
-            in: ...todayStart,
-            displayedComponents: .date
-          )
-          .datePickerStyle(.graphical)
-          .labelsHidden()
-
-          if !isToday {
-            Rectangle()
-              .fill(LearningTheme.hairline(for: visualStyle))
-              .frame(height: 0.75)
-            HStack {
-              Spacer()
-              Button("Back to Today") {
-                setSourceInsightsDate(todayStart)
-                showSourceDatePopover = false
-              }
-              .buttonStyle(.plain)
-              .font(.caption.weight(.semibold))
-              .foregroundStyle(LearningTheme.sectionAccent(for: visualStyle))
-            }
-          }
-        }
-        .padding(10)
-      }
-
-      DayChevronButton(
-        systemImage: "chevron.right",
-        accessibilityLabel: NSLocalizedString("Next Day", comment: ""),
-        isEnabled: canGoNext
-      ) {
-        guard canGoNext,
-              let next = calendar.date(byAdding: .day, value: 1, to: sourceInsightsDate) else { return }
-        setSourceInsightsDate(next)
-      }
-    }
-  }
-
-  func dashboardDayLabel(for day: Date) -> String {
-    if calendar.isDateInToday(day) { return NSLocalizedString("Today", comment: "") }
-    if calendar.isDateInYesterday(day) { return NSLocalizedString("Yesterday", comment: "") }
-    let sameYear = calendar.component(.year, from: day) == calendar.component(.year, from: .now)
-    return sameYear ? Self.sameYearDayFormatter.string(from: day) : Self.otherYearDayFormatter.string(from: day)
-  }
-
 }

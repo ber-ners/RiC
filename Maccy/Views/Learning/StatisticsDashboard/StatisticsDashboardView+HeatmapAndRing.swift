@@ -6,9 +6,21 @@ extension StatisticsDashboardView {
   // MARK: - 4. 第 3 行（最下方）：GitHub 风格热力图 + 右侧交互式环状图
 
   var activityHeatmapCard: some View {
-    StatisticsActivityHeatmapCard(
+    let ringPeriod: StatisticsActivityPeriod = {
+      switch dashboardPeriod {
+      case .day: return .today
+      case .week: return .lastSevenDays
+      case .month: return .month
+      }
+    }()
+    return StatisticsActivityHeatmapCard(
       snapshot: snapshot,
       heatmapMetric: $heatmapMetric,
+      periodTitle: dashboardPeriod.localizedTitle,
+      ringPeriod: ringPeriod,
+      periodAnchorDate: periodAnchorDate,
+      periodStart: periodStart,
+      periodEnd: periodEnd,
       onNavigateToVocabularyDay: onNavigateToVocabularyDay
     )
   }
@@ -34,64 +46,93 @@ extension StatisticsDashboardView {
   }
 }
 
-/// 独立的热力图与环状图卡片：把置顶日期 / 月份偏移 / 周期切换收敛在卡片内部，
-/// 点击单日或翻月时不再触发整页统计看板（趋势图、来源面板）重算。
+private enum HeatmapDisplayMode: String, CaseIterable, Identifiable {
+  case heatmap
+  case line
+
+  var id: String { rawValue }
+
+  var displayName: String {
+    switch self {
+    case .heatmap: return NSLocalizedString("Heatmap", comment: "")
+    case .line: return NSLocalizedString("Line", comment: "")
+    }
+  }
+}
+
+/// 独立的热力图与环状图卡片：把置顶日期 / 视图切换收敛在卡片内部，
+/// 可见窗口与环状摘要跟随全局周期（day / week / month）与锚定日。
 private struct StatisticsActivityHeatmapCard: View {
   let snapshot: LearningAnalyticsSnapshot
   @Binding var heatmapMetric: HeatmapMetricKind
+  let periodTitle: String
+  let ringPeriod: StatisticsActivityPeriod
+  let periodAnchorDate: Date
+  let periodStart: Date
+  let periodEnd: Date
   let onNavigateToVocabularyDay: ((Date) -> Void)?
 
   @Environment(\.learningVisualStyle) private var visualStyle
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var heatmapMonthOffset: Int = 0
   @State private var pinnedDate: Date?
-  @State private var activityPeriod: StatisticsActivityPeriod = .today
+  @State private var displayMode: HeatmapDisplayMode = .heatmap
 
   private var calendar: Calendar { Calendar.current }
-
-  private var maxHeatmapMonthOffset: Int {
-    let extraWeeks = max(0, snapshot.heatmapWeeks.count - StatisticsDashboardView.visibleHeatmapWeeks)
-    return Int(ceil(Double(extraWeeks) / Double(StatisticsDashboardView.weeksPerMonthStep)))
-  }
 
   private var orderedWeekdaySymbols: [String] {
     let shift = max(0, (calendar.firstWeekday - 1) % 7)
     return (0..<7).map { StatisticsDashboardView.weekdaySymbols[($0 + shift) % 7] }
   }
 
-  private func visibleHeatmapWindow(offset: Int) -> [HeatmapWeekColumn] {
+  /// 当前全局周期的起止自然日（钳制到今天，避免未来日期参与汇总）。
+  private func clampedPeriodRange(through todayStart: Date) -> (start: Date, end: Date) {
+    let rawStart = calendar.startOfDay(for: periodStart)
+    let rawEnd = calendar.startOfDay(for: periodEnd)
+    let start = min(rawStart, todayStart)
+    let end = min(max(rawStart, rawEnd), todayStart)
+    return (start, max(start, end))
+  }
+
+  /// 让可见热力图窗口跟随全局周期/锚定日：以周期结束日所在自然周为右端，保留 26 周窗口。
+  private func visibleHeatmapWindow(through endDay: Date, todayStart: Date) -> [HeatmapWeekColumn] {
     let allWeeks = snapshot.heatmapWeeks
-    guard allWeeks.count > StatisticsDashboardView.visibleHeatmapWeeks else { return allWeeks }
-    let clampedOffset = min(max(0, offset), maxHeatmapMonthOffset)
-    let endIndex = max(
-      StatisticsDashboardView.visibleHeatmapWeeks,
-      allWeeks.count - clampedOffset * StatisticsDashboardView.weeksPerMonthStep
-    )
+    guard !allWeeks.isEmpty else { return [] }
+    let target = calendar.startOfDay(for: min(endDay, todayStart))
+    var endIndex = 0
+    for (idx, week) in allWeeks.enumerated() {
+      let weekStart = calendar.startOfDay(for: week.weekStartDate)
+      if weekStart <= target {
+        endIndex = idx + 1
+      } else {
+        break
+      }
+    }
+    endIndex = min(max(endIndex, 1), allWeeks.count)
     let startIndex = max(0, endIndex - StatisticsDashboardView.visibleHeatmapWeeks)
     return Array(allWeeks[startIndex..<endIndex])
   }
 
-  private func panHeatmapMonth(by delta: Int) {
-    let next = min(max(0, heatmapMonthOffset + delta), maxHeatmapMonthOffset)
-    guard next != heatmapMonthOffset else { return }
-    // 翻月直接替换窗口内容，不再用 reflow 动画包裹整块 26×7 网格，避免大面积布局动画掉帧。
-    pinnedDate = nil
-    heatmapMonthOffset = next
-  }
-
   var body: some View {
-    let clampedOffset = min(max(0, heatmapMonthOffset), maxHeatmapMonthOffset)
-    let visibleWeeks = visibleHeatmapWindow(offset: clampedOffset)
-    let today = calendar.startOfDay(for: .now)
-    let periodStart = activityPeriod.startDate(through: today, calendar: calendar)
-    let summary = snapshot.heatmapPeriodSummary(in: periodStart...today)
+    let todayStart = calendar.startOfDay(for: .now)
+    let range = clampedPeriodRange(through: todayStart)
+    let visibleWeeks = visibleHeatmapWindow(through: range.end, todayStart: todayStart)
+    let summary = snapshot.heatmapPeriodSummary(in: range.start...range.end)
+    let includesLiveStudyTime = range.end >= todayStart
     let cardShape = RoundedRectangle(cornerRadius: LearningTheme.cardCornerRadius, style: .continuous)
 
     return HStack(alignment: .top, spacing: 0) {
       VStack(alignment: .leading, spacing: 12) {
-        githubHeatmapHeader(clampedOffset: clampedOffset, weeks: visibleWeeks)
-        githubContributionMatrix(weeks: visibleWeeks)
-        githubHeatmapFooter
+        githubHeatmapHeader(weeks: visibleWeeks)
+        if displayMode == .heatmap {
+          githubContributionMatrix(weeks: visibleWeeks, periodRange: range)
+        } else {
+          activityLineChart(weeks: visibleWeeks)
+        }
+        if displayMode == .heatmap {
+          githubHeatmapFooter
+        } else {
+          Spacer(minLength: 0)
+        }
       }
       .padding(.horizontal, 18)
       .padding(.vertical, 16)
@@ -102,25 +143,31 @@ private struct StatisticsActivityHeatmapCard: View {
         .frame(width: 1)
 
       StatisticsRingSidebar(
-        period: $activityPeriod,
+        period: .constant(ringPeriod),
         data: StatisticsRingData(slices: buildActivityRingSlices(summary)),
-        studySeconds: activityPeriod.studySeconds(in: snapshot.streakAndFocus),
-        periodStart: periodStart
+        studySeconds: summary.totalStudySeconds,
+        periodStart: range.start,
+        showsPeriodControl: false,
+        periodTitle: periodTitle,
+        includesLiveStudyTime: includesLiveStudyTime
       )
       .frame(width: 224, alignment: .topLeading)
     }
     .fixedSize(horizontal: false, vertical: true)
     .clipShape(cardShape)
     .arcGlassCard(cornerRadius: LearningTheme.cardCornerRadius, padding: 0)
+    .onChange(of: periodAnchorDate) { _, _ in
+      pinnedDate = nil
+    }
+    .onChange(of: periodTitle) { _, _ in
+      pinnedDate = nil
+    }
   }
 
-  private func githubHeatmapHeader(clampedOffset: Int, weeks: [HeatmapWeekColumn]) -> some View {
-    let canPanEarlier = clampedOffset < maxHeatmapMonthOffset
-    let canPanLater = clampedOffset > 0
-
+  private func githubHeatmapHeader(weeks: [HeatmapWeekColumn]) -> some View {
     return HStack(alignment: .center, spacing: 10) {
       VStack(alignment: .leading, spacing: 4) {
-        Text("Study Activity")
+        Text(NSLocalizedString("Study Activity", comment: ""))
           .font(.headline)
         if let startDate = weeks.first?.days.compactMap({ $0?.date }).first,
            let endDate = weeks.last?.days.compactMap({ $0?.date }).last {
@@ -136,32 +183,12 @@ private struct StatisticsActivityHeatmapCard: View {
 
       Spacer(minLength: 6)
 
-      HStack(spacing: 4) {
-        heatmapNavigationButton(
-          icon: "chevron.left", label: NSLocalizedString("View Older 4 Weeks", comment: ""), enabled: canPanEarlier, delta: 1
-        )
-        heatmapNavigationButton(
-          icon: "chevron.right", label: NSLocalizedString("View Newer 4 Weeks", comment: ""), enabled: canPanLater, delta: -1
-        )
-
-        if canPanLater {
-          Button {
-            panHeatmapMonth(by: -clampedOffset)
-          } label: {
-            Text("Newest")
-              .font(.caption.weight(.semibold))
-              .foregroundStyle(StatisticsDashboardView.activityAccent)
-              .padding(.horizontal, 8)
-              .padding(.vertical, 4)
-              .background(StatisticsDashboardView.activityAccent.opacity(0.10), in: Capsule())
-              .overlay(
-                Capsule()
-                  .strokeBorder(StatisticsDashboardView.activityAccent.opacity(0.26), lineWidth: LearningTheme.thinBorderWidth)
-              )
-          }
-          .buttonStyle(MarginPressButtonStyle(scale: 0.95))
-        }
-      }
+      LearningSegmentedControl(
+        options: HeatmapDisplayMode.allCases,
+        selection: $displayMode,
+        title: \.displayName
+      )
+      .accessibilityLabel(NSLocalizedString("Heatmap View", comment: ""))
 
       Picker("Heatmap Criteria", selection: $heatmapMetric) {
         ForEach(HeatmapMetricKind.allCases) { kind in
@@ -174,33 +201,10 @@ private struct StatisticsActivityHeatmapCard: View {
     }
   }
 
-  private func heatmapNavigationButton(icon: String, label: String, enabled: Bool, delta: Int) -> some View {
-    let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-    return Button {
-      panHeatmapMonth(by: delta)
-    } label: {
-      Image(systemName: icon)
-        .font(LearningFont.pt10Semibold)
-        .frame(width: 24, height: 24)
-        .background(
-          shape.fill(
-            enabled
-              ? LearningTheme.controlSurfaceFill(for: visualStyle)
-              : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.03)
-          )
-        )
-        .overlay(
-          shape.strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
-        )
-    }
-    .buttonStyle(MarginPressButtonStyle(scale: 0.94))
-    .foregroundStyle(enabled ? .secondary : .quaternary)
-    .disabled(!enabled)
-    .accessibilityLabel(label)
-    .help(label)
-  }
-
-  private func githubContributionMatrix(weeks: [HeatmapWeekColumn]) -> some View {
+  private func githubContributionMatrix(
+    weeks: [HeatmapWeekColumn],
+    periodRange: (start: Date, end: Date)
+  ) -> some View {
     let todayStart = calendar.startOfDay(for: .now)
 
     return ActivityCalendarLayout(weekCount: weeks.count) {
@@ -225,7 +229,9 @@ private struct StatisticsActivityHeatmapCard: View {
       ForEach(Array(weeks.enumerated()), id: \.element.id) { column, week in
         ForEach(Array(week.days.enumerated()), id: \.offset) { row, metric in
           if let metric {
-            heatmapTile(metric, isToday: metric.date == todayStart)
+            let dayStart = calendar.startOfDay(for: metric.date)
+            let isInPeriod = dayStart >= periodRange.start && dayStart <= periodRange.end
+            heatmapTile(metric, isToday: metric.date == todayStart, isInPeriod: isInPeriod)
               .layoutValue(key: ActivityCalendarPosition.self, value: .day(column: column, row: row))
           }
         }
@@ -233,12 +239,13 @@ private struct StatisticsActivityHeatmapCard: View {
     }
   }
 
-  private func heatmapTile(_ metric: HeatmapDayMetric, isToday: Bool) -> some View {
+  private func heatmapTile(_ metric: HeatmapDayMetric, isToday: Bool, isInPeriod: Bool) -> some View {
     let isPinned = pinnedDate == metric.date
     return HeatmapDayTile(
       metric: metric,
       isToday: isToday,
       isPinned: isPinned,
+      isInPeriod: isInPeriod,
       onTogglePin: {
         let next = isPinned ? nil : metric.date
         withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
@@ -253,6 +260,104 @@ private struct StatisticsActivityHeatmapCard: View {
     ) {
       heatmapDayDetailPopover(for: metric)
     }
+  }
+
+  // MARK: - 折线视图：可见窗口内每日活动趋势
+
+  private func activityValue(for point: DailyLearningMetric, kind: HeatmapMetricKind) -> Double {
+    switch kind {
+    case .totalActivity: return Double(point.newWordsCount + point.reviewsCount)
+    case .reviews: return Double(point.reviewsCount)
+    case .newWords: return Double(point.newWordsCount)
+    case .studyMinutes: return point.studyMinutes
+    }
+  }
+
+  private func activityLineChart(weeks: [HeatmapWeekColumn]) -> some View {
+    let points: [DailyLearningMetric] = weeks.flatMap { week in
+      week.days.compactMap { day in
+        guard let day else { return nil }
+        return DailyLearningMetric(
+          date: calendar.startOfDay(for: day.date),
+          capturesCount: day.capturesCount,
+          newWordsCount: day.newWordsCount,
+          reviewsCount: day.reviewsCount,
+          studyDurationSeconds: day.studyDurationSeconds
+        )
+      }
+    }
+    let metricKind = heatmapMetric
+    let accent = LearningTheme.primaryAccent(for: visualStyle)
+    let maxValue = points.map { activityValue(for: $0, kind: metricKind) }.max() ?? 0
+    let upperBound = max(1.0, ceil(maxValue * 1.15))
+    let hasData = maxValue > 0
+
+    let dateLabel = NSLocalizedString("Date", comment: "")
+    let valueLabel = metricKind.displayName
+
+    return Chart {
+      ForEach(points) { point in
+        let value = activityValue(for: point, kind: metricKind)
+        AreaMark(
+          x: .value(dateLabel, point.date),
+          y: .value(valueLabel, value)
+        )
+        .foregroundStyle(
+          LinearGradient(
+            colors: [accent.opacity(0.22), accent.opacity(0.01)],
+            startPoint: .top,
+            endPoint: .bottom
+          )
+        )
+        .interpolationMethod(.monotone)
+
+        LineMark(
+          x: .value(dateLabel, point.date),
+          y: .value(valueLabel, value)
+        )
+        .foregroundStyle(accent)
+        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        .interpolationMethod(.monotone)
+      }
+    }
+    .chartYScale(domain: 0...upperBound)
+    .chartPlotStyle { plotArea in
+      plotArea.clipped()
+    }
+    .chartYAxis {
+      AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
+        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+          .foregroundStyle(LearningTheme.hairline(for: visualStyle, elevated: false))
+        if let num = value.as(Double.self) {
+          AxisValueLabel {
+            Text("\(Int(num.rounded()))")
+              .font(.caption2.monospacedDigit())
+              .foregroundStyle(Color.primary.opacity(0.48))
+          }
+        }
+      }
+    }
+    .chartXAxis {
+      AxisMarks(values: .automatic(desiredCount: 5)) { value in
+        if let date = value.as(Date.self) {
+          AxisValueLabel {
+            Text(StatisticsDashboardView.shortDateFormatter.string(from: date))
+              .font(.caption2.monospacedDigit())
+              .foregroundStyle(Color.primary.opacity(0.62))
+          }
+        }
+      }
+    }
+    .frame(height: 146)
+    .overlay {
+      if !hasData {
+        Text(NSLocalizedString("No study records for this period", comment: ""))
+          .font(.caption)
+          .foregroundStyle(.tertiary)
+          .allowsHitTesting(false)
+      }
+    }
+    .accessibilityLabel(NSLocalizedString("Study Activity", comment: ""))
   }
 
   /// 为当前可见窗口重新计算月份标签，并过滤过近的相邻标签避免文字重叠。
@@ -399,6 +504,7 @@ private struct HeatmapDayTile<PopoverContent: View>: View {
   let metric: HeatmapDayMetric
   let isToday: Bool
   let isPinned: Bool
+  var isInPeriod: Bool = false
   let onTogglePin: () -> Void
   let onUnpin: () -> Void
   let popoverContent: () -> PopoverContent
@@ -407,6 +513,7 @@ private struct HeatmapDayTile<PopoverContent: View>: View {
     metric: HeatmapDayMetric,
     isToday: Bool,
     isPinned: Bool,
+    isInPeriod: Bool = false,
     onTogglePin: @escaping () -> Void,
     onUnpin: @escaping () -> Void,
     @ViewBuilder popoverContent: @escaping () -> PopoverContent
@@ -414,6 +521,7 @@ private struct HeatmapDayTile<PopoverContent: View>: View {
     self.metric = metric
     self.isToday = isToday
     self.isPinned = isPinned
+    self.isInPeriod = isInPeriod
     self.onTogglePin = onTogglePin
     self.onUnpin = onUnpin
     self.popoverContent = popoverContent
@@ -427,13 +535,15 @@ private struct HeatmapDayTile<PopoverContent: View>: View {
     let tileShape = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
     let borderColor = isPinned || isToday ? StatisticsDashboardView.activityAccent
       : isHovered ? LearningTheme.primaryText(for: visualStyle).opacity(0.85)
+      : isInPeriod ? StatisticsDashboardView.activityAccent.opacity(0.32)
       : metric.intensityLevel == 0 ? LearningTheme.hairline(for: visualStyle) : .clear
+    let borderWidth: CGFloat = isHovered || isPinned || isToday ? 1.3 : (isInPeriod ? 0.9 : 0.5)
 
     Button(action: onTogglePin) {
       tileShape
         .fill(LearningTheme.heatmapColor(level: metric.intensityLevel, style: visualStyle))
         .overlay {
-          tileShape.strokeBorder(borderColor, lineWidth: isHovered || isPinned || isToday ? 1.3 : 0.5)
+          tileShape.strokeBorder(borderColor, lineWidth: borderWidth)
         }
         .contentShape(tileShape)
         .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)

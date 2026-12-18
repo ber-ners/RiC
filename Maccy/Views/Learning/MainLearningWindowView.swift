@@ -26,7 +26,7 @@ enum MainNavigationSection: String, CaseIterable, Identifiable {
     var sections: [MainNavigationSection] {
       switch self {
       case .learningFlow: return [.vocabulary, .wordbook, .review]
-      case .resources: return [.lexicons, .statistics]
+      case .resources: return [.lexicons]
       }
     }
   }
@@ -78,6 +78,7 @@ enum MainNavigationSection: String, CaseIterable, Identifiable {
 struct MainLearningWindowView: View {
   @Binding var selectedSection: MainNavigationSection
   @Binding var selectedVocabularyId: UUID?
+  var onOpenSettings: (() -> Void)? = nil
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -96,60 +97,63 @@ struct MainLearningWindowView: View {
   @Default(.learningVisualStyle) private var visualStyle
   @Default(.learningWindowSurface) private var windowSurface
   @Default(.learningBackgroundBlur) private var backgroundBlur
-  @Default(.learningBackgroundOpacity) private var backgroundOpacity
+  @Default(.learningBackgroundTintOpacity) private var backgroundTintOpacity
   @Default(.learningGlassUsesLightAppearance) private var glassUsesLightAppearance
 
   @Namespace private var sidebarSelectionNamespace
-  @State private var isSidebarToggleHovered = false
+  @State private var quickCaptureQuery = ""
+  @State private var quickCaptureStatus: String?
+  @State private var lexiconSources: [LexiconSource] = []
+  @State private var vocabularySearchFocusRequest = 0
 
   private let sidebarWidth: CGFloat = 204
 
   init(
     selectedSection: Binding<MainNavigationSection>,
-    selectedVocabularyId: Binding<UUID?> = .constant(nil)
+    selectedVocabularyId: Binding<UUID?> = .constant(nil),
+    onOpenSettings: (() -> Void)? = nil
   ) {
     self._selectedSection = selectedSection
     self._selectedVocabularyId = selectedVocabularyId
+    self.onOpenSettings = onOpenSettings
   }
 
   var body: some View {
-    HStack(spacing: 0) {
-      // 侧栏内部始终保持固定宽度，仅外层容器宽度裁切/展开，避免折叠动画每帧触发文字换行重排。
-      Color.clear
-        .frame(width: isSidebarVisible ? sidebarWidth : 0)
-        .frame(maxHeight: .infinity)
-        .overlay(alignment: .leading) {
-          workbenchSidebar
-            .frame(width: sidebarWidth, alignment: .leading)
-            .frame(maxHeight: .infinity)
-            .background {
-              if windowSurface == .glass {
-                MarginLayeredGlassBackground(layer: .sidebar)
-                  .ignoresSafeArea()
-              } else {
+    VStack(spacing: 0) {
+      topToolbar
+      HStack(spacing: 0) {
+        // 侧栏内部始终保持固定宽度，仅外层容器宽度裁切/展开，避免折叠动画每帧触发文字换行重排。
+        Color.clear
+          .frame(width: isSidebarVisible ? sidebarWidth : 0)
+          .frame(maxHeight: .infinity)
+          .overlay(alignment: .leading) {
+            workbenchSidebar
+              .frame(width: sidebarWidth, alignment: .leading)
+              .frame(maxHeight: .infinity)
+              .background {
                 resolvedSidebarBackground
                   .ignoresSafeArea()
               }
-            }
-        }
-        .clipped()
-        .allowsHitTesting(isSidebarVisible)
-        .accessibilityHidden(!isSidebarVisible)
+          }
+          .clipped()
+          .allowsHitTesting(isSidebarVisible)
+          .accessibilityHidden(!isSidebarVisible)
 
-      workbenchContentCanvas
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .top, spacing: 0) {
-          if let error = repository.persistenceError ?? StudyTimeTracker.shared.persistenceError {
-            LearningBanner(kind: .warning, message: error)
+        workbenchContentCanvas
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .safeAreaInset(edge: .top, spacing: 0) {
+            if let error = repository.persistenceError ?? StudyTimeTracker.shared.persistenceError {
+              LearningBanner(kind: .warning, message: error)
+            }
+            if let warning = Storage.shared.databaseRecoveryWarning {
+              Label(warning, systemImage: "exclamationmark.triangle")
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(LearningTheme.amber.opacity(0.14))
+            }
           }
-          if let warning = Storage.shared.databaseRecoveryWarning {
-            Label(warning, systemImage: "exclamationmark.triangle")
-              .font(.callout)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(12)
-              .background(LearningTheme.amber.opacity(0.14))
-          }
-        }
+      }
     }
     .background(LearningCanvasBackdrop(style: visualStyle).ignoresSafeArea())
     .background {
@@ -162,37 +166,9 @@ struct MainLearningWindowView: View {
     .preferredColorScheme(LearningTheme.prefersLightBackdropText(for: visualStyle) ? .light : .dark)
     .scrollIndicators(.hidden)
     .frame(minWidth: 980, minHeight: 640)
-    .toolbar {
-      ToolbarItem(placement: .navigation) {
-        Button {
-          toggleSidebar()
-        } label: {
-          let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-          Image(systemName: "sidebar.left")
-            .padding(.horizontal, 5)
-            .padding(.vertical, 3)
-            .background(
-              shape.fill(
-                LearningTheme.nestedOverlay(
-                  for: visualStyle,
-                  alpha: isSidebarToggleHovered ? 0.08 : 0
-                )
-              )
-            )
-            .contentShape(shape)
-        }
-        .buttonStyle(MarginPressButtonStyle(scale: 0.94, opacity: 0.85))
-        .keyboardShortcut("s", modifiers: [.command, .control])
-        .accessibilityLabel(isSidebarVisible ? "Hide Sidebar" : "Show Sidebar")
-        .onHover { hovering in
-          withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
-            isSidebarToggleHovered = hovering
-          }
-        }
-      }
-    }
     .onAppear {
       refreshDueCount()
+      lexiconSources = repository.lexiconSourceRepository.fetchLexiconSources()
       StudyTimeTracker.shared.setMainWindowActiveSection(selectedSection.studyTrackingIdentifier)
     }
     .onDisappear {
@@ -202,6 +178,7 @@ struct MainLearningWindowView: View {
     }
     .onChange(of: repository.dataVersion) { _, _ in
       scheduleDeferredDueCountRefresh()
+      lexiconSources = repository.lexiconSourceRepository.fetchLexiconSources()
     }
     .onChange(of: dailyNewLimit) { _, _ in refreshDueCount() }
     .onChange(of: dailyReviewLimit) { _, _ in refreshDueCount() }
@@ -263,7 +240,7 @@ struct MainLearningWindowView: View {
     }
   }
 
-  /// ⌘1~⌘6 直达导航分区；仅注册带 Command 的组合键，不会截获文本输入。
+  /// ⌘1~⌘6 直达导航分区、⌘⇧S 切换侧栏；仅注册带 Command 的组合键，不会截获文本输入。
   private var navigationShortcutButtons: some View {
     HStack(spacing: 0) {
       ForEach(MainNavigationSection.allCases) { section in
@@ -280,17 +257,168 @@ struct MainLearningWindowView: View {
         )
         .accessibilityHidden(true)
       }
+      Button {
+        toggleSidebar()
+      } label: {
+        Color.clear
+          .frame(width: 1, height: 1)
+      }
+      .buttonStyle(.plain)
+      .keyboardShortcut("s", modifiers: [.command, .shift])
+      .accessibilityHidden(true)
     }
     .frame(width: 0, height: 0)
     .opacity(0)
     .allowsHitTesting(false)
   }
 
+  // MARK: - Global Top Toolbar
+
+  private var topToolbar: some View {
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+
+    return HStack(spacing: 10) {
+      Button {
+        toggleSidebar()
+      } label: {
+        Image(systemName: "sidebar.left")
+          .font(.system(size: 13, weight: .medium))
+          .foregroundStyle(isSidebarVisible ? primaryText : secondaryText)
+          .frame(width: 28, height: 28)
+          .contentShape(RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous))
+      }
+      .buttonStyle(MarginPressButtonStyle(scale: 0.94, opacity: 0.85))
+      .help(NSLocalizedString("Toggle Sidebar (⌘⇧S)", comment: ""))
+      .accessibilityLabel(NSLocalizedString("Toggle Sidebar", comment: ""))
+
+      Text(currentModuleTitle)
+        .font(LearningFont.sectionTitle)
+        .foregroundStyle(primaryText)
+        .lineLimit(1)
+
+      Spacer(minLength: 12)
+
+      HStack(spacing: 4) {
+        topToolbarIconButton(
+          systemImage: "magnifyingglass",
+          label: NSLocalizedString("Search", comment: ""),
+          help: NSLocalizedString("Search Vocabulary (⌘F)", comment: "")
+        ) {
+          focusVocabularySearch()
+        }
+        .keyboardShortcut("f", modifiers: .command)
+
+        topToolbarIconButton(
+          systemImage: "chart.bar.xaxis",
+          label: NSLocalizedString("Study Statistics", comment: ""),
+          help: NSLocalizedString("Study Statistics (⌘5)", comment: ""),
+          isActive: selectedSection == .statistics,
+          tint: accent
+        ) {
+          selectSection(.statistics)
+        }
+
+        topToolbarIconButton(
+          systemImage: "gearshape",
+          label: NSLocalizedString("Preferences", comment: ""),
+          help: NSLocalizedString("Preferences (⌘,)", comment: ""),
+          isActive: selectedSection == .settings,
+          tint: accent
+        ) {
+          openSettingsWindow()
+        }
+      }
+    }
+    .padding(.horizontal, 12)
+    .frame(height: 42)
+    .background {
+      if visualStyle == .integratedReading {
+        LearningTheme.sidebarBackground(for: visualStyle).opacity(0.92)
+      } else {
+        LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035)
+      }
+    }
+    .overlay(alignment: .bottom) {
+      Rectangle()
+        .fill(LearningTheme.columnSeparatorColor(for: visualStyle))
+        .frame(height: 0.5)
+    }
+  }
+
+  private var currentModuleTitle: String {
+    selectedSection.localizedTitle
+  }
+
+  private func topToolbarIconButton(
+    systemImage: String,
+    label: String,
+    help: String,
+    isActive: Bool = false,
+    tint: Color? = nil,
+    action: @escaping () -> Void
+  ) -> some View {
+    let foreground = isActive
+      ? (tint ?? LearningTheme.sectionAccent(for: visualStyle))
+      : LearningTheme.secondaryText(for: visualStyle)
+    return Button(action: action) {
+      Image(systemName: systemImage)
+        .font(.system(size: 13, weight: isActive ? .semibold : .medium))
+        .foregroundStyle(foreground)
+        .frame(width: 28, height: 28)
+        .background(
+          Circle().fill(
+            isActive
+              ? LearningTheme.accentBadgeFill(for: visualStyle)
+              : LearningTheme.controlSurfaceFill(for: visualStyle)
+          )
+        )
+        .overlay(
+          Circle().strokeBorder(
+            isActive
+              ? LearningTheme.accentBadgeBorder(for: visualStyle)
+              : LearningTheme.hairline(for: visualStyle),
+            lineWidth: 0.75
+          )
+        )
+        .contentShape(Circle())
+    }
+    .buttonStyle(MarginPressButtonStyle(scale: 0.94, opacity: 0.88))
+    .help(help)
+    .accessibilityLabel(label)
+  }
+
+  private func focusVocabularySearch() {
+    if selectedSection != .vocabulary {
+      selectSection(.vocabulary)
+    }
+    vocabularySearchFocusRequest &+= 1
+  }
+
+  private func openSettingsWindow() {
+    if let onOpenSettings {
+      onOpenSettings()
+    } else {
+      selectSection(.settings)
+    }
+  }
+
   // MARK: - Left Anchored Sidebar
 
   private var workbenchSidebar: some View {
     VStack(alignment: .leading, spacing: 0) {
-      // 分组导航：学习流 / 资源库，偏好设置锚定在底部
+      sidebarQuickCapture
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+
+      Rectangle()
+        .fill(LearningTheme.columnSeparatorColor(for: visualStyle))
+        .frame(height: 0.5)
+        .padding(.horizontal, 10)
+
+      // 分组导航：学习流 / 资源库；统计与设置由顶部工具栏直达
       VStack(alignment: .leading, spacing: 14) {
         ForEach(MainNavigationSection.SidebarGroup.allCases) { group in
           sidebarGroup(group)
@@ -299,12 +427,134 @@ struct MainLearningWindowView: View {
       .padding(.horizontal, 10)
       .padding(.top, 12)
 
-      Spacer(minLength: 24)
+      Spacer(minLength: 16)
+
+      sidebarLexiconList
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
 
       sidebarFooter
         .padding(.horizontal, 10)
-        .padding(.top, 14)
+        .padding(.top, 10)
         .padding(.bottom, 12)
+    }
+  }
+
+  private var sidebarQuickCapture: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      LearningSearchField(
+        placeholder: NSLocalizedString("Quick add or look up a word…", comment: ""),
+        text: $quickCaptureQuery,
+        onSubmit: { collectQuickCapture() },
+        accessibilityIdentifier: "sidebar-quick-capture-field"
+      )
+      .font(.system(size: 12))
+
+      if let quickCaptureStatus, !quickCaptureStatus.isEmpty {
+        Text(quickCaptureStatus)
+          .font(LearningFont.pt10Medium)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          .lineLimit(1)
+          .padding(.horizontal, 4)
+          .transition(.opacity)
+      }
+    }
+  }
+
+  private var sidebarLexiconList: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      if !lexiconSources.isEmpty {
+        Text(NSLocalizedString("Lexicons", comment: ""))
+          .font(LearningFont.pt10Semibold)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.8))
+          .tracking(0.4)
+          .padding(.leading, 8)
+          .padding(.bottom, 2)
+          .accessibilityAddTraits(.isHeader)
+
+        ForEach(Array(lexiconSources.prefix(6).enumerated()), id: \.element.id) { index, source in
+          Button {
+            selectSection(.lexicons)
+          } label: {
+            HStack(spacing: 7) {
+              Circle()
+                .fill(lexiconDotColor(index: index, isEnabled: source.isEnabled))
+                .frame(width: 6, height: 6)
+              Text(source.name)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(
+                  LearningTheme.primaryText(for: visualStyle).opacity(source.isEnabled ? 0.82 : 0.45)
+                )
+                .lineLimit(1)
+              Spacer(minLength: 4)
+              Text(verbatim: "\(source.entryCount)")
+                .font(LearningFont.pt10Medium.monospacedDigit())
+                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.75))
+                .lineLimit(1)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4.5)
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+          }
+          .buttonStyle(.plain)
+          .help(source.name)
+          .accessibilityLabel("\(source.name), \(source.entryCount)")
+        }
+      }
+    }
+  }
+
+  private func lexiconDotColor(index: Int, isEnabled: Bool) -> Color {
+    let palette: [Color] = [
+      LearningTheme.primaryAccent(for: visualStyle),
+      LearningTheme.softBlue,
+      LearningTheme.pomodoroGreen,
+      LearningTheme.amber,
+      LearningTheme.indigo,
+      LearningTheme.coral
+    ]
+    let color = palette[index % palette.count]
+    return isEnabled ? color : color.opacity(0.35)
+  }
+
+  private func collectQuickCapture() {
+    let trimmed = quickCaptureQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return }
+    quickCaptureStatus = String(format: NSLocalizedString("Collecting %@…", comment: ""), trimmed)
+    let sources = repository.lexiconSourceRepository.enabledLexiconDescriptors()
+
+    Task { @MainActor in
+      let matcher = LexiconMatcher(store: Storage.shared.lexiconStore)
+      let match = try? await matcher.match(
+        surfaceForm: trimmed,
+        contextSentence: nil,
+        sources: sources
+      )
+      let vocabulary = repository.vocabularyRepository.addManualVocabulary(
+        word: trimmed,
+        surfaceForm: trimmed,
+        contextSentence: nil,
+        matchResult: match
+      )
+      guard repository.persistenceError == nil else {
+        quickCaptureStatus = nil
+        return
+      }
+      let tag = match.map { " [\($0.sourceName)]" } ?? ""
+      quickCaptureStatus = String(format: NSLocalizedString("Collected: %@%@", comment: ""), vocabulary.displayWord, tag)
+      quickCaptureQuery = ""
+      // 回到词库并选中新收录词条，便于就地补全释义。
+      selectedVocabularyId = vocabulary.id
+      if selectedSection != .vocabulary {
+        selectSection(.vocabulary)
+      }
+      let clearToken = quickCaptureStatus
+      Task { @MainActor in
+        try? await Task.sleep(for: .seconds(2.5))
+        if quickCaptureStatus == clearToken {
+          quickCaptureStatus = nil
+        }
+      }
     }
   }
 
@@ -337,8 +587,9 @@ struct MainLearningWindowView: View {
 
   private var sidebarFooter: some View {
     VStack(spacing: 8) {
-      sidebarNavigationRow(for: .settings)
-
+      if selectedSection == .settings {
+        sidebarNavigationRow(for: .settings)
+      }
       HStack(spacing: 8) {
         SidebarStudyTimerStatus()
         Spacer(minLength: 0)
@@ -356,7 +607,8 @@ struct MainLearningWindowView: View {
       case .vocabulary:
         VocabularyLibraryView(
           selectedVocabularyId: $selectedVocabularyId,
-          requestedDate: $requestedVocabularyDay
+          requestedDate: $requestedVocabularyDay,
+          searchFocusRequest: $vocabularySearchFocusRequest
         )
         .transition(.identity)
       case .review, .wordbook:
@@ -409,7 +661,8 @@ struct MainLearningWindowView: View {
             }
           },
           dailyReviewPlan: reviewPlan,
-          onRefreshDailyReview: { _ = refreshDueCount() }
+          onRefreshDailyReview: { _ = refreshDueCount() },
+          useStandaloneLayout: false
         )
         .transition(.identity)
       }
@@ -419,12 +672,20 @@ struct MainLearningWindowView: View {
 
   /// 显式读取背景偏好，使纯色材质在偏好变化时刷新表面。
   private var resolvedSidebarBackground: Color {
-    _ = (backgroundBlur, backgroundOpacity, glassUsesLightAppearance)
-    return LearningTheme.sidebarBackground(for: visualStyle)
+    _ = (backgroundBlur, backgroundTintOpacity, glassUsesLightAppearance)
+    return windowSurface == .glass
+      ? LearningTheme.sidebarBackground(for: visualStyle)
+      : resolvedOpaqueSidebarBackground
+  }
+
+  private var resolvedOpaqueSidebarBackground: Color {
+    LearningTheme.prefersLightBackdropText(for: visualStyle)
+      ? LearningTheme.solidSidebarBackground(isDark: false)
+      : LearningTheme.solidSidebarBackground(isDark: true)
   }
 
   private var resolvedContentBackground: Color {
-    _ = (backgroundBlur, backgroundOpacity, glassUsesLightAppearance)
+    _ = (backgroundBlur, backgroundTintOpacity, glassUsesLightAppearance)
     return LearningTheme.detailCanvasBackground(for: visualStyle)
   }
 }
@@ -438,6 +699,7 @@ private struct SidebarNavigationRow: View {
   let onSelect: () -> Void
 
   @Environment(\.learningVisualStyle) private var visualStyle
+  @Default(.learningWindowSurface) private var surface
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isHovered = false
 
@@ -465,10 +727,14 @@ private struct SidebarNavigationRow: View {
             .foregroundStyle(isSelected ? activeForeground : inactiveForeground.opacity(0.78))
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
-            .background(
+            .background {
               Capsule()
-                .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: isSelected ? 0.14 : 0.08))
-            )
+                .fill(
+                  isSelected
+                    ? LearningTheme.accentBadgeFill(for: visualStyle)
+                    : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.08)
+                )
+            }
         } else if isHovered && !isSelected {
           Text(verbatim: "⌘\(section.shortcutNumber)")
             .font(LearningFont.pt10MediumMonospaced)
@@ -482,11 +748,18 @@ private struct SidebarNavigationRow: View {
         ZStack(alignment: .leading) {
           if isHovered && !isSelected {
             rowShape
-              .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.05))
+              .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.055))
           }
           if isSelected {
             ZStack(alignment: .leading) {
-              rowShape.fill(LearningTheme.sidebarSelectedFill(for: visualStyle))
+              rowShape
+                .fill(LearningTheme.sidebarSelectedFill(for: visualStyle))
+                .overlay(
+                  rowShape.strokeBorder(
+                    LearningTheme.sidebarSelectedBorder(for: visualStyle),
+                    lineWidth: LearningTheme.thinBorderWidth
+                  )
+                )
               RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(LearningTheme.sidebarAccentBar(for: visualStyle))
                 .frame(width: 3, height: 18)
@@ -519,6 +792,7 @@ private struct SidebarNavigationRow: View {
 
 private struct SidebarStudyTimerStatus: View {
   @Environment(\.learningVisualStyle) private var visualStyle
+  @Default(.learningWindowSurface) private var surface
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var studyTracker = StudyTimeTracker.shared
   @State private var isStopHovered = false
@@ -537,10 +811,10 @@ private struct SidebarStudyTimerStatus: View {
         .foregroundStyle(runningTint.opacity(isStopHovered ? 1 : 0.86))
         .padding(.horizontal, 7)
         .frame(height: 28)
-        .background(
-          LearningTheme.nestedOverlay(for: visualStyle, alpha: isStopHovered ? 0.08 : 0),
-          in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-        )
+        .background {
+          RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+            .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: isStopHovered ? 0.08 : 0.04))
+        }
         .contentShape(RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous))
       }
       .buttonStyle(MarginPressButtonStyle(scale: 0.95, opacity: 0.88))
@@ -582,6 +856,7 @@ private struct SidebarCaptureControl: View {
   @Binding var capturePaused: Bool
 
   @Environment(\.learningVisualStyle) private var visualStyle
+  @Default(.learningWindowSurface) private var surface
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isHovered = false
 
@@ -620,10 +895,9 @@ private struct SidebarCaptureControl: View {
       }
       .padding(.horizontal, 8)
       .frame(height: 28)
-      .background(
-        tint.opacity(isHovered ? 0.18 : 0.10),
-        in: shape
-      )
+      .background {
+        shape.fill(tint.opacity(isHovered ? 0.18 : 0.10))
+      }
       .overlay(
         shape.strokeBorder(
           tint.opacity(isHovered ? 0.12 : 0.07),

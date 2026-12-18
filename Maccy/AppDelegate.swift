@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   /// 首次展示菜单栏面板时才构建，避免启动阶段创建 SwiftUI 视图树与学习数据库。
   private var popover: NSPopover?
   private var mainWindow: NSWindow?
+  private var settingsWindow: NSWindow?
   private var navigationModel = MainWindowNavigationModel()
 
   private var captureHotKey: GlobalHotKey?
@@ -84,6 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     Task {
       for await _ in Defaults.updates(.learningBackgroundOpacity, initial: false) {
+        applyAppearance()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.learningBackgroundTintOpacity, initial: false) {
         applyAppearance()
       }
     }
@@ -187,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         },
         onOpenPreferences: { [weak self] in
           self?.popover?.performClose(nil)
-          self?.openMainWindow(section: .settings)
+          self?.openSettingsWindow()
         },
         onSelectVocabulary: { [weak self] vocabId in
           self?.popover?.performClose(nil)
@@ -254,14 +261,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return false
       }
       if shouldPassThrough { return event }
-      Task { @MainActor in self?.openMainWindow(section: .settings) }
+      Task { @MainActor in self?.openSettingsWindow() }
       return nil
     }
   }
 
   @objc
   private func openSettings(_ sender: Any?) {
-    openMainWindow(section: .settings)
+    openSettingsWindow()
   }
 
   private func updateStatusItemIcon(isPaused: Bool, highlight: Bool = false) {
@@ -315,6 +322,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   }
 
   func openMainWindow(section: MainNavigationSection, vocabularyId: UUID? = nil) {
+    if section == .settings {
+      openSettingsWindow()
+      return
+    }
     navigationModel.selectedSection = section
     if let vocabularyId {
       navigationModel.selectedVocabularyId = vocabularyId
@@ -327,7 +338,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       return
     }
 
-    let rootView = MainLearningWindowContainer(model: navigationModel)
+    let rootView = MainLearningWindowContainer(model: navigationModel) { [weak self] in
+      self?.openSettingsWindow()
+    }
     let hostingController = NSHostingController(rootView: rootView)
     let window = NSWindow(contentViewController: hostingController)
     window.title = "RiC"
@@ -349,6 +362,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     NSApp.activate(ignoringOtherApps: true)
   }
 
+  /// 独立悬浮双栏设置窗口：左侧图标导航 + 右侧大标题与分组卡片滚动区。
+  func openSettingsWindow() {
+    if let existing = settingsWindow {
+      NSApp.setActivationPolicy(.regular)
+      existing.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+      return
+    }
+
+    let rootView = StandaloneSettingsWindowView { [weak self] section in
+      self?.openMainWindow(section: section)
+    }
+    let hostingController = NSHostingController(rootView: rootView)
+    let window = NSWindow(contentViewController: hostingController)
+    window.title = NSLocalizedString("Settings", comment: "")
+    window.titleVisibility = .hidden
+    window.titlebarAppearsTransparent = true
+    window.titlebarSeparatorStyle = .none
+    window.isMovableByWindowBackground = false
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+    window.setContentSize(NSSize(width: 820, height: 640))
+    window.minSize = NSSize(width: 720, height: 520)
+    window.center()
+    window.isReleasedWhenClosed = false
+    window.delegate = self
+    Self.configureWindow(window)
+
+    settingsWindow = window
+    NSApp.setActivationPolicy(.regular)
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
   /// 有效明暗：玻璃材质取独立明暗偏好，纯色材质取皮肤是否为浅色。
   private static func isLightAppearance() -> Bool {
     LearningTheme.isLightBackdrop(
@@ -362,18 +408,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     NSAppearance(named: isLightAppearance() ? .aqua : .darkAqua)
   }
 
-  /// 窗口底色与材质对齐：玻璃材质透明以透出背后模糊；纯色材质用 Margin 不透明画布色。
+  /// 半透明窗口：真实窗口透明并交给系统毛玻璃 + 可调色调层；纯色窗口：不透明底色。
+  @MainActor
   private static func configureWindow(_ window: NSWindow) {
-    let glass = Defaults[.learningWindowSurface] == .glass
+    _ = LearningAppearanceStore.shared.revision
+    let surface = Defaults[.learningWindowSurface]
+    let glass = surface == .glass
     let dark = !isLightAppearance()
     window.isOpaque = !glass
-    window.backgroundColor = glass ? .clear : LearningTheme.solidCanvasNSColor(isDark: dark)
+    // 半透明模式只有一层着色层（SwiftUI 背景），窗口底色保持透明，避免双层叠加。
+    window.backgroundColor = glass
+      ? .clear
+      : LearningTheme.solidCanvasNSColor(isDark: dark)
     window.appearance = windowAppearance()
+    window.invalidateShadow()
   }
 
   private func applyAppearance() {
     if let mainWindow {
       Self.configureWindow(mainWindow)
+    }
+    if let settingsWindow {
+      Self.configureWindow(settingsWindow)
     }
     guard let popover else { return }
     popover.appearance = Self.windowAppearance()
@@ -399,7 +455,18 @@ extension AppDelegate: NSWindowDelegate {
       mainWindow?.delegate = nil
       mainWindow?.contentViewController = nil
       mainWindow = nil
-      NSApp.setActivationPolicy(.accessory)
+      if settingsWindow == nil {
+        NSApp.setActivationPolicy(.accessory)
+      }
+      return
+    }
+    if (notification.object as? NSWindow) === settingsWindow {
+      settingsWindow?.delegate = nil
+      settingsWindow?.contentViewController = nil
+      settingsWindow = nil
+      if mainWindow == nil {
+        NSApp.setActivationPolicy(.accessory)
+      }
     }
   }
 }
@@ -413,11 +480,14 @@ final class MainWindowNavigationModel {
 
 private struct MainLearningWindowContainer: View {
   @Bindable var model: MainWindowNavigationModel
+  var onOpenSettings: () -> Void
 
   var body: some View {
     MainLearningWindowView(
       selectedSection: $model.selectedSection,
-      selectedVocabularyId: $model.selectedVocabularyId
+      selectedVocabularyId: $model.selectedVocabularyId,
+      onOpenSettings: onOpenSettings
     )
   }
 }
+

@@ -33,8 +33,8 @@ struct MarginVisualEffectView: NSViewRepresentable {
   }
 }
 
-/// 侧栏 / 词表列 / 详情区着色层：主窗口内的层只叠加 Margin 着色，不再各自创建模糊。
-/// 唯一一层 behindWindow 模糊由 `MarginGlassBackdrop` 承担；独立 Popover 窗口自带单层 `.popover` 模糊。
+/// 主窗口内的侧栏 / 弹层背景层：唯一的 behindWindow 模糊由窗口根部的 `MarginGlassBackdrop` 统一绘制。
+/// 可为单个窗格提供同源的可调色调层，避免侧栏或弹层再叠加独立实底。
 struct MarginLayeredGlassBackground: View {
   enum Layer: Equatable {
     case sidebar
@@ -48,11 +48,25 @@ struct MarginLayeredGlassBackground: View {
   @Default(.learningWindowSurface) private var surface
   @Default(.learningBackgroundBlur) private var backgroundBlur
   @Default(.learningBackgroundOpacity) private var backgroundOpacity
+  @Default(.learningBackgroundTintOpacity) private var backgroundTintOpacity
+  @Default(.learningBackgroundTintHex) private var tintHex
+  @Default(.learningBackgroundCustomTintEnabled) private var customTintEnabled
   @Default(.learningGlassUsesLightAppearance) private var glassUsesLightAppearance
   @Default(.learningVisualStyle) private var visualStyle
 
   init(layer: Layer) {
     self.layer = layer
+  }
+
+  /// 独立 Popover 使用自己的不透明度键；主窗口侧栏跟随窗口同源的背景不透明度。
+  private var resolvedTintOpacity: Double {
+    _ = (backgroundOpacity, backgroundTintOpacity)
+    return layer == .popover
+      ? LearningTheme.clampedBackgroundOpacity(backgroundOpacity)
+      : LearningTheme.effectiveBackgroundTintOpacity(
+        defaultOpacity: LearningTheme.defaultBackgroundOpacity,
+        newOpacity: backgroundTintOpacity
+      )
   }
 
   private var isDark: Bool {
@@ -63,42 +77,50 @@ struct MarginLayeredGlassBackground: View {
     )
   }
 
-  private var tint: Color {
-    if surface == .glass {
-      return layer == .sidebar
-        ? LearningTheme.sidebarGlassTint(isDark: isDark, opacity: backgroundOpacity)
-        : LearningTheme.canvasGlassTint(isDark: isDark, opacity: backgroundOpacity)
-    }
-    return layer == .sidebar
-      ? LearningTheme.solidSidebarBackground(isDark: isDark)
-      : LearningTheme.solidCanvasBackground(isDark: isDark)
+  private var tintFill: Color {
+    let base = LearningTheme.glassTintBaseColor(
+      isDark: isDark,
+      tintHex: tintHex,
+      customTintEnabled: customTintEnabled
+    )
+    return base.opacity(LearningTheme.marginWindowAlpha(fromTintDepth: resolvedTintOpacity))
   }
 
   var body: some View {
     ZStack {
-      if layer == .popover && surface == .glass {
-        // 独立 Popover 窗口：保留唯一一层 `.popover` 背后模糊。
-        MarginVisualEffectView(
-          material: LearningTheme.workspaceMaterial(isDark: isDark),
-          alpha: LearningTheme.glassBlurAlpha(backgroundBlur),
-          isHidden: !LearningTheme.shouldShowGlassBackdrop(
-            surface: surface,
-            blur: backgroundBlur,
-            opacity: backgroundOpacity
+      if surface == .glass {
+        if layer == .popover {
+          // 独立 Popover 窗口：保留唯一一层背后模糊 + 与设置联动的可调色调层。
+          MarginVisualEffectView(
+            material: LearningTheme.workspaceMaterial(isDark: isDark),
+            alpha: LearningTheme.glassBlurAlpha(backgroundBlur),
+            isHidden: !LearningTheme.shouldShowGlassBackdrop(
+              surface: surface,
+              blur: backgroundBlur,
+              opacity: backgroundOpacity
+            )
           )
-        )
+        }
+        tintFill
+      } else {
+        layer == .sidebar
+          ? LearningTheme.solidSidebarBackground(isDark: isDark)
+          : LearningTheme.solidCanvasBackground(isDark: isDark)
       }
-      tint
     }
     .allowsHitTesting(false)
   }
 }
 
-/// Margin 磨砂玻璃画布：全窗口唯一一层 `behindWindow` 模糊 + 对应着色层。
+/// 全窗口唯一一层 `NSVisualEffectView` 模糊 + 可调背景色调层。
+/// 侧栏、设置页和内容区共用这一层背景，不各自绘制实底；背景不透明度只调整色调层深浅。
 struct MarginGlassBackdrop: View {
   @Default(.learningWindowSurface) private var surface
   @Default(.learningBackgroundBlur) private var backgroundBlur
   @Default(.learningBackgroundOpacity) private var backgroundOpacity
+  @Default(.learningBackgroundTintOpacity) private var backgroundTintOpacity
+  @Default(.learningBackgroundTintHex) private var tintHex
+  @Default(.learningBackgroundCustomTintEnabled) private var customTintEnabled
   @Default(.learningGlassUsesLightAppearance) private var glassUsesLightAppearance
   @Default(.learningVisualStyle) private var visualStyle
 
@@ -125,6 +147,22 @@ struct MarginGlassBackdrop: View {
     )
   }
 
+  private var resolvedTintOpacity: Double {
+    LearningTheme.effectiveBackgroundTintOpacity(
+      defaultOpacity: LearningTheme.defaultBackgroundOpacity,
+      newOpacity: tintOpacity ?? backgroundTintOpacity
+    )
+  }
+
+  private var tintFill: Color {
+    let base = LearningTheme.glassTintBaseColor(
+      isDark: isDark,
+      tintHex: tintHex,
+      customTintEnabled: customTintEnabled
+    )
+    return base.opacity(LearningTheme.marginWindowAlpha(fromTintDepth: resolvedTintOpacity))
+  }
+
   var body: some View {
     ZStack {
       MarginVisualEffectView(
@@ -133,7 +171,7 @@ struct MarginGlassBackdrop: View {
         isHidden: backdropHidden
       )
       if surface == .glass {
-        LearningTheme.canvasGlassTint(isDark: isDark, opacity: backgroundOpacity)
+        tintFill
       } else {
         LearningTheme.solidCanvasBackground(isDark: isDark)
       }
@@ -142,7 +180,7 @@ struct MarginGlassBackdrop: View {
   }
 }
 
-/// 兼容旧调用名：粉雾玻璃已替换为 Margin 磨砂玻璃（背后模糊 + 冷灰着色）。
+/// 兼容旧调用名：粉雾玻璃已替换为 Margin 磨砂玻璃（仅系统背后模糊）。
 struct AuroraPinkGlassBackground: View {
   var body: some View {
     MarginGlassBackdrop()
@@ -150,7 +188,7 @@ struct AuroraPinkGlassBackground: View {
 }
 
 /// 统一画布背景视图：
-/// - 玻璃材质：窗口级唯一一层模糊 + Margin 玻璃画布着色
+/// - 玻璃材质：窗口级唯一一层模糊 + 可调色调层
 /// - 纯色材质：不透明 Margin 纯色画布
 struct LearningCanvasBackdrop: View {
   let style: LearningVisualStyle
@@ -178,7 +216,10 @@ struct ArcGlassCardModifier: ViewModifier {
     let isGlass = windowSurface == .glass
     content
       .padding(padding)
-      .background(shape.fill(LearningTheme.surfaceCardFill(for: visualStyle)))
+      .background {
+        shape.fill(LearningTheme.cardSurfaceFill(for: visualStyle))
+      }
+      .contentShape(shape)
       .overlay(
         shape.strokeBorder(
           LearningTheme.cardRimGradient(for: visualStyle, isHovered: isHovered),

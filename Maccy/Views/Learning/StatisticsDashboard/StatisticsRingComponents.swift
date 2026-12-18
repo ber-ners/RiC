@@ -160,6 +160,10 @@ struct StatisticsRingSidebar: View {
   let data: StatisticsRingData
   let studySeconds: Int
   let periodStart: Date
+  /// 由全局周期驱动时为 false：隐藏独立分段控件，仅展示当前周期标题，避免重复冲突。
+  var showsPeriodControl: Bool = true
+  var periodTitle: String? = nil
+  var includesLiveStudyTime: Bool = true
 
   @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -176,20 +180,37 @@ struct StatisticsRingSidebar: View {
     let active = activeSlice
 
     VStack(spacing: 12) {
-      LearningSegmentedControl(options: StatisticsActivityPeriod.allCases, selection: $period, title: \.displayName)
+      if showsPeriodControl {
+        LearningSegmentedControl(options: StatisticsActivityPeriod.allCases, selection: $period, title: \.displayName)
+      } else if let periodTitle {
+        Text(periodTitle)
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .lineLimit(1)
+      }
       ring(active: active)
 
       LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
         ForEach(data.slices) { slice in
           legendButton(slice, isSelected: active?.id == slice.id)
         }
-        StatisticsRingStudyDuration(baseSeconds: studySeconds, periodStart: periodStart)
+        StatisticsRingStudyDuration(
+          baseSeconds: studySeconds,
+          periodStart: periodStart,
+          includesLiveTime: includesLiveStudyTime
+        )
       }
     }
     .padding(14)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035))
     .onChange(of: period) { _, _ in
+      chartHoverID = nil
+      legendHoverID = nil
+      pinnedID = nil
+    }
+    .onChange(of: periodStart) { _, _ in
       chartHoverID = nil
       legendHoverID = nil
       pinnedID = nil
@@ -317,12 +338,15 @@ struct StatisticsRingSidebar: View {
 struct StatisticsRingStudyDuration: View {
   let baseSeconds: Int
   let periodStart: Date
+  var includesLiveTime: Bool = true
 
   @Environment(\.learningVisualStyle) var visualStyle
+  @Default(.learningWindowSurface) private var windowSurface
   @State var studyTracker = StudyTimeTracker.shared
 
   var body: some View {
-    let total = baseSeconds + studyTracker.liveUnsavedSeconds(since: periodStart)
+    let liveSeconds = includesLiveTime ? studyTracker.liveUnsavedSeconds(since: periodStart) : 0
+    let total = baseSeconds + liveSeconds
     let pillShape = RoundedRectangle(cornerRadius: 7, style: .continuous)
 
     HStack(spacing: 4) {
@@ -339,7 +363,10 @@ struct StatisticsRingStudyDuration: View {
     .minimumScaleFactor(0.75)
     .padding(.horizontal, 7.5)
     .padding(.vertical, 5)
-    .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035), in: pillShape)
+    .background(
+      (windowSurface == .glass ? Color.clear : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035)),
+      in: pillShape
+    )
     .overlay(
       pillShape.strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: 0.5)
     )
