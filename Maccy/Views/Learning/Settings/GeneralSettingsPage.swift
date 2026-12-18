@@ -48,8 +48,8 @@ struct GeneralSettingsPage: View {
     ) {
       VStack(alignment: .leading, spacing: 10) {
         Text("Appearance Theme")
-          .font(.system(size: 13, weight: .medium))
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt13Medium)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
         HStack(spacing: 10) {
           ForEach(LearningVisualStyle.allCases) { style in
@@ -72,8 +72,8 @@ struct GeneralSettingsPage: View {
     VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(NSLocalizedString("Background Personalization", comment: ""))
-          .font(.system(size: 13, weight: .medium))
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt13Medium)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
         Spacer(minLength: 8)
 
@@ -93,8 +93,8 @@ struct GeneralSettingsPage: View {
 
       HStack(alignment: .center, spacing: 12) {
         Text(NSLocalizedString("Glass Material", comment: ""))
-          .font(.system(size: 12.5, weight: .medium))
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt12p5Medium)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
         Spacer(minLength: 8)
 
@@ -123,11 +123,11 @@ struct GeneralSettingsPage: View {
       HStack(alignment: .center, spacing: 12) {
         VStack(alignment: .leading, spacing: 2.5) {
           Text(NSLocalizedString("Theme Accent", comment: ""))
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(.primary)
+            .font(LearningFont.pt13Medium)
+            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           Text(NSLocalizedString("Automatically matches a high-contrast variant for dark and light themes.", comment: ""))
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .fixedSize(horizontal: false, vertical: true)
         }
 
@@ -181,7 +181,7 @@ struct GeneralSettingsPage: View {
           .overlay {
             if isSelected {
               Image(systemName: "checkmark")
-                .font(.system(size: 10, weight: .bold))
+                .font(LearningFont.pt10Bold)
                 .foregroundStyle(accentContrastForeground(forHex: resolvedHex))
             }
           }
@@ -233,12 +233,12 @@ struct GeneralSettingsPage: View {
     let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
     return HStack(alignment: .center, spacing: 8) {
       Image(systemName: "sparkles")
-        .font(.system(size: 11, weight: .semibold))
+        .font(LearningFont.pt11Semibold)
         .foregroundStyle(LearningTheme.primaryAccent(for: currentStyle))
 
       Text(NSLocalizedString("Background effects are visible in Frosted Glass. Adjusting them will switch to that theme automatically.", comment: ""))
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         .fixedSize(horizontal: false, vertical: true)
 
       Spacer(minLength: 8)
@@ -264,14 +264,14 @@ struct GeneralSettingsPage: View {
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 8) {
         Text(NSLocalizedString("Background Opacity", comment: ""))
-          .font(.system(size: 12.5, weight: .medium))
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt12p5Medium)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
         Spacer(minLength: 8)
 
         Text("\(percentage)%")
-          .font(.system(size: 12, weight: .semibold).monospacedDigit())
-          .foregroundStyle(.secondary)
+          .font(LearningFont.pt12Semibold.monospacedDigit())
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       }
 
       Slider(
@@ -293,8 +293,8 @@ struct GeneralSettingsPage: View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .center, spacing: 12) {
         Text(NSLocalizedString("Background Color", comment: ""))
-          .font(.system(size: 12.5, weight: .medium))
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt12p5Medium)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
         Spacer(minLength: 8)
 
@@ -433,7 +433,7 @@ struct GeneralSettingsPage: View {
         .overlay(alignment: .topTrailing) {
           if isSelected {
             Image(systemName: "checkmark.circle.fill")
-              .font(.system(size: 13))
+              .font(LearningFont.pt13)
               .foregroundStyle(accent)
               .shadow(radius: 1)
               .padding(5)

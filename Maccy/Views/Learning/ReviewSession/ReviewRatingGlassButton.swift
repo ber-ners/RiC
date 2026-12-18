@@ -24,7 +24,7 @@ struct ReviewRatingGlassButton: View {
         }
         Text(intervalText)
           .font(.caption2.monospacedDigit())
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       }
       .frame(maxWidth: .infinity)
       .padding(.vertical, 8)

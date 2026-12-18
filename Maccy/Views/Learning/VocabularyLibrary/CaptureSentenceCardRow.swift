@@ -59,7 +59,7 @@ struct CaptureSentenceCardRow: View {
           Button(action: onTogglePrimary) {
             HStack(spacing: 3) {
               Image(systemName: "star.fill")
-                .font(.system(size: 9))
+                .font(LearningFont.pt9)
               Text("Primary Example")
                 .font(.caption2.weight(.semibold))
             }
@@ -125,7 +125,7 @@ struct CaptureSentenceCardRow: View {
             )
           } label: {
             Text(playingSlow ? "Stop" : "0.8×")
-              .font(.system(size: 10, weight: .medium, design: .monospaced))
+              .font(LearningFont.pt10MediumMonospaced)
               .foregroundStyle(playingSlow ? slateColor : secondaryText)
               .padding(.horizontal, 5)
               .padding(.vertical, 1.5)

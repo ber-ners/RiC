@@ -20,8 +20,8 @@ struct AppUpdateSettingsSection: View {
     VStack(alignment: .leading, spacing: 10) {
       SettingsRow(title: NSLocalizedString("Current Version", comment: "Update settings")) {
         Text(AppUpdateCoordinator.installedVersion.displayString)
-          .font(.system(size: 13, weight: .semibold).monospacedDigit())
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt13Semibold.monospacedDigit())
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
       }
 
       SettingsRow(title: NSLocalizedString("Auto-Check", comment: "Update settings")) {
@@ -40,8 +40,8 @@ struct AppUpdateSettingsSection: View {
       if let trust {
         SettingsRow(title: NSLocalizedString("Latest Version", comment: "Update settings")) {
           Text(trust.tag)
-            .font(.system(size: 13, weight: .semibold).monospacedDigit())
-            .foregroundStyle(.primary)
+            .font(LearningFont.pt13Semibold.monospacedDigit())
+            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         }
 
         let displayNotes = ReleaseNotesFormatter.plainText(from: trust.notes)
@@ -49,10 +49,10 @@ struct AppUpdateSettingsSection: View {
           VStack(alignment: .leading, spacing: 4) {
             Text(NSLocalizedString("Release Notes", comment: "Update settings"))
               .font(.caption.weight(.semibold))
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             Text(displayNotes)
               .font(.caption)
-              .foregroundStyle(.primary)
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
               .fixedSize(horizontal: false, vertical: true)
               .textSelection(.enabled)
           }
@@ -123,7 +123,7 @@ struct AppUpdateSettingsSection: View {
         HStack(spacing: 8) {
           Label(url.lastPathComponent, systemImage: "doc.zipper")
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .lineLimit(1)
             .truncationMode(.middle)
           Spacer(minLength: 4)

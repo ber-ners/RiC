@@ -44,20 +44,20 @@ struct VocabularyRowView: View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(alignment: .top, spacing: 6) {
         Text(vocabulary.displayWord)
-          .font(.system(size: 13.5, weight: .semibold))
+          .font(LearningFont.pt13p5Semibold)
           .foregroundStyle(primaryText)
           .lineLimit(2)
           .fixedSize(horizontal: false, vertical: true)
 
         if vocabulary.isMastered {
           Image(systemName: "checkmark.circle.fill")
-            .font(.system(size: 10.5))
+            .font(LearningFont.pt10p5)
             .foregroundStyle(accent)
             .padding(.top, 2)
             .accessibilityLabel("Mastered")
         } else if vocabulary.aiEnrichedAt != nil && meaning != nil {
           Image(systemName: "sparkles")
-            .font(.system(size: 9.5, weight: .medium))
+            .font(LearningFont.pt9p5Medium)
             .foregroundStyle(accent)
             .padding(.top, 2)
             .accessibilityLabel("DeepSeek AI Definition")

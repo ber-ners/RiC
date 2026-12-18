@@ -41,7 +41,7 @@ struct UnifiedStudyTimeControlView: View {
             }
           } label: {
             Image(systemName: studyTracker.isFocusPaused ? "play.fill" : "pause.fill")
-              .font(.system(size: 9.5, weight: .semibold))
+              .font(LearningFont.pt9p5Semibold)
               .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
               .frame(width: 20, height: 20)
               .background(LearningTheme.controlSurfaceFill(for: visualStyle), in: Circle())
@@ -64,8 +64,8 @@ struct UnifiedStudyTimeControlView: View {
             studyTracker.discardFocusTimer()
           } label: {
             Image(systemName: "xmark")
-              .font(.system(size: 9.5, weight: .semibold))
-              .foregroundStyle(.secondary)
+              .font(LearningFont.pt9p5Semibold)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
           .buttonStyle(MarginPressButtonStyle(scale: 0.92))
         }
@@ -101,11 +101,11 @@ struct UnifiedStudyTimeControlView: View {
 
             Text("Timer & Tracking")
               .font(.caption.weight(.semibold))
-              .foregroundStyle(.primary)
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
             Image(systemName: "chevron.down")
-              .font(.system(size: 8.5, weight: .semibold))
-              .foregroundStyle(.secondary)
+              .font(LearningFont.pt8p5Semibold)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
           .padding(.horizontal, 11)
           .padding(.vertical, 5.5)
@@ -145,7 +145,7 @@ struct UnifiedStudyTimeControlView: View {
         } label: {
           HStack(spacing: 5) {
             Image(systemName: "play.fill")
-              .font(.system(size: 10))
+              .font(LearningFont.pt10)
             Text("Start Focus Timer")
               .font(.caption.weight(.semibold))
           }
@@ -168,7 +168,7 @@ struct UnifiedStudyTimeControlView: View {
       VStack(alignment: .leading, spacing: 8) {
         Text("Log Time Manually")
           .font(.caption.weight(.semibold))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
 
         HStack(spacing: 6) {
           ForEach([10, 15, 30, 60], id: \.self) { mins in
@@ -235,7 +235,7 @@ struct UnifiedStudyTimeControlView: View {
       VStack(alignment: .leading, spacing: 6) {
         Text("Recent Activity")
           .font(.caption.weight(.semibold))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
 
         if recent.isEmpty {
           Text("No time records yet")
@@ -250,19 +250,19 @@ struct UnifiedStudyTimeControlView: View {
                 HStack(spacing: 8) {
                   Text(Self.sessionTimeFormatter.string(from: session.startedAt ?? session.date))
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
                     .frame(width: 72, alignment: .leading)
 
                   Text(StudySessionKind.parse(session.kind).displayName)
                     .font(.caption2)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
                     .lineLimit(1)
 
                   Spacer(minLength: 4)
 
                   Text(StatisticsDashboardView.formatDurationText(seconds: session.durationSeconds))
                     .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
                   Button {
                     withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
@@ -270,8 +270,8 @@ struct UnifiedStudyTimeControlView: View {
                     }
                   } label: {
                     Image(systemName: "trash")
-                      .font(.system(size: 10))
-                      .foregroundStyle(.secondary)
+                      .font(LearningFont.pt10)
+                      .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
                   }
                   .buttonStyle(MarginPressButtonStyle(scale: 0.9))
                 }

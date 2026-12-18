@@ -100,7 +100,7 @@ struct ReviewDataSettingsPage: View {
 
       HStack {
         Text("Study Intensity")
-          .font(.system(size: 13, weight: .medium))
+          .font(LearningFont.pt13Medium)
         Spacer()
         Picker("Study Intensity", selection: $reviewIntensity) {
           ForEach(ReviewIntensity.allCases) { level in
@@ -166,9 +166,9 @@ struct ReviewDataSettingsPage: View {
     return VStack(alignment: .leading, spacing: 3) {
       Text(label)
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       Text(value)
-        .font(.system(size: 14, weight: .semibold).monospacedDigit())
+        .font(LearningFont.pt14Semibold.monospacedDigit())
         .foregroundStyle(highlightWarning ? LearningTheme.warningOrange : .primary)
       Text(detail)
         .font(.caption2)
@@ -237,17 +237,17 @@ struct ReviewDataSettingsPage: View {
         HStack(alignment: .firstTextBaseline) {
           VStack(alignment: .leading, spacing: 2) {
             Text("Study Time Today")
-              .font(.system(size: 13, weight: .medium))
+              .font(LearningFont.pt13Medium)
             Text(String(format: "Goal: %@ min", String(describing: dailyStudyMinutesGoal)))
               .font(.caption2)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
 
           Spacer()
 
           Text(formatStudyDuration(seconds: totalSeconds))
-            .font(.system(size: 15, weight: .bold).monospacedDigit())
-            .foregroundStyle(.primary)
+            .font(LearningFont.pt15Bold.monospacedDigit())
+            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
           SubtleTagPill(
             "\(percentage)%",
@@ -307,8 +307,8 @@ struct ReviewDataSettingsPage: View {
 
       SettingsRow(title: NSLocalizedString("Local Database Size", comment: "")) {
         Text(Storage.shared.size)
-          .font(.system(size: 13, weight: .semibold).monospacedDigit())
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt13Semibold.monospacedDigit())
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
       }
 
       SettingsRowDivider()
@@ -316,7 +316,7 @@ struct ReviewDataSettingsPage: View {
       SettingsRow(title: NSLocalizedString("Last Backup", comment: ""), subtitle: String(format: "%@ backups", String(describing: availableBackups.count))) {
         Text(latestBackupDateText)
           .font(.caption.monospacedDigit())
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       }
 
       SettingsRowDivider()
@@ -386,7 +386,7 @@ struct ReviewDataSettingsPage: View {
           if availableBackups.isEmpty {
             Text("No backups yet.")
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               .padding(.vertical, 6)
           } else {
             ForEach(availableBackups) { backup in
@@ -460,14 +460,14 @@ struct ReviewDataSettingsPage: View {
           SubtleTagPill(backup.kind.displayName, tint: kindTint)
           Text(Self.backupDateFormatter.string(from: backup.createdAt))
             .font(.caption.monospacedDigit())
-            .foregroundStyle(.primary)
+            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           Text("· \(backup.formattedSize)")
             .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         }
         Text(backup.fileName)
           .font(.system(.caption2, design: .monospaced))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .lineLimit(1)
           .truncationMode(.middle)
       }

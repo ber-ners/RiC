@@ -35,7 +35,7 @@ struct AccentAudioControlsView: View {
         } label: {
           HStack(spacing: 4) {
             Image(systemName: playing ? "stop.fill" : "speaker.wave.2.fill")
-              .font(.system(size: 10, weight: .semibold))
+              .font(LearningFont.pt10Semibold)
               .symbolEffect(.variableColor.iterative, isActive: playing)
             Text(accent.shortLabel)
               .font(.caption.weight(.semibold))

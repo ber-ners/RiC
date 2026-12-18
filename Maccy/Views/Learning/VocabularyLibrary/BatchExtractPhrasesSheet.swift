@@ -174,7 +174,7 @@ struct BatchExtractPhrasesSheet: View {
                           .font(.caption2.weight(.medium))
                         if word.isMatched {
                           Image(systemName: "checkmark")
-                            .font(.system(size: 8, weight: .bold))
+                            .font(LearningFont.pt8Bold)
                         }
                       }
                       .foregroundStyle(word.isMatched ? accent : secondaryText)

@@ -211,12 +211,12 @@ struct LearningSettingsPage: View {
         DisclosureGroup(NSLocalizedString("Data Sent to DeepSeek", comment: "")) {
           Text("Candidate words, definitions, yesterday's captures, sentence excerpts and source app names only — no local database files or private information.")
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 4)
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         .padding(.bottom, 6)
       }
     }
@@ -234,7 +234,7 @@ struct LearningSettingsPage: View {
         .frame(width: 14)
 
       Text("\(index + 1)")
-        .font(.system(size: 11, weight: .bold).monospacedDigit())
+        .font(LearningFont.pt11Bold.monospacedDigit())
         .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
         .frame(width: 20, height: 20)
         .background(
@@ -243,8 +243,8 @@ struct LearningSettingsPage: View {
 
       HStack(spacing: 6) {
         Text(item.title)
-          .font(.system(size: 13, weight: .medium))
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt13Medium)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         if aiUnavailableNote {
           SubtleTagPill("No API Key", tint: LearningTheme.warningOrange)
         }
@@ -257,7 +257,7 @@ struct LearningSettingsPage: View {
           movePriority(from: index, offset: -1)
         } label: {
           Image(systemName: "chevron.up")
-            .font(.system(size: 10, weight: .semibold))
+            .font(LearningFont.pt10Semibold)
             .frame(width: 22, height: 22)
         }
         .buttonStyle(.plain)
@@ -269,7 +269,7 @@ struct LearningSettingsPage: View {
           movePriority(from: index, offset: 1)
         } label: {
           Image(systemName: "chevron.down")
-            .font(.system(size: 10, weight: .semibold))
+            .font(LearningFont.pt10Semibold)
             .frame(width: 22, height: 22)
         }
         .buttonStyle(.plain)

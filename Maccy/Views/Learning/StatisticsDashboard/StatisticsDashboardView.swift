@@ -240,7 +240,7 @@ struct StatisticsDashboardView: View {
                 )
                 Text(NSLocalizedString("words", comment: ""))
                   .font(.caption.weight(.semibold).monospacedDigit())
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               } else {
                 Text("Reset to Zero")
                   .font(Self.metricValueFont)
@@ -287,7 +287,7 @@ struct StatisticsDashboardView: View {
     }
   }
 
-  static var metricValueFont: Font { .system(size: 19, weight: .bold, design: .rounded).monospacedDigit() }
+  static var metricValueFont: Font { LearningFont.pt19BoldRounded.monospacedDigit() }
 
   func dailyMetricCell(label: String, value: Int, suffix: String?, tint: Color) -> some View {
     VStack(alignment: .leading, spacing: 4) {

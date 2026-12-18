@@ -18,12 +18,12 @@ extension VocabularyDetailPane {
       HStack(spacing: 8) {
         if showTitleHeader {
           Text(isSentence ? "Words in the Sentence (Choose Which to Collect)" : "Word Extraction & Per-Word Explanations")
-            .font(.system(size: 13, weight: .semibold))
+            .font(LearningFont.pt13Semibold)
             .foregroundStyle(accent)
 
           if !phraseBreakdowns.isEmpty {
             Text("(\(phraseBreakdowns.count))")
-              .font(.system(size: 13, weight: .semibold).monospacedDigit())
+              .font(LearningFont.pt13Semibold.monospacedDigit())
               .foregroundStyle(accent)
           }
         }
@@ -182,7 +182,7 @@ extension VocabularyDetailPane {
       } label: {
         HStack(spacing: 5) {
           Image(systemName: "plus")
-            .font(.system(size: 10, weight: .semibold))
+            .font(LearningFont.pt10Semibold)
           Text("Add Mnemonic / Notes")
             .font(.caption)
         }
@@ -217,7 +217,7 @@ private struct PhraseBreakdownRow: View {
         VStack(alignment: .leading, spacing: 4) {
           WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 3) {
             Text(item.displayWord)
-              .font(.system(size: 14, weight: .semibold))
+              .font(LearningFont.pt14Semibold)
               .foregroundStyle(primaryText)
               .textSelection(.enabled)
 

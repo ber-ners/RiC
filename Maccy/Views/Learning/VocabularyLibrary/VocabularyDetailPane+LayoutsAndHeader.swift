@@ -153,7 +153,7 @@ extension VocabularyDetailPane {
             copyVocabularyCard()
           } label: {
             Image(systemName: copiedFeedback ? "checkmark" : "doc.on.doc")
-              .font(.system(size: 11.5, weight: .medium))
+              .font(LearningFont.pt11p5Medium)
               .foregroundStyle(copiedFeedback ? accent : LearningTheme.secondaryText(for: visualStyle))
               .modifier(VocabularyIconButtonChrome(visualStyle: visualStyle))
           }
@@ -167,7 +167,7 @@ extension VocabularyDetailPane {
               repository.markAsMastered(vocabulary)
             }
             .buttonStyle(MarginPressButtonStyle())
-            .font(.system(size: 12.5, weight: .semibold))
+            .font(LearningFont.pt12p5Semibold)
             .foregroundStyle(LearningTheme.accentBadgeForeground(for: visualStyle))
             .padding(.horizontal, 13)
             .padding(.vertical, 6.5)
@@ -217,7 +217,7 @@ extension VocabularyDetailPane {
             }
           } label: {
             Image(systemName: "ellipsis")
-              .font(.system(size: 11.5, weight: .semibold))
+              .font(LearningFont.pt11p5Semibold)
               .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               .modifier(VocabularyIconButtonChrome(visualStyle: visualStyle))
           }

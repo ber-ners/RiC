@@ -202,7 +202,7 @@ struct LexiconBookCard: View {
 
         // 裁切大字水印
         Text(headerWatermark)
-          .font(.system(size: 76, weight: .bold, design: .rounded))
+          .font(LearningFont.pt76BoldRounded)
           .foregroundStyle(.white.opacity(0.22))
           .lineLimit(1)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -235,7 +235,7 @@ struct LexiconBookCard: View {
                 if totalCount > 1 {
                   Button(action: onMovePrevious) {
                     Image(systemName: "chevron.left")
-                      .font(.system(size: 10, weight: .semibold))
+                      .font(LearningFont.pt10Semibold)
                       .foregroundStyle(.white)
                       .frame(width: 20, height: 20)
                   }
@@ -246,7 +246,7 @@ struct LexiconBookCard: View {
 
                   Button(action: onMoveNext) {
                     Image(systemName: "chevron.right")
-                      .font(.system(size: 10, weight: .semibold))
+                      .font(LearningFont.pt10Semibold)
                       .foregroundStyle(.white)
                       .frame(width: 20, height: 20)
                   }
@@ -258,7 +258,7 @@ struct LexiconBookCard: View {
 
                 Button(role: .destructive, action: onRequestDelete) {
                   Image(systemName: "trash")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(LearningFont.pt10Semibold)
                     .foregroundStyle(.white)
                     .frame(width: 20, height: 20)
                 }
@@ -288,19 +288,19 @@ struct LexiconBookCard: View {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(primaryTitle)
               .font(LearningFont.metricMedium)
-              .foregroundStyle(source.isEnabled || isDailyWordbook ? .primary : .secondary)
+              .foregroundStyle(source.isEnabled || isDailyWordbook ? LearningTheme.primaryText(for: visualStyle) : LearningTheme.secondaryText(for: visualStyle))
               .lineLimit(1)
             Spacer(minLength: 0)
             Text(source.entryCount.formatted())
               .font(.caption2.monospacedDigit())
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               .accessibilityLabel(String(format: NSLocalizedString("%@ entries", comment: ""), String(describing: source.entryCount.formatted())))
           }
 
           if let secondarySubtitle {
             Text(secondarySubtitle)
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               .lineLimit(1)
           }
 

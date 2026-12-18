@@ -42,7 +42,7 @@ struct LearningSettingsView: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 10) {
         Text(NSLocalizedString("Settings", comment: ""))
-          .font(.system(size: 16, weight: .semibold))
+          .font(LearningFont.pt16Semibold)
           .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         Spacer(minLength: 12)
         LearningSegmentedControl(

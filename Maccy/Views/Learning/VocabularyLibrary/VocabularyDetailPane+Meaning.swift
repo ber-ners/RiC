@@ -18,7 +18,7 @@ extension VocabularyDetailPane {
     return VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
         Text(isSentence ? "Full-Sentence Definition" : "Core Definition")
-          .font(.system(size: 13, weight: .semibold))
+          .font(LearningFont.pt13Semibold)
           .foregroundStyle(accent)
 
         Spacer()
@@ -89,7 +89,7 @@ extension VocabularyDetailPane {
       } else if hasMeaning {
         FormattedMeaningText(
           meaning: meaningDraft,
-          font: .system(size: 16, weight: .semibold),
+          font: LearningFont.pt16Semibold,
           lineSpacing: 5.5
         )
 

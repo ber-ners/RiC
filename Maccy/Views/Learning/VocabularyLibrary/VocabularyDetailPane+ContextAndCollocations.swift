@@ -17,7 +17,7 @@ extension VocabularyDetailPane {
     return VStack(alignment: .leading, spacing: 12) {
       HStack {
         Text("Contextual Example")
-          .font(.system(size: 13, weight: .semibold))
+          .font(LearningFont.pt13Semibold)
           .foregroundStyle(accent)
         Text("\(vocabulary.captures.count)")
           .font(.caption.weight(.medium).monospacedDigit())
@@ -156,7 +156,7 @@ extension VocabularyDetailPane {
                   speech.toggleSpeak(item.sentence, accent: speech.preferredAccent, rate: SpeechSynthesizerService.slowRate, token: slowToken)
                 } label: {
                   Text(playingSlow ? "Stop" : "0.8×")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .font(LearningFont.pt10MediumMonospaced)
                     .foregroundStyle(playingSlow ? LearningTheme.adaptiveSlate(for: visualStyle) : secondaryText)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1.5)
@@ -228,11 +228,11 @@ extension VocabularyDetailPane {
             let accent = LearningTheme.sectionAccent(for: visualStyle)
             HStack(spacing: 5) {
               Text(phrase)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(LearningFont.pt12p5Medium)
                 .foregroundStyle(isPlaying ? accent : LearningTheme.primaryText(for: visualStyle))
                 .lineLimit(1)
               Image(systemName: isPlaying ? "stop.fill" : "speaker.wave.1")
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(LearningFont.pt9p5Semibold)
                 .foregroundStyle(isPlaying ? accent : secondaryText)
                 .symbolEffect(.variableColor.iterative, isActive: isPlaying)
             }

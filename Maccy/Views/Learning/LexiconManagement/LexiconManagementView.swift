@@ -246,12 +246,12 @@ struct LexiconManagementView: View {
               .foregroundStyle(unmatchedVocabularyCount > 0 ? LearningTheme.warningOrange : LearningTheme.primaryAccent(for: visualStyle))
             Text("Unmatched New Words")
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
           Text("\(unmatchedVocabularyCount)")
             .font(LearningFont.metricLarge)
             .monospacedDigit()
-            .foregroundStyle(unmatchedVocabularyCount > 0 ? LearningTheme.warningOrange : .primary)
+            .foregroundStyle(unmatchedVocabularyCount > 0 ? LearningTheme.warningOrange : LearningTheme.primaryText(for: visualStyle))
           Text(unmatchedVocabularyCount > 0 ? "Enable a lexicon to fill in definitions" : "All matched")
             .font(.caption2)
             .foregroundStyle(.tertiary)
@@ -294,7 +294,7 @@ struct LexiconManagementView: View {
           .foregroundStyle(tint)
         Text(title)
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .lineLimit(1)
       }
       Text(value)
@@ -325,7 +325,7 @@ struct LexiconManagementView: View {
               Spacer()
               Text(String(format: NSLocalizedString("Imported %@ entries", comment: ""), String(describing: (importProgress?.importedEntries ?? 0).formatted())))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             }
             if let fraction = importProgress?.estimatedFraction {
               HairlineProgressBar(progress: fraction, tint: LearningTheme.primaryAccent(for: visualStyle), height: 4)

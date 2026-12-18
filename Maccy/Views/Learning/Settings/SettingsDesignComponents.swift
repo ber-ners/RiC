@@ -70,8 +70,8 @@ struct SettingsSectionCard<Trailing: View, Content: View>: View {
         VStack(alignment: .leading, spacing: 3) {
           HStack(spacing: 6) {
             Text(title)
-              .font(.system(size: 13.5, weight: .semibold))
-              .foregroundStyle(.primary)
+              .font(LearningFont.pt13p5Semibold)
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
             if let infoText, !infoText.isEmpty {
               SettingsInfoPopoverButton(text: infoText)
@@ -81,7 +81,7 @@ struct SettingsSectionCard<Trailing: View, Content: View>: View {
           if let subtitle, !subtitle.isEmpty {
             Text(subtitle)
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               .fixedSize(horizontal: false, vertical: true)
           }
         }
@@ -137,6 +137,7 @@ struct SettingsRowDivider: View {
 
 /// 通用设置行容器：左侧标题+副标题（可选 Popover 说明），右侧自定义控件。
 struct SettingsRow<Control: View>: View {
+  @Environment(\.learningVisualStyle) private var visualStyle
   let title: String
   var subtitle: String? = nil
   var infoText: String? = nil
@@ -147,8 +148,8 @@ struct SettingsRow<Control: View>: View {
       VStack(alignment: .leading, spacing: 2.5) {
         HStack(spacing: 5) {
           Text(title)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(.primary)
+            .font(LearningFont.pt13Medium)
+            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           if let infoText, !infoText.isEmpty {
             SettingsInfoPopoverButton(text: infoText)
           }
@@ -156,7 +157,7 @@ struct SettingsRow<Control: View>: View {
         if let subtitle, !subtitle.isEmpty {
           Text(subtitle)
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .fixedSize(horizontal: false, vertical: true)
         }
       }
@@ -190,6 +191,7 @@ struct SettingsToggleRow: View {
 
 /// 数值调整行：始终使用 Stepper + 等宽数值单位显示。
 struct SettingsStepperRow: View {
+  @Environment(\.learningVisualStyle) private var visualStyle
   let title: String
   var subtitle: String? = nil
   var infoText: String? = nil
@@ -203,8 +205,8 @@ struct SettingsStepperRow: View {
     SettingsRow(title: title, subtitle: subtitle, infoText: infoText) {
       HStack(spacing: 8) {
         Text("\(value) \(unit)")
-          .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt12p5Semibold.monospacedDigit())
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           .frame(minWidth: 56, alignment: .trailing)
 
         Stepper("", value: $value, in: range, step: step)
@@ -230,7 +232,7 @@ struct SettingsInfoPopoverButton: View {
       isPresented.toggle()
     } label: {
       Image(systemName: "info.circle")
-        .font(.system(size: 11.5))
+        .font(LearningFont.pt11p5)
         .foregroundStyle(
           isPresented
             ? LearningTheme.primaryAccent(for: visualStyle)
@@ -262,7 +264,7 @@ struct SettingsInfoPopoverButton: View {
     .popover(isPresented: $isPresented, arrowEdge: .top) {
       Text(text)
         .font(.callout)
-        .foregroundStyle(.primary)
+        .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         .fixedSize(horizontal: false, vertical: true)
         .padding(12)
         .frame(width: 280, alignment: .leading)
@@ -298,7 +300,7 @@ struct SettingsStatusPill: View {
     HStack(spacing: 5) {
       if let systemImage {
         Image(systemName: systemImage)
-          .font(.system(size: 10, weight: .semibold))
+          .font(LearningFont.pt10Semibold)
       } else {
         Circle()
           .fill(tone.color)

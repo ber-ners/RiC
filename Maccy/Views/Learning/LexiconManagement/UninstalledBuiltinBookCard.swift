@@ -36,7 +36,7 @@ struct UninstalledBuiltinBookCard: View {
         LearningTheme.nestedSurfaceFill(for: visualStyle)
 
         Text(headerWatermark)
-          .font(.system(size: 76, weight: .bold, design: .rounded))
+          .font(LearningFont.pt76BoldRounded)
           .foregroundStyle(LearningTheme.hairline(for: visualStyle))
           .lineLimit(1)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -46,7 +46,7 @@ struct UninstalledBuiltinBookCard: View {
           HStack {
             Text("Not Installed")
               .font(.caption2.weight(.medium))
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               .padding(.horizontal, 7)
               .padding(.vertical, 2.5)
               .background(LearningTheme.controlSurfaceFill(for: visualStyle), in: Capsule())
@@ -63,7 +63,7 @@ struct UninstalledBuiltinBookCard: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(info.shortBadge)
             .font(LearningFont.metricMedium)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .lineLimit(1)
           Text(secondarySubtitle)
             .font(.caption)
@@ -82,7 +82,7 @@ struct UninstalledBuiltinBookCard: View {
           } else {
             Button(action: onInstall) {
               Image(systemName: "arrow.down.circle")
-                .font(.system(size: 16, weight: .medium))
+                .font(LearningFont.pt16Medium)
                 .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
                 .frame(width: 26, height: 26)
                 .contentShape(Circle())

@@ -433,7 +433,7 @@ struct ReviewCompletionBadge: View {
         .strokeBorder(LearningTheme.accentBadgeBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
         .frame(width: 60, height: 60)
       Image(systemName: "checkmark.seal.fill")
-        .font(.system(size: 26, weight: .semibold))
+        .font(LearningFont.pt26Semibold)
         .foregroundStyle(accent)
         .symbolEffect(.bounce, value: isVisible)
         .symbolEffectsRemoved(reduceMotion)

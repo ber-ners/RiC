@@ -131,9 +131,149 @@ struct VocabularyDatePickerPopover: View {
   var monthDays: [Date] { calendarCache.monthDays }
   var monthGridCells: [Date?] { calendarCache.monthGridCells }
 
-  var body: some View {
+  private func handleBarHover(hovering: Bool, day: Date, isHoveredDay: Bool) {
+    withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+      if hovering {
+        hoveredDay = day
+      } else if isHoveredDay {
+        hoveredDay = nil
+      }
+    }
+  }
+
+  private func barFill(count: Int, isSelected: Bool, isHovered: Bool, isFuture: Bool) -> Color {
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    if isSelected { return accent }
+    if isHovered { return accent.opacity(0.8) }
+    if count > 0 { return accent.opacity(0.30) }
+    return LearningTheme.nestedOverlay(for: visualStyle, alpha: isFuture ? 0.035 : 0.10)
+  }
+
+  /// 柱状图顶部的数量徽标，抽成独立 view 以减轻 body 的类型检查负担。
+  private func countBadge(count: Int, isSelected: Bool) -> some View {
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+    return Text("\(count)")
+      .font(.system(size: 8.5, weight: .semibold).monospacedDigit())
+      .foregroundStyle(isSelected ? accent : primaryText)
+      .lineLimit(1)
+      .fixedSize()
+  }
+
+  /// 日历日号字体：将带三元权重的 `.system(...).monospacedDigit()` 拆成明确的
+  /// 两个分支，语义与原来完全一致，同时避免 Xcode 对复杂表达式类型检查超时。
+  private func dayNumberFont(isSelected: Bool, isToday: Bool) -> Font {
+    (isSelected || isToday)
+      ? .system(size: 12, weight: .semibold).monospacedDigit()
+      : .system(size: 12).monospacedDigit()
+  }
+
+  /// 日历日网格（独立 view 函数，降低 body 表达式树复杂度）。
+  @ViewBuilder
+  private func calendarDayGrid() -> some View {
     let accent = LearningTheme.sectionAccent(for: visualStyle)
     let selectedBadgeForeground = LearningTheme.detailCanvasBackground(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+    let unmatchedTint = visualStyle.isDarkCanvas
+      ? LearningTheme.amber
+      : Color(red: 0.55, green: 0.32, blue: 0.10)
+    let dayMap = infoByDay
+
+    LazyVGrid(columns: columns, spacing: 5) {
+      ForEach(Array(monthGridCells.enumerated()), id: \.offset) { _, day in
+        if let day {
+          let dayNum = calendar.component(.day, from: day)
+          let info = dayMap[day]
+          let wordCount = info?.count ?? 0
+          let unmatchedCount = info?.unmatchedCount ?? 0
+          let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
+          let isToday = calendar.isDateInToday(day)
+          let isFuture = day > todayStart
+          let isHovered = hoveredDay.map { calendar.isDate($0, inSameDayAs: day) } ?? false
+
+          Button {
+            guard !isFuture else { return }
+            onSelectDay(day)
+          } label: {
+            ZStack(alignment: .topTrailing) {
+              VStack(spacing: 3) {
+                Text("\(dayNum)")
+                  .font(dayNumberFont(isSelected: isSelected, isToday: isToday))
+                  .foregroundStyle(
+                    isFuture
+                      ? secondaryText.opacity(0.45)
+                      : (isSelected || isToday ? accent : primaryText)
+                  )
+
+                if wordCount > 0 {
+                  Text(String(format: "%@ words", String(describing: wordCount)))
+                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(isSelected ? selectedBadgeForeground : accent)
+                    .padding(.horizontal, 4.5)
+                    .padding(.vertical, 1)
+                    .background(
+                      isSelected ? accent : accent.opacity(0.14),
+                      in: Capsule()
+                    )
+                    .lineLimit(1)
+                } else {
+                  Color.clear.frame(height: 13)
+                }
+              }
+              .frame(maxWidth: .infinity)
+              .frame(height: 40)
+              .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                  .fill(
+                    isSelected
+                      ? LearningTheme.accentBadgeFill(for: visualStyle)
+                      : (isHovered && !isFuture
+                          ? accent.opacity(0.08)
+                          : (wordCount > 0 ? LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035) : Color.clear))
+                  )
+              )
+              .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                  .strokeBorder(
+                    isSelected
+                      ? accent
+                      : (isHovered && !isFuture
+                          ? accent.opacity(0.48)
+                          : (isToday ? accent.opacity(0.35) : Color.clear)),
+                    lineWidth: isSelected ? 1.4 : 1
+                  )
+              )
+
+              if unmatchedCount > 0 && !isFuture {
+                Circle()
+                  .fill(unmatchedTint)
+                  .frame(width: 5, height: 5)
+                  .padding(4)
+              }
+            }
+          }
+          .buttonStyle(MarginPressButtonStyle(scale: 0.97, opacity: 0.94))
+          .disabled(isFuture)
+          .onHover { hovering in
+            handleBarHover(hovering: hovering, day: day, isHoveredDay: isHovered)
+          }
+          .accessibilityLabel(
+            wordCount > 0
+              ? String(format: "%@ · %@ words", String(describing: VocabularyLibraryView.shortDayTitle(for: day, calendar: calendar)), String(describing: wordCount))
+                + (unmatchedCount > 0 ? String(format: "(%@ unmatched)", String(describing: unmatchedCount)) : "")
+              : VocabularyLibraryView.shortDayTitle(for: day, calendar: calendar)
+          )
+        } else {
+          Color.clear
+            .frame(height: 40)
+        }
+      }
+    }
+  }
+
+  var body: some View {
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
     let primaryText = LearningTheme.primaryText(for: visualStyle)
     let hairline = LearningTheme.hairline(for: visualStyle)
@@ -185,11 +325,11 @@ struct VocabularyDatePickerPopover: View {
             let info = dayMap[day]
             let count = info?.count ?? 0
             let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
-            let isHovered = hoveredDay.map { calendar.isDate($0, inSameDayAs: day) } ?? false
             let isFuture = day > todayStart
+            let isHoveredDay = hoveredDay.map { calendar.isDate($0, inSameDayAs: day) } ?? false
             let ratio = count > 0 ? CGFloat(count) / CGFloat(maxMonthCount) : 0
             let barHeight: CGFloat = count > 0 ? max(10, 38 * ratio) : 4
-            let showBadge = (isHovered || isSelected) && count > 0
+            let showBadge = (isHoveredDay || isSelected) && count > 0
 
             Button {
               guard !isFuture else { return }
@@ -197,25 +337,13 @@ struct VocabularyDatePickerPopover: View {
             } label: {
               VStack(spacing: 2) {
                 if showBadge {
-                  Text("\(count)")
-                    .font(.system(size: 8.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(isSelected ? accent : primaryText)
-                    .lineLimit(1)
-                    .fixedSize()
+                  countBadge(count: count, isSelected: isSelected)
                 } else {
                   Color.clear.frame(height: 11)
                 }
 
                 RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                  .fill(
-                    isSelected
-                      ? accent
-                      : (isHovered
-                          ? accent.opacity(0.8)
-                          : (count > 0
-                              ? accent.opacity(0.30)
-                              : (isFuture ? LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035) : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.10))))
-                  )
+                  .fill(barFill(count: count, isSelected: isSelected, isHovered: isHoveredDay, isFuture: isFuture))
                   .frame(maxWidth: .infinity)
                   .frame(height: barHeight)
               }
@@ -225,13 +353,7 @@ struct VocabularyDatePickerPopover: View {
             .buttonStyle(MarginPressButtonStyle(scale: 0.97, opacity: 0.94))
             .disabled(isFuture)
             .onHover { hovering in
-              withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
-                if hovering {
-                  hoveredDay = day
-                } else if hoveredDay.map({ calendar.isDate($0, inSameDayAs: day) }) == true {
-                  hoveredDay = nil
-                }
-              }
+              handleBarHover(hovering: hovering, day: day, isHoveredDay: isHoveredDay)
             }
             .accessibilityLabel(
               count > 0
@@ -318,103 +440,7 @@ struct VocabularyDatePickerPopover: View {
           }
         }
 
-        LazyVGrid(columns: columns, spacing: 5) {
-          ForEach(Array(monthGridCells.enumerated()), id: \.offset) { _, day in
-            if let day {
-              let dayNum = calendar.component(.day, from: day)
-              let info = dayMap[day]
-              let wordCount = info?.count ?? 0
-              let unmatchedCount = info?.unmatchedCount ?? 0
-              let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
-              let isToday = calendar.isDateInToday(day)
-              let isFuture = day > todayStart
-              let isHovered = hoveredDay.map { calendar.isDate($0, inSameDayAs: day) } ?? false
-
-              Button {
-                guard !isFuture else { return }
-                onSelectDay(day)
-              } label: {
-                ZStack(alignment: .topTrailing) {
-                  VStack(spacing: 3) {
-                    Text("\(dayNum)")
-                      .font(.system(size: 12, weight: isSelected || isToday ? .semibold : .regular).monospacedDigit())
-                      .foregroundStyle(
-                        isFuture
-                          ? secondaryText.opacity(0.45)
-                          : (isSelected || isToday ? accent : primaryText)
-                      )
-
-                    if wordCount > 0 {
-                      Text(String(format: "%@ words", String(describing: wordCount)))
-                        .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(isSelected ? selectedBadgeForeground : accent)
-                        .padding(.horizontal, 4.5)
-                        .padding(.vertical, 1)
-                        .background(
-                          isSelected ? accent : accent.opacity(0.14),
-                          in: Capsule()
-                        )
-                        .lineLimit(1)
-                    } else {
-                      Color.clear.frame(height: 13)
-                    }
-                  }
-                  .frame(maxWidth: .infinity)
-                  .frame(height: 40)
-                  .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                      .fill(
-                        isSelected
-                          ? LearningTheme.accentBadgeFill(for: visualStyle)
-                          : (isHovered && !isFuture
-                              ? accent.opacity(0.08)
-                              : (wordCount > 0 ? LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035) : Color.clear))
-                      )
-                  )
-                  .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                      .strokeBorder(
-                        isSelected
-                          ? accent
-                          : (isHovered && !isFuture
-                              ? accent.opacity(0.48)
-                              : (isToday ? accent.opacity(0.35) : Color.clear)),
-                        lineWidth: isSelected ? 1.4 : 1
-                      )
-                  )
-
-                  // 未匹配提醒橙点
-                  if unmatchedCount > 0 && !isFuture {
-                    Circle()
-                      .fill(unmatchedTint)
-                      .frame(width: 5, height: 5)
-                      .padding(4)
-                  }
-                }
-              }
-              .buttonStyle(MarginPressButtonStyle(scale: 0.97, opacity: 0.94))
-              .disabled(isFuture)
-              .onHover { hovering in
-                withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
-                  if hovering {
-                    hoveredDay = day
-                  } else if hoveredDay.map({ calendar.isDate($0, inSameDayAs: day) }) == true {
-                    hoveredDay = nil
-                  }
-                }
-              }
-              .accessibilityLabel(
-                wordCount > 0
-                  ? String(format: "%@ · %@ words", String(describing: VocabularyLibraryView.shortDayTitle(for: day, calendar: calendar)), String(describing: wordCount))
-                    + (unmatchedCount > 0 ? String(format: "(%@ unmatched)", String(describing: unmatchedCount)) : "")
-                  : VocabularyLibraryView.shortDayTitle(for: day, calendar: calendar)
-              )
-            } else {
-              Color.clear
-                .frame(height: 40)
-            }
-          }
-        }
+        calendarDayGrid()
       }
 
     }
