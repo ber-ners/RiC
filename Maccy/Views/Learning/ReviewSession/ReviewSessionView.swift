@@ -176,7 +176,12 @@ struct ReviewSessionView: View {
       ReviewRatingFeedbackOverlay(controller: feedbackController)
     }
     .onAppear {
-      loadQueue()
+      // 初次挂载不进入父级可能存在的动画事务，避免队列赋值触发切卡过渡。
+      var transaction = Transaction()
+      transaction.animation = nil
+      withTransaction(transaction) {
+        loadQueue()
+      }
     }
     .task(id: "\(activeWordbookId ?? "")-\(repository.lexiconVersion)") {
       guard let activeWordbookId, let uuid = UUID(uuidString: activeWordbookId) else {

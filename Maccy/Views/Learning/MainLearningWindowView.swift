@@ -78,6 +78,8 @@ enum MainNavigationSection: String, CaseIterable, Identifiable {
 struct MainLearningWindowView: View {
   @Binding var selectedSection: MainNavigationSection
   @Binding var selectedVocabularyId: UUID?
+  @Binding var focusedLexiconSourceId: UUID?
+  @Binding var lexiconFocusRequest: Int
   var onOpenSettings: (() -> Void)? = nil
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -93,6 +95,7 @@ struct MainLearningWindowView: View {
   @Default(.learningSourceCapturedEnabled) private var learningSourceCapturedEnabled
   @Default(.learningSourceWordbookEnabled) private var learningSourceWordbookEnabled
   @Default(.learningSourceManualEnabled) private var learningSourceManualEnabled
+  @Default(.activeWordbookId) private var activeWordbookId
   @Default(.isMainSidebarVisible) private var isSidebarVisible
   @Default(.learningVisualStyle) private var visualStyle
   @Default(.learningWindowSurface) private var windowSurface
@@ -111,10 +114,14 @@ struct MainLearningWindowView: View {
   init(
     selectedSection: Binding<MainNavigationSection>,
     selectedVocabularyId: Binding<UUID?> = .constant(nil),
+    focusedLexiconSourceId: Binding<UUID?> = .constant(nil),
+    lexiconFocusRequest: Binding<Int> = .constant(0),
     onOpenSettings: (() -> Void)? = nil
   ) {
     self._selectedSection = selectedSection
     self._selectedVocabularyId = selectedVocabularyId
+    self._focusedLexiconSourceId = focusedLexiconSourceId
+    self._lexiconFocusRequest = lexiconFocusRequest
     self.onOpenSettings = onOpenSettings
   }
 
@@ -235,7 +242,19 @@ struct MainLearningWindowView: View {
 
   private func selectSection(_ section: MainNavigationSection) {
     guard selectedSection != section else { return }
-    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+    commitSectionChange(to: section)
+  }
+
+  /// 分区内容立即替换，不把内容树与工具栏布局卷入动画事务；
+  /// 侧栏选中胶囊的滑动由 workbenchSidebar 上的局部 `.animation(value: selectedSection)` 驱动。
+  private func commitSectionChange(
+    to section: MainNavigationSection,
+    alongside changes: () -> Void = {}
+  ) {
+    var transaction = Transaction()
+    transaction.animation = nil
+    withTransaction(transaction) {
+      changes()
       selectedSection = section
     }
   }
@@ -284,7 +303,7 @@ struct MainLearningWindowView: View {
         toggleSidebar()
       } label: {
         Image(systemName: "sidebar.left")
-          .font(.system(size: 13, weight: .medium))
+          .font(LearningFont.pt13Medium)
           .foregroundStyle(isSidebarVisible ? primaryText : secondaryText)
           .frame(width: 28, height: 28)
           .contentShape(RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous))
@@ -364,7 +383,7 @@ struct MainLearningWindowView: View {
       : LearningTheme.secondaryText(for: visualStyle)
     return Button(action: action) {
       Image(systemName: systemImage)
-        .font(.system(size: 13, weight: isActive ? .semibold : .medium))
+        .font(isActive ? LearningFont.pt13Semibold : LearningFont.pt13Medium)
         .foregroundStyle(foreground)
         .frame(width: 28, height: 28)
         .background(
@@ -429,7 +448,7 @@ struct MainLearningWindowView: View {
 
       Spacer(minLength: 16)
 
-      sidebarLexiconList
+      sidebarCurrentWordbook
         .padding(.horizontal, 10)
         .padding(.bottom, 8)
 
@@ -438,6 +457,11 @@ struct MainLearningWindowView: View {
         .padding(.top, 10)
         .padding(.bottom, 12)
     }
+    // 仅在侧栏局部响应分区变化：选中胶囊跨分组平滑滑动、设置行淡入淡出，内容区不参与该动画事务。
+    .animation(
+      LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion),
+      value: selectedSection
+    )
   }
 
   private var sidebarQuickCapture: some View {
@@ -448,7 +472,7 @@ struct MainLearningWindowView: View {
         onSubmit: { collectQuickCapture() },
         accessibilityIdentifier: "sidebar-quick-capture-field"
       )
-      .font(.system(size: 12))
+      .font(LearningFont.callout)
 
       if let quickCaptureStatus, !quickCaptureStatus.isEmpty {
         Text(quickCaptureStatus)
@@ -461,60 +485,87 @@ struct MainLearningWindowView: View {
     }
   }
 
-  private var sidebarLexiconList: some View {
-    VStack(alignment: .leading, spacing: 3) {
-      if !lexiconSources.isEmpty {
-        Text(NSLocalizedString("Lexicons", comment: ""))
-          .font(LearningFont.pt10Semibold)
-          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.8))
-          .tracking(0.4)
-          .padding(.leading, 8)
-          .padding(.bottom, 2)
-          .accessibilityAddTraits(.isHeader)
+  private var sidebarCurrentWordbook: some View {
+    let activeBook = activeWordbookSource
+    let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+    let title = activeBook?.name ?? NSLocalizedString("Choose a Wordbook", comment: "")
+    let helpText = "\(title) · \(NSLocalizedString("Go to Lexicon Management", comment: ""))"
 
-        ForEach(Array(lexiconSources.prefix(6).enumerated()), id: \.element.id) { index, source in
-          Button {
-            selectSection(.lexicons)
-          } label: {
-            HStack(spacing: 7) {
-              Circle()
-                .fill(lexiconDotColor(index: index, isEnabled: source.isEnabled))
-                .frame(width: 6, height: 6)
-              Text(source.name)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(
-                  LearningTheme.primaryText(for: visualStyle).opacity(source.isEnabled ? 0.82 : 0.45)
-                )
-                .lineLimit(1)
-              Spacer(minLength: 4)
-              Text(verbatim: "\(source.entryCount)")
-                .font(LearningFont.pt10Medium.monospacedDigit())
-                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.75))
-                .lineLimit(1)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4.5)
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-          }
-          .buttonStyle(.plain)
-          .help(source.name)
-          .accessibilityLabel("\(source.name), \(source.entryCount)")
+    return VStack(alignment: .leading, spacing: 3) {
+      Text(NSLocalizedString("Current Wordbook", comment: ""))
+        .font(LearningFont.pt10Semibold)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.8))
+        .tracking(0.4)
+        .padding(.leading, 8)
+        .padding(.bottom, 2)
+        .accessibilityAddTraits(.isHeader)
+
+      Button {
+        if let activeBook {
+          focusLexiconSource(activeBook.id)
+        } else {
+          openLexiconManagement()
         }
+      } label: {
+        HStack(spacing: 7) {
+          Image(systemName: activeBook == nil ? "book" : "book.closed.fill")
+            .font(LearningFont.pt10p5Semibold)
+            .foregroundStyle(
+              activeBook == nil
+                ? LearningTheme.secondaryText(for: visualStyle).opacity(0.8)
+                : LearningTheme.sidebarSelectedForeground(for: visualStyle)
+            )
+            .frame(width: 14, alignment: .center)
+          Text(title)
+            .font(LearningFont.calloutMedium)
+            .foregroundStyle(
+              activeBook == nil
+                ? LearningTheme.primaryText(for: visualStyle).opacity(0.64)
+                : LearningTheme.primaryText(for: visualStyle).opacity(0.88)
+            )
+            .lineLimit(1)
+          Spacer(minLength: 4)
+          Image(systemName: "chevron.right")
+            .font(LearningFont.pt9Semibold)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.55))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6.5)
+        .contentShape(shape)
       }
+      .buttonStyle(.plain)
+      .background {
+        shape.fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035))
+      }
+      .overlay {
+        shape.strokeBorder(
+          LearningTheme.hairline(for: visualStyle),
+          lineWidth: 0.5
+        )
+      }
+      .help(helpText)
+      .accessibilityLabel("\(NSLocalizedString("Current Wordbook", comment: "")), \(title)")
+      .accessibilityHint(NSLocalizedString("Go to Lexicon Management", comment: ""))
     }
   }
 
-  private func lexiconDotColor(index: Int, isEnabled: Bool) -> Color {
-    let palette: [Color] = [
-      LearningTheme.primaryAccent(for: visualStyle),
-      LearningTheme.softBlue,
-      LearningTheme.pomodoroGreen,
-      LearningTheme.amber,
-      LearningTheme.indigo,
-      LearningTheme.coral
-    ]
-    let color = palette[index % palette.count]
-    return isEnabled ? color : color.opacity(0.35)
+  private var activeWordbookSource: LexiconSource? {
+    guard let idString = activeWordbookId, let uuid = UUID(uuidString: idString) else {
+      return nil
+    }
+    return lexiconSources.first { $0.id == uuid }
+  }
+
+  private func focusLexiconSource(_ sourceId: UUID) {
+    commitSectionChange(to: .lexicons) {
+      focusedLexiconSourceId = sourceId
+    }
+    lexiconFocusRequest &+= 1
+  }
+
+  private func openLexiconManagement() {
+    guard selectedSection != .lexicons else { return }
+    commitSectionChange(to: .lexicons)
   }
 
   private func collectQuickCapture() {
@@ -587,9 +638,11 @@ struct MainLearningWindowView: View {
 
   private var sidebarFooter: some View {
     VStack(spacing: 8) {
-      if selectedSection == .settings {
-        sidebarNavigationRow(for: .settings)
-      }
+      // 设置入口常驻底部（非设置分区时不可见但保留槽位），避免进入设置时侧栏底部整体跳动。
+      sidebarNavigationRow(for: .settings)
+        .opacity(selectedSection == .settings ? 1 : 0)
+        .allowsHitTesting(selectedSection == .settings)
+        .accessibilityHidden(selectedSection != .settings)
       HStack(spacing: 8) {
         SidebarStudyTimerStatus()
         Spacer(minLength: 0)
@@ -615,35 +668,34 @@ struct MainLearningWindowView: View {
         ReviewSessionView(
           scope: selectedSection == .wordbook ? .wordbook : .dailyCapture,
           onNavigateToVocabulary: { vocabId in
-            withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
+            commitSectionChange(to: .vocabulary) {
               selectedVocabularyId = vocabId
-              selectedSection = .vocabulary
             }
           },
           onChooseWordbook: {
-            withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
-              selectedSection = .lexicons
-            }
+            commitSectionChange(to: .lexicons)
           },
           dailyReviewPlan: reviewPlan,
           onRefreshDailyReview: refreshDueCount
         )
+        // 保留独立身份：日常复习与今日新词间切换时彻底重建会话状态，避免旧队列/翻转态残留。
         .id(selectedSection)
         .transition(.identity)
       case .lexicons:
-        LexiconManagementView(onStartWordbook: {
-          withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
-            selectedSection = .wordbook
-          }
-        })
+        LexiconManagementView(
+          onStartWordbook: {
+            commitSectionChange(to: .wordbook)
+          },
+          focusedSourceId: $focusedLexiconSourceId,
+          focusRequest: $lexiconFocusRequest
+        )
         .transition(.identity)
       case .statistics:
         StatisticsDashboardView(
           onNavigateToVocabularyDay: { date in
-            withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
+            commitSectionChange(to: .vocabulary) {
               selectedVocabularyId = nil
               requestedVocabularyDay = Calendar.current.startOfDay(for: date)
-              selectedSection = .vocabulary
             }
           }
         )
@@ -651,14 +703,10 @@ struct MainLearningWindowView: View {
       case .settings:
         LearningSettingsView(
           onStartWordbook: {
-            withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
-              selectedSection = .wordbook
-            }
+            commitSectionChange(to: .wordbook)
           },
           onStartReview: {
-            withAnimation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion)) {
-              selectedSection = .review
-            }
+            commitSectionChange(to: .review)
           },
           dailyReviewPlan: reviewPlan,
           onRefreshDailyReview: { _ = refreshDueCount() },
@@ -711,12 +759,12 @@ private struct SidebarNavigationRow: View {
     Button(action: onSelect) {
       HStack(spacing: 9) {
         Image(systemName: section.systemImage)
-          .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+          .font(isSelected ? LearningFont.pt13Semibold : LearningFont.pt13)
           .foregroundStyle(isSelected ? activeForeground : inactiveForeground.opacity(0.86))
           .frame(width: 18, alignment: .center)
 
         Text(section.localizedTitle)
-          .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+          .font(isSelected ? LearningFont.pt13p5Semibold : LearningFont.pt13Medium)
           .foregroundStyle(isSelected ? activeForeground : inactiveForeground)
 
         Spacer(minLength: 4)

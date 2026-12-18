@@ -124,14 +124,7 @@ struct GeneralSettingsPage: View {
     let primaryText = isLightTone
       ? Color(red: 28.0 / 255, green: 30.0 / 255, blue: 34.0 / 255)
       : Color.white
-    let previewWallpaper = LinearGradient(
-      colors: [
-        isLightTone ? Color.white : Color(red: 43.0 / 255, green: 43.0 / 255, blue: 51.0 / 255),
-        isLightTone ? Color(red: 236.0 / 255, green: 239.0 / 255, blue: 244.0 / 255) : Color(red: 26.0 / 255, green: 27.0 / 255, blue: 34.0 / 255)
-      ],
-      startPoint: .topLeading,
-      endPoint: .bottomTrailing
-    )
+    let previewWallpaper = LearningTheme.appearancePreviewWallpaper(isLight: isLightTone)
     let glassBase = LearningTheme.glassTintBaseColor(
       isDark: !isLightTone,
       tintHex: tintHex,
@@ -249,12 +242,12 @@ struct GeneralSettingsPage: View {
   private func previewBaseColor(sidebar: Bool) -> Color {
     if isLightTone {
       return sidebar
-        ? Color(red: 244.0 / 255, green: 246.0 / 255, blue: 248.0 / 255)
-        : Color(red: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255)
+        ? LearningTheme.solidSidebarBackground(isDark: false)
+        : LearningTheme.solidCanvasBackground(isDark: false)
     }
     return sidebar
-      ? Color(red: 48.0 / 255, green: 52.0 / 255, blue: 55.0 / 255)
-      : Color(red: 37.0 / 255, green: 39.0 / 255, blue: 41.0 / 255)
+      ? LearningTheme.solidSidebarBackground(isDark: true)
+      : LearningTheme.solidCanvasBackground(isDark: true)
   }
 
   // MARK: - A.1 维度 1：明暗（Appearance Tone）
@@ -362,10 +355,9 @@ struct GeneralSettingsPage: View {
   }
 
   private var effectiveBackgroundTintOpacity: Double {
-    LearningTheme.effectiveBackgroundTintOpacity(
-      defaultOpacity: LearningTheme.defaultBackgroundOpacity,
-      newOpacity: backgroundTintOpacity
-    )
+    // 显式读取当前值以保持 SwiftUI 依赖；回退判断由 LearningTheme 根据真实持久化状态完成。
+    _ = backgroundTintOpacity
+    return LearningTheme.effectiveBackgroundTintOpacity()
   }
 
   /// Margin 显示的是 0–100 百分比整数（默认 95），以百分比驱动滑块步进。
@@ -518,6 +510,8 @@ struct GeneralSettingsPage: View {
       windowSurface = .glass
       backgroundBlur = LearningTheme.defaultBackgroundBlur
       backgroundTintOpacity = LearningTheme.defaultBackgroundTintOpacity
+      tintHex = LearningTheme.defaultBackgroundTintHex
+      customTintEnabled = false
       accentHex = LearningTheme.defaultAccentHex
       customAccentEnabled = false
     }

@@ -2554,10 +2554,13 @@ struct LexiContextTests {
       Defaults[.ignoredApps] = prevIgnoredApps
     }
 
-    var currentApp = ClipboardSourceApp(bundleId: "com.apple.Safari", name: "Safari", pid: 201)
+    final class SourceAppBox {
+      var app = ClipboardSourceApp(bundleId: "com.apple.Safari", name: "Safari", pid: 201)
+    }
+    let currentApp = SourceAppBox()
     let clipboard = Clipboard(
       pasteboard: pasteboard,
-      sourceAppProvider: { currentApp }
+      sourceAppProvider: { currentApp.app }
     )
     var events: [ClipboardTextEvent] = []
     clipboard.onNewCopy { events.append($0) }
@@ -2565,7 +2568,7 @@ struct LexiContextTests {
     // 1. 前后应用都未被排除时，快速切换前冲刷并归因到 Safari
     pasteboard.clearContents()
     try #require(pasteboard.setString("ubiquitous", forType: .string))
-    currentApp = ClipboardSourceApp(bundleId: "com.apple.TextEdit", name: "TextEdit", pid: 202)
+    currentApp.app = ClipboardSourceApp(bundleId: "com.apple.TextEdit", name: "TextEdit", pid: 202)
     clipboard.handleApplicationSwitch()
     #expect(events.count == 1)
     #expect(events.first?.text == "ubiquitous")
@@ -2575,7 +2578,7 @@ struct LexiContextTests {
     // 2. 切入已排除应用 Notes 且在切换通知滞后期间写入，绝不能借上一应用 TextEdit 身份放行
     pasteboard.clearContents()
     try #require(pasteboard.setString("copy from excluded Notes", forType: .string))
-    currentApp = ClipboardSourceApp(bundleId: "com.apple.Notes", name: "Notes", pid: 203)
+    currentApp.app = ClipboardSourceApp(bundleId: "com.apple.Notes", name: "Notes", pid: 203)
     clipboard.checkForChangesInPasteboard()
     #expect(events.count == 1)
   }
@@ -2664,6 +2667,69 @@ struct LexiContextTests {
     #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: 1.5) == 1.0)
     #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: -0.5) == 0.0)
     #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: .nan) == 0.95)
+
+    // 有效背景不透明度持久化回落：新键真实写入优先；否则旧键真实写入时沿用旧值；
+    // 两键都未写入时回落到 0.95，而不是旧键注册默认值 0.35。
+    let tintKey = Defaults.Keys.learningBackgroundTintOpacity
+    let legacyKey = Defaults.Keys.learningBackgroundOpacity
+    let preferencesSuite = tintKey.suite
+    let preferencesSuiteName = Defaults.Keys.preferencesSuiteName
+    let previousTint = preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[tintKey.name]
+    let previousLegacy = preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[legacyKey.name]
+    defer {
+      if let previousTint {
+        preferencesSuite.set(previousTint, forKey: tintKey.name)
+      } else {
+        tintKey.reset()
+      }
+      if let previousLegacy {
+        preferencesSuite.set(previousLegacy, forKey: legacyKey.name)
+      } else {
+        legacyKey.reset()
+      }
+    }
+    func isPersisted(_ key: Defaults._AnyKey) -> Bool {
+      preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[key.name] != nil
+    }
+
+    // 新键与旧键都真实写入：新键优先。
+    Defaults[.learningBackgroundTintOpacity] = 0.72
+    Defaults[.learningBackgroundOpacity] = 0.25
+    #expect(isPersisted(tintKey))
+    #expect(isPersisted(legacyKey))
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(newOpacity: nil) == 0.72)
+
+    // 新键未写入、旧键已写入：沿用旧值。
+    tintKey.reset()
+    Defaults[.learningBackgroundOpacity] = 0.25
+    #expect(!isPersisted(tintKey))
+    #expect(isPersisted(legacyKey))
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: nil) == 0.25)
+
+    // 两键都未写入：回落默认 95%，不是旧键默认 35%。
+    tintKey.reset()
+    legacyKey.reset()
+    #expect(!isPersisted(tintKey))
+    #expect(!isPersisted(legacyKey))
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: nil) == LearningTheme.defaultBackgroundTintOpacity)
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(newOpacity: nil) == LearningTheme.defaultBackgroundTintOpacity)
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(newOpacity: nil) != LearningTheme.defaultBackgroundOpacity)
+
+    // 新键写入非有限值：若 UserDefaults 接受并持久化，则回落默认 95%。
+    tintKey.reset()
+    legacyKey.reset()
+    Defaults[.learningBackgroundTintOpacity] = .nan
+    if let storedNaN = preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[tintKey.name] as? NSNumber,
+       storedNaN.doubleValue.isNaN {
+      #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: nil) == LearningTheme.defaultBackgroundTintOpacity)
+    }
+
+    // 显式 newOpacity 覆盖仍优先于任一已写入键。
+    Defaults[.learningBackgroundTintOpacity] = 0.72
+    Defaults[.learningBackgroundOpacity] = 0.25
+    #expect(isPersisted(tintKey))
+    #expect(isPersisted(legacyKey))
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: 0.60) == 0.60)
 
     // 连续滑块：模糊 / 不透明度裁剪到 0...1。
     #expect(LearningTheme.clampedBackgroundBlur(-0.5) == 0)

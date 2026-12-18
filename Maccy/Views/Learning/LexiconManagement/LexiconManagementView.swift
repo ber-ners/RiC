@@ -12,6 +12,18 @@ private struct LexiconBannerState: Hashable {
 /// 本地词库管理视图（方案 1 Arc 液态玻璃统一版）：统一顶栏 + 3 联玻璃概览条 + 液态玻璃分段卡片书。
 struct LexiconManagementView: View {
   var onStartWordbook: (() -> Void)? = nil
+  @Binding var focusedSourceId: UUID?
+  @Binding var focusRequest: Int
+
+  init(
+    onStartWordbook: (() -> Void)? = nil,
+    focusedSourceId: Binding<UUID?> = .constant(nil),
+    focusRequest: Binding<Int> = .constant(0)
+  ) {
+    self.onStartWordbook = onStartWordbook
+    self._focusedSourceId = focusedSourceId
+    self._focusRequest = focusRequest
+  }
 
   @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -38,6 +50,8 @@ struct LexiconManagementView: View {
 
   @State var sources: [LexiconSource] = []
   @State var unmatchedVocabularyCount = 0
+  @State var highlightedSourceId: UUID?
+  @State var focusTask: Task<Void, Never>?
 
   var enabledSourcesCount: Int {
     sources.filter(\.isEnabled).count
@@ -54,6 +68,39 @@ struct LexiconManagementView: View {
   func reloadLexiconData() {
     sources = repository.lexiconSourceRepository.fetchLexiconSources()
     unmatchedVocabularyCount = repository.vocabularyRepository.countUnmatchedVocabulary()
+  }
+
+  func handleFocusRequest(proxy: ScrollViewProxy) {
+    guard focusRequest > 0, let targetId = focusedSourceId else { return }
+    if sources.isEmpty {
+      reloadLexiconData()
+    }
+    // 立即消费请求，避免离开再返回时重复定位或干扰常规导航。
+    focusRequest = 0
+    focusedSourceId = nil
+    guard sources.contains(where: { $0.id == targetId }) else { return }
+
+    focusTask?.cancel()
+    focusTask = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(40))
+      guard !Task.isCancelled else { return }
+      // 滚动定位不走布局动画事务，避免与切 tab 动画争抢主线程；仅高亮使用 selection 动画。
+      var scrollTransaction = Transaction()
+      scrollTransaction.animation = nil
+      withTransaction(scrollTransaction) {
+        proxy.scrollTo("installed-\(targetId.uuidString)", anchor: .center)
+      }
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+        highlightedSourceId = targetId
+      }
+      try? await Task.sleep(for: .seconds(1.6))
+      guard !Task.isCancelled else { return }
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+        if highlightedSourceId == targetId {
+          highlightedSourceId = nil
+        }
+      }
+    }
   }
 
   var uninstalledBuiltins: [BuiltinLexiconInfo] {
@@ -109,19 +156,29 @@ struct LexiconManagementView: View {
         lexiconActions
       }
 
-      ScrollView {
-        VStack(alignment: .leading, spacing: 18) {
-          summaryStrip
-          feedbackBanners
-          bookshelfSection
+      ScrollViewReader { proxy in
+        ScrollView {
+          VStack(alignment: .leading, spacing: 18) {
+            summaryStrip
+            feedbackBanners
+            bookshelfSection
+          }
+          .padding(24)
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .scrollIndicators(.hidden)
+        .task(id: focusRequest) {
+          handleFocusRequest(proxy: proxy)
+        }
       }
-      .scrollIndicators(.hidden)
     }
     .task(id: repository.lexiconVersion) {
       reloadLexiconData()
+    }
+    .onDisappear {
+      focusTask?.cancel()
+      focusTask = nil
+      highlightedSourceId = nil
     }
     .overlay {
       if isDropTargeted {
@@ -418,6 +475,19 @@ struct LexiconManagementView: View {
               }
             }
           )
+          .overlay {
+            if highlightedSourceId == source.id {
+              let highlightShape = RoundedRectangle(cornerRadius: LearningTheme.bookCornerRadius, style: .continuous)
+              let accent = LearningTheme.primaryAccent(for: visualStyle)
+              highlightShape
+                .fill(accent.opacity(0.08))
+                .overlay(
+                  highlightShape.strokeBorder(accent.opacity(0.78), lineWidth: 1.5)
+                )
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+          }
           .modifier(
             LexiconCardDragModifier(
               id: source.id,
@@ -427,6 +497,7 @@ struct LexiconManagementView: View {
               reorderInstalledCard(draggedId: draggedId, targetId: source.id)
             }
           )
+          .id("installed-\(source.id.uuidString)")
         case .uninstalled(let info):
           UninstalledBuiltinBookCard(
             info: info,
@@ -445,6 +516,7 @@ struct LexiconManagementView: View {
               reorderUninstalledCard(draggedId: draggedId, targetId: info.id)
             }
           )
+          .id("uninstalled-\(info.id.uuidString)")
         }
       }
     }

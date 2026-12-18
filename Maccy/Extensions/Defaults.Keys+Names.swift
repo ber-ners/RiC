@@ -26,10 +26,16 @@ nonisolated extension Defaults.Keys {
 #if DEBUG
   static let testingSuiteName = "\(Bundle.main.bundleIdentifier ?? "com.lexicontext.app").uitests"
 
+  /// 当前偏好持久化域名称，供判断键是否真实保存过时使用。
+  nonisolated static let preferencesSuiteName: String = AppDelegate.isTesting
+    ? testingSuiteName
+    : (Bundle.main.bundleIdentifier ?? "com.lexicontext.app")
+
   nonisolated(unsafe) private static let preferencesSuite: UserDefaults = AppDelegate.isTesting
     ? (UserDefaults(suiteName: testingSuiteName) ?? .standard)
     : .standard
 #else
+  nonisolated static let preferencesSuiteName: String = Bundle.main.bundleIdentifier ?? "com.lexicontext.app"
   nonisolated(unsafe) private static let preferencesSuite: UserDefaults = .standard
 #endif
 

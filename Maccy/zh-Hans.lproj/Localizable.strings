@@ -46,8 +46,8 @@
 "%@ words to practice again" = "本轮再练 %@ 词";
 "%@ words total · %@ days with records" = "共 %@ 词 · %@ 天有记录";
 "%@ words" = "%@ 词";
+"%@ · %@ · %@" = "%@ · %@ · %@";
 "%@ · %@ privacy filters" = "%@ · %@ 项隐私保护";
-"%@ · %@ words · %@" = "%@ · %@ 词 · %@";
 "%@ · %@ words" = "%@ · %@ 词";
 "%@ · encountered %@ times · reviewed %@ times" = "%@ · 遇到 %@ 次 · 复习 %@ 次";
 "%@ 天" = "%@ 天";

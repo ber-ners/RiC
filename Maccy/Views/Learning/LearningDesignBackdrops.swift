@@ -63,10 +63,7 @@ struct MarginLayeredGlassBackground: View {
     _ = (backgroundOpacity, backgroundTintOpacity)
     return layer == .popover
       ? LearningTheme.clampedBackgroundOpacity(backgroundOpacity)
-      : LearningTheme.effectiveBackgroundTintOpacity(
-        defaultOpacity: LearningTheme.defaultBackgroundOpacity,
-        newOpacity: backgroundTintOpacity
-      )
+      : LearningTheme.effectiveBackgroundTintOpacity()
   }
 
   private var isDark: Bool {
@@ -148,10 +145,8 @@ struct MarginGlassBackdrop: View {
   }
 
   private var resolvedTintOpacity: Double {
-    LearningTheme.effectiveBackgroundTintOpacity(
-      defaultOpacity: LearningTheme.defaultBackgroundOpacity,
-      newOpacity: tintOpacity ?? backgroundTintOpacity
-    )
+    _ = (backgroundOpacity, backgroundTintOpacity)
+    return LearningTheme.effectiveBackgroundTintOpacity(newOpacity: tintOpacity)
   }
 
   private var tintFill: Color {

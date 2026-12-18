@@ -476,6 +476,8 @@ extension AppDelegate: NSWindowDelegate {
 final class MainWindowNavigationModel {
   var selectedSection: MainNavigationSection = .vocabulary
   var selectedVocabularyId: UUID? = nil
+  var focusedLexiconSourceId: UUID? = nil
+  var lexiconFocusRequest = 0
 }
 
 private struct MainLearningWindowContainer: View {
@@ -486,6 +488,8 @@ private struct MainLearningWindowContainer: View {
     MainLearningWindowView(
       selectedSection: $model.selectedSection,
       selectedVocabularyId: $model.selectedVocabularyId,
+      focusedLexiconSourceId: $model.focusedLexiconSourceId,
+      lexiconFocusRequest: $model.lexiconFocusRequest,
       onOpenSettings: onOpenSettings
     )
   }

@@ -453,7 +453,7 @@ private struct TrendChartPlot: View {
             }
             Text(
               String(
-                format: NSLocalizedString("%@ · %@ words · %@", comment: ""),
+                format: NSLocalizedString("%@ · %@ · %@", comment: ""),
                 String(describing: StatisticsDashboardView.shortDateFormatter.string(from: item.date)),
                 String(describing: breakdown),
                 String(describing: StatisticsDashboardView.formatDurationText(seconds: item.studyDurationSeconds))

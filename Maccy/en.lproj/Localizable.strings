@@ -46,8 +46,8 @@
 "%@ words to practice again" = "%@ words to practice again";
 "%@ words total · %@ days with records" = "%@ words total · %@ days with records";
 "%@ words" = "%@ words";
+"%@ · %@ · %@" = "%@ · %@ · %@";
 "%@ · %@ privacy filters" = "%@ · %@ privacy filters";
-"%@ · %@ words · %@" = "%@ · %@ words · %@";
 "%@ · %@ words" = "%@ · %@ words";
 "%@ · encountered %@ times · reviewed %@ times" = "%@ · encountered %@ times · reviewed %@ times";
 "%@ 天" = "%@ days";

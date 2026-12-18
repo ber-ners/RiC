@@ -376,7 +376,7 @@ extension VocabularyLibraryView {
         } label: {
           ZStack(alignment: .topTrailing) {
             Image(systemName: "line.3.horizontal.decrease.circle")
-              .font(.system(size: 14, weight: hasActiveFilter ? .semibold : .regular))
+              .font(hasActiveFilter ? LearningFont.pt14Semibold : LearningFont.pt14)
               .foregroundStyle(hasActiveFilter ? accent : secondaryText)
               .frame(width: 28, height: 28)
               .background(

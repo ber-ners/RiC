@@ -217,11 +217,11 @@ struct LearningSettingsView: View {
     } label: {
       HStack(spacing: 9) {
         Image(systemName: section.systemImage)
-          .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+          .font(isSelected ? LearningFont.pt12p5Semibold : LearningFont.pt12p5)
           .foregroundStyle(isSelected ? accent : LearningTheme.secondaryText(for: visualStyle))
           .frame(width: 18)
         Text(section.localizedTitle)
-          .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+          .font(isSelected ? LearningFont.pt13Semibold : LearningFont.pt13Medium)
           .foregroundStyle(foreground)
           .lineLimit(1)
         Spacer(minLength: 0)
@@ -335,7 +335,8 @@ struct LearningSettingsView: View {
       .padding(.top, 16)
       .padding(.bottom, 14)
 
-      Group {
+      // 用 ZStack 叠放新旧页面，避免 Group + switch 交叉淡入时两页同时占位造成高度跳动。
+      ZStack(alignment: .topLeading) {
         switch selectedTab {
         case .general:
           GeneralSettingsPage()
@@ -358,8 +359,8 @@ struct LearningSettingsView: View {
           .transition(.opacity)
         }
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .animation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion), value: selectedTab)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: selectedTab)
     }
     .background {
       if !usesWindowGlass {

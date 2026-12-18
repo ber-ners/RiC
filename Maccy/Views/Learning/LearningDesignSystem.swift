@@ -93,6 +93,8 @@ enum LearningFont {
   static let body: Font = .system(size: 13)
   /// 说明文字（12pt）。
   static let callout: Font = .system(size: 12)
+  /// 说明文字（12pt Medium），用于紧凑侧栏次级标签。
+  static let calloutMedium: Font = .system(size: 12, weight: .medium)
   /// 辅助说明（11pt）。
   static let caption: Font = .system(size: 11)
   /// 最小标签（10pt）。
@@ -134,6 +136,7 @@ enum LearningFont {
   static let pt13Medium: Font = .system(size: 13, weight: .medium)
   static let pt13Semibold: Font = .system(size: 13, weight: .semibold)
   static let pt13p5Semibold: Font = .system(size: 14, weight: .semibold)
+  static let pt14: Font = .system(size: 14)
   static let pt14Semibold: Font = .system(size: 14, weight: .semibold)
   static let pt15Bold: Font = .system(size: 15, weight: .bold)
   static let pt16: Font = .system(size: 16)
@@ -389,8 +392,9 @@ enum LearningTheme {
     clampedBackgroundOpacity(opacity)
   }
 
-  /// 有效背景不透明度：优先使用独立键；未设置时沿用旧版 `learningBackgroundOpacity`，
-  /// 避免已保存过旧偏好的用户升级后背景突变。
+  /// 有效背景不透明度：新键确实已持久化时使用新键；否则仅当旧版
+  /// `learningBackgroundOpacity` 确实已持久化时沿用旧值，避免已保存过旧偏好的用户升级后背景突变；
+  /// 两个键都未保存时使用默认 95%，而不是旧键的默认 35%。
   @MainActor
   static func effectiveBackgroundTintOpacity(
     defaultOpacity: Double? = nil,
@@ -398,17 +402,26 @@ enum LearningTheme {
     hasStoredTintOpacity: Bool? = nil
   ) -> Double {
     let fallback = defaultOpacity ?? defaultBackgroundTintOpacity
-    let storedTint = hasStoredTintOpacity
-      ?? (UserDefaults.standard.object(forKey: Defaults.Keys.learningBackgroundTintOpacityStorageKey) != nil)
     let raw: Double
     if let newOpacity {
       raw = newOpacity
-    } else if storedTint {
+    } else if hasStoredTintOpacity ?? isStoredInPreferences(Defaults.Keys.learningBackgroundTintOpacity) {
       raw = Defaults[.learningBackgroundTintOpacity]
-    } else {
+    } else if isStoredInPreferences(Defaults.Keys.learningBackgroundOpacity) {
       raw = Defaults[.learningBackgroundOpacity]
+    } else {
+      raw = defaultOpacity ?? defaultBackgroundTintOpacity
     }
     return clampedBackgroundTintOpacity(raw.isFinite ? raw : fallback)
+  }
+
+  /// 判断偏好键是否真实写入持久化域；`Defaults.Key` 会注册默认值，
+  /// `object(forKey:)` 会包含 registration domain，不能用来判断“用户是否保存过”。
+  @MainActor
+  private static func isStoredInPreferences(_ key: Defaults._AnyKey) -> Bool {
+    let suiteName = Defaults.Keys.preferencesSuiteName
+    guard let domain = key.suite.persistentDomain(forName: suiteName) else { return false }
+    return domain[key.name] != nil
   }
 
   /// 玻璃窗口当前的有效背景不透明度（读取已保存偏好并应用旧版兜底规则）。
@@ -450,6 +463,23 @@ enum LearningTheme {
   }
 
   // MARK: Margin 背景色（与 MarginTheme 对齐）
+
+  /// 设置页外观实时预览条的壁纸渐变（保持与预览原有配色一致）。
+  nonisolated static func appearancePreviewWallpaper(isLight: Bool) -> LinearGradient {
+    LinearGradient(
+      colors: isLight
+        ? [
+          Color.white,
+          Color(.sRGB, red: 236.0 / 255, green: 239.0 / 255, blue: 244.0 / 255, opacity: 1)
+        ]
+        : [
+          Color(.sRGB, red: 43.0 / 255, green: 43.0 / 255, blue: 51.0 / 255, opacity: 1),
+          Color(.sRGB, red: 26.0 / 255, green: 27.0 / 255, blue: 34.0 / 255, opacity: 1)
+        ],
+      startPoint: .topLeading,
+      endPoint: .bottomTrailing
+    )
+  }
 
   /// 纯色画布：深色 #252729 / 浅色 #FCFCFD。
   nonisolated static func solidCanvasBackground(isDark: Bool) -> Color {

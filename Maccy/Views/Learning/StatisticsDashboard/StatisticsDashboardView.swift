@@ -97,7 +97,7 @@ struct StatisticsDashboardView: View {
   @State private var analyticsDay = Calendar.current.startOfDay(for: .now)
   @State private var analyticsError: String?
   @State var cachedSourceInsights: SourceAndTagInsights?
-  @State private var loadedSourceRange: ClosedRange<Date>?
+  @State var loadedSourceRange: ClosedRange<Date>?
 
   var calendar: Calendar { Calendar.current }
 

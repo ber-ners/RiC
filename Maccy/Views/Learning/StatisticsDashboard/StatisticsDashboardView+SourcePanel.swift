@@ -82,11 +82,15 @@ extension StatisticsDashboardView {
             (app.id, palette[index % palette.count], CGFloat(app.count) / CGFloat(totalCount))
           }
           let available = max(0, geo.size.width - gap * CGFloat(max(0, segments.count - 1)))
+          let rawWidths = segments.map { max(3, available * $0.ratio) }
+          let rawTotal = rawWidths.reduce(0, +)
+          let scale: CGFloat = rawTotal > available && rawTotal > 0 ? available / rawTotal : 1
+          let widths = rawWidths.map { $0 * scale }
           HStack(spacing: gap) {
-            ForEach(segments, id: \.id) { segment in
+            ForEach(Array(segments.enumerated()), id: \.element.id) { index, segment in
               RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .fill(segment.color.opacity(0.92))
-                .frame(width: max(3, available * segment.ratio))
+                .frame(width: widths[index])
             }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
