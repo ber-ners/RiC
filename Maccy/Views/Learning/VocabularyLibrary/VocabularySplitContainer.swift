@@ -55,10 +55,14 @@ struct SplitColumnDivider: View {
   @State var isHovering: Bool = false
 
   private var dividerColor: Color {
-    if isHovering || dragStartWidth != nil {
-      return LearningTheme.sectionAccent(for: visualStyle).opacity(0.55)
+    if dragStartWidth != nil {
+      return LearningTheme.sectionAccent(for: visualStyle).opacity(0.38)
     }
-    return LearningTheme.columnSeparatorColor(for: visualStyle)
+    if isHovering {
+      return LearningTheme.sectionAccent(for: visualStyle).opacity(0.20)
+    }
+    // 默认几乎不可见，仅保留极微弱过渡提示，由两栏背景明度差完成分区。
+    return LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035)
   }
 
   var body: some View {
@@ -67,6 +71,7 @@ struct SplitColumnDivider: View {
         .fill(dividerColor)
         .frame(width: 1)
         .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovering)
+        .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: dragStartWidth != nil)
     }
     .frame(width: 7)
     .contentShape(Rectangle())

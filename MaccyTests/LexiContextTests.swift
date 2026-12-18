@@ -2605,6 +2605,190 @@ struct LexiContextTests {
     #expect(outcome == .skipped(.capturePaused))
   }
 
+  @Test("Margin 外观工具：强调色深浅变体、hex 解析与 Margin 背景数学")
+  @MainActor
+  func marginAppearanceThemeHelpers() throws {
+    // 强调色预设：9 色，每组深浅 variant 不同且均为合法 hex。
+    #expect(LearningTheme.accentPresetSwatches.count == 9)
+    #expect(Set(LearningTheme.accentPresetSwatches.map(\.id)).count == 9)
+    #expect(Set(LearningTheme.accentPresetSwatches.map(\.nameKey)).count == 9)
+    for swatch in LearningTheme.accentPresetSwatches {
+      #expect(swatch.darkHex != swatch.lightHex)
+      #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: swatch.darkHex)) == swatch.darkHex.uppercased())
+      #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: swatch.lightHex)) == swatch.lightHex.uppercased())
+    }
+
+    // 预设强调色按画布明暗自动切换 variant；自定义颜色保持不变；空值回落默认。
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "#49A3B0", isDarkCanvas: true) == "#49A3B0")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "#49A3B0", isDarkCanvas: false) == "#2F7F8C")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "#2F7F8C", isDarkCanvas: true) == "#49A3B0")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: " #D4A359 ", isDarkCanvas: false) == "#9E6E24")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "#123456", isDarkCanvas: true) == "#123456")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "#123456", isDarkCanvas: false) == "#123456")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "  ", isDarkCanvas: false) == LearningTheme.defaultAccentHex)
+
+    // 表面感知明暗：玻璃取独立明暗偏好，纯色取皮肤是否为浅色。
+    #expect(LearningTheme.isLightBackdrop(surface: .glass, style: .darkPink, glassUsesLightAppearance: false) == false)
+    #expect(LearningTheme.isLightBackdrop(surface: .glass, style: .darkPink, glassUsesLightAppearance: true) == true)
+    #expect(LearningTheme.isLightBackdrop(surface: .solid, style: .darkPink, glassUsesLightAppearance: true) == false)
+    #expect(LearningTheme.isLightBackdrop(surface: .solid, style: .integratedReading, glassUsesLightAppearance: false) == true)
+
+    // hex 解析：6/8 位、缺省 #、大小写、非法回退。
+    #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: "#49A3B0")) == "#49A3B0")
+    #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: "49a3b0")) == "#49A3B0")
+    #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: "#49A3B080")) == "#49A3B0")
+    let translucent = LearningTheme.nsColor(fromHex: "#49A3B080")
+    #expect(abs(translucent.redComponent - 73.0 / 255) < 0.001)
+    #expect(abs(translucent.greenComponent - 163.0 / 255) < 0.001)
+    #expect(abs(translucent.blueComponent - 176.0 / 255) < 0.001)
+    #expect(abs(translucent.alphaComponent - 128.0 / 255) < 0.001)
+    let invalid = LearningTheme.nsColor(fromHex: "#12ZZ")
+    #expect(abs(invalid.redComponent - 30.0 / 255) < 0.001)
+    #expect(abs(invalid.alphaComponent - 1.0) < 0.001)
+    #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: "not-a-color")) == LearningTheme.defaultBackgroundTintHex)
+    #expect(abs(LearningTheme.relativeLuminance(ofHex: "#FFFFFF") - 1.0) < 0.0001)
+    #expect(abs(LearningTheme.relativeLuminance(ofHex: "#000000")) < 0.0001)
+    #expect(abs(LearningTheme.relativeLuminance(ofHex: "bad", fallback: 0.42) - 0.42) < 0.0001)
+
+    // Margin 背景默认值（Defaults 与 Theme 常量保持一致）。
+    #expect(LearningTheme.defaultBackgroundBlur == 0.80)
+    #expect(LearningTheme.defaultBackgroundOpacity == 0.35)
+    #expect(Defaults.Keys.learningWindowSurface.defaultValue == .glass)
+    #expect(Defaults.Keys.learningBackgroundBlur.defaultValue == 0.80)
+    #expect(Defaults.Keys.learningBackgroundOpacity.defaultValue == 0.35)
+    #expect(LearningTheme.defaultAccentHex == "#49A3B0")
+
+    // 连续滑块：模糊 / 不透明度裁剪到 0...1。
+    #expect(LearningTheme.clampedBackgroundBlur(-0.5) == 0)
+    #expect(LearningTheme.clampedBackgroundBlur(0.4) == 0.4)
+    #expect(LearningTheme.clampedBackgroundBlur(1.5) == 1)
+    #expect(LearningTheme.clampedBackgroundOpacity(-0.5) == 0)
+    #expect(LearningTheme.clampedBackgroundOpacity(0.35) == 0.35)
+    #expect(LearningTheme.clampedBackgroundOpacity(1.5) == 1)
+
+    // 模糊强度线性映射 0...1。
+    #expect(LearningTheme.glassBlurAlpha(-1) == 0)
+    #expect(LearningTheme.glassBlurAlpha(0) == 0)
+    #expect(abs(LearningTheme.glassBlurAlpha(0.5) - 0.5) < 0.0001)
+    #expect(abs(LearningTheme.glassBlurAlpha(0.8) - 0.8) < 0.0001)
+    #expect(LearningTheme.glassBlurAlpha(1.5) == 1)
+
+    // 背后模糊仅在玻璃材质、模糊 > 0 且不透明度 < 100% 时显示。
+    #expect(LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.8, opacity: 0.35))
+    #expect(LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.2, opacity: 0))
+    #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .solid, blur: 0.8, opacity: 0.35))
+    #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0, opacity: 0.35))
+    #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: -0.2, opacity: 0.35))
+    #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.8, opacity: 1.0))
+    #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.8, opacity: 1.5))
+
+    // 窗口模糊材质映射：深色 .hudWindow / 浅色 .contentBackground。
+    #expect(LearningTheme.workspaceMaterial(isDark: true) == .hudWindow)
+    #expect(LearningTheme.workspaceMaterial(isDark: false) == .contentBackground)
+
+    // 纯色表面：Margin 精确颜色（深 #252729 / 浅 #FCFCFD；侧栏 #303437 / #F4F6F8），不透明。
+    let solidDarkCanvas = try #require(NSColor(LearningTheme.solidCanvasBackground(isDark: true)).usingColorSpace(.sRGB))
+    #expect(LearningTheme.hexString(from: LearningTheme.solidCanvasBackground(isDark: true)) == "#252729")
+    #expect(abs(solidDarkCanvas.alphaComponent - 1.0) < 0.001)
+    let solidLightCanvas = try #require(NSColor(LearningTheme.solidCanvasBackground(isDark: false)).usingColorSpace(.sRGB))
+    #expect(LearningTheme.hexString(from: LearningTheme.solidCanvasBackground(isDark: false)) == "#FCFCFD")
+    #expect(abs(solidLightCanvas.alphaComponent - 1.0) < 0.001)
+    let solidDarkSidebar = try #require(NSColor(LearningTheme.solidSidebarBackground(isDark: true)).usingColorSpace(.sRGB))
+    #expect(LearningTheme.hexString(from: LearningTheme.solidSidebarBackground(isDark: true)) == "#303437")
+    #expect(abs(solidDarkSidebar.alphaComponent - 1.0) < 0.001)
+    let solidLightSidebar = try #require(NSColor(LearningTheme.solidSidebarBackground(isDark: false)).usingColorSpace(.sRGB))
+    #expect(LearningTheme.hexString(from: LearningTheme.solidSidebarBackground(isDark: false)) == "#F4F6F8")
+    #expect(abs(solidLightSidebar.alphaComponent - 1.0) < 0.001)
+
+    // 玻璃画布着色：深 #242628 / 浅 #FCFCFD，alpha 为裁剪后的不透明度。
+    #expect(LearningTheme.hexString(from: LearningTheme.canvasGlassTint(isDark: true, opacity: 0.35)) == "#242628")
+    #expect(LearningTheme.hexString(from: LearningTheme.canvasGlassTint(isDark: false, opacity: 0.35)) == "#FCFCFD")
+    let canvasTint = try #require(NSColor(LearningTheme.canvasGlassTint(isDark: true, opacity: 0.35)).usingColorSpace(.sRGB))
+    #expect(abs(canvasTint.alphaComponent - 0.35) < 0.001)
+    let canvasTintClampedLow = try #require(NSColor(LearningTheme.canvasGlassTint(isDark: false, opacity: -0.5)).usingColorSpace(.sRGB))
+    #expect(abs(canvasTintClampedLow.alphaComponent) < 0.001)
+    let canvasTintClampedHigh = try #require(NSColor(LearningTheme.canvasGlassTint(isDark: true, opacity: 1.5)).usingColorSpace(.sRGB))
+    #expect(abs(canvasTintClampedHigh.alphaComponent - 1.0) < 0.001)
+
+    // 玻璃侧栏着色：深 #303437 / 浅 #F4F6F8，alpha = opacity <= 0 ? 0 : min(1, opacity + 0.04)。
+    #expect(LearningTheme.hexString(from: LearningTheme.sidebarGlassTint(isDark: true, opacity: 0.35)) == "#303437")
+    #expect(LearningTheme.hexString(from: LearningTheme.sidebarGlassTint(isDark: false, opacity: 0.35)) == "#F4F6F8")
+    let sidebarTint = try #require(NSColor(LearningTheme.sidebarGlassTint(isDark: true, opacity: 0.35)).usingColorSpace(.sRGB))
+    #expect(abs(sidebarTint.alphaComponent - 0.39) < 0.001)
+    let sidebarTintZero = try #require(NSColor(LearningTheme.sidebarGlassTint(isDark: false, opacity: 0)).usingColorSpace(.sRGB))
+    #expect(abs(sidebarTintZero.alphaComponent) < 0.001)
+    let sidebarTintNegative = try #require(NSColor(LearningTheme.sidebarGlassTint(isDark: true, opacity: -0.2)).usingColorSpace(.sRGB))
+    #expect(abs(sidebarTintNegative.alphaComponent) < 0.001)
+    let sidebarTintNearOne = try #require(NSColor(LearningTheme.sidebarGlassTint(isDark: true, opacity: 0.98)).usingColorSpace(.sRGB))
+    #expect(abs(sidebarTintNearOne.alphaComponent - 1.0) < 0.001)
+    let sidebarTintClampedHigh = try #require(NSColor(LearningTheme.sidebarGlassTint(isDark: false, opacity: 1.5)).usingColorSpace(.sRGB))
+    #expect(abs(sidebarTintClampedHigh.alphaComponent - 1.0) < 0.001)
+  }
+
+  @Test("自定义强调色按当前皮肤解析并随深浅背景切换 variant")
+  @MainActor
+  func customAccentResolvesPerStyle() {
+    let previousHex = Defaults[.learningAccentHex]
+    let previousEnabled = Defaults[.learningCustomAccentEnabled]
+    let previousSurface = Defaults[.learningWindowSurface]
+    defer {
+      Defaults[.learningAccentHex] = previousHex
+      Defaults[.learningCustomAccentEnabled] = previousEnabled
+      Defaults[.learningWindowSurface] = previousSurface
+    }
+
+    // 纯色材质下明暗基调由皮肤决定（.darkPink → 深色，.integratedReading → 浅色）。
+    Defaults[.learningWindowSurface] = .solid
+
+    Defaults[.learningCustomAccentEnabled] = false
+    Defaults[.learningAccentHex] = "#123456"
+    #expect(LearningTheme.activeAccentHex(for: .darkPink) == nil)
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryAccent(for: .darkPink)) == "#49A3B0")
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryAccent(for: .integratedReading)) == "#2F7F8C")
+
+    Defaults[.learningCustomAccentEnabled] = true
+    Defaults[.learningAccentHex] = "#49A3B0"
+    #expect(LearningTheme.activeAccentHex(for: .darkPink) == "#49A3B0")
+    #expect(LearningTheme.activeAccentHex(for: .integratedReading) == "#2F7F8C")
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryAccent(for: .darkPink)) == "#49A3B0")
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryAccent(for: .integratedReading)) == "#2F7F8C")
+
+    Defaults[.learningAccentHex] = "#123456"
+    #expect(LearningTheme.activeAccentHex(for: .darkPink) == "#123456")
+    #expect(LearningTheme.activeAccentHex(for: .integratedReading) == "#123456")
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryAccent(for: .integratedReading)) == "#123456")
+  }
+
+  @Test("枚举 rawValue 保持英文稳定值，导航顺序与快捷键编号固定")
+  @MainActor
+  func enumRawValuesAndNavigationOrderingAreStable() {
+    #expect(SettingsV2Tab.allCases.map(\.rawValue) == ["general", "capture", "learning", "reviewAndData"])
+    #expect(VocabularyFilter.allCases.map(\.rawValue) == ["all", "unmatched", "due", "matched", "mastered"])
+    #expect(VocabularySortOption.allCases.map(\.rawValue) == ["recent", "encounters", "dueDate", "alphabetical"])
+    #expect(VocabularyDateMode.allCases.map(\.rawValue) == ["byDay", "all"])
+    #expect(IntegratedReadingDetailTab.allCases.map(\.rawValue) == ["words", "examples", "archive"])
+    #expect(BatchExtractScope.allCases.map(\.rawValue) == ["currentScope", "allHistory"])
+    #expect(StatisticsActivityPeriod.allCases.map(\.rawValue) == ["today", "month", "lastSevenDays"])
+    #expect(SpeechAccent.allCases.map(\.rawValue) == ["us", "uk"])
+    #expect(LearningVisualStyle.allCases.map(\.rawValue) == ["obsidianJade", "auroraPinkGlass", "integratedReading"])
+    #expect(Set(LearningWindowSurface.allCases.map(\.rawValue)) == ["glass", "solid"])
+    #expect(LearningWindowSurface.allCases.count == 2)
+
+    #expect(MainNavigationSection.allCases.map(\.rawValue) == ["vocabulary", "newWords", "dailyReview", "lexicons", "statistics", "settings"])
+    #expect(MainNavigationSection.allCases.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6])
+    #expect(MainNavigationSection.allCases.map(\.studyTrackingIdentifier) == ["词汇库", "今日新词", "日常复习", "词库管理", "学习统计", "偏好设置"])
+    #expect(MainNavigationSection.SidebarGroup.learningFlow.sections == [.vocabulary, .wordbook, .review])
+    #expect(MainNavigationSection.SidebarGroup.resources.sections == [.lexicons, .statistics])
+
+    #expect(SpeechAccent.resolve("us") == .us)
+    #expect(SpeechAccent.resolve("uk") == .uk)
+    #expect(SpeechAccent.resolve("en-US") == .us)
+    #expect(SpeechAccent.resolve("en-gb") == .uk)
+    #expect(SpeechAccent.resolve("fr-FR") == nil)
+    #expect(SpeechAccent.us.languageCode == "en-US")
+    #expect(SpeechAccent.uk.languageCode == "en-GB")
+  }
+
 }
 
 @MainActor

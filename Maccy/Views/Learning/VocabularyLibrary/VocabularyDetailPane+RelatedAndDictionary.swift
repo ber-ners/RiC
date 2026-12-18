@@ -43,7 +43,7 @@ extension VocabularyDetailPane {
         .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.04))
 
         Rectangle()
-          .fill(LearningTheme.hairline(for: visualStyle))
+          .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06))
           .frame(height: LearningTheme.thinBorderWidth)
 
         ForEach(Array(relatedWords.enumerated()), id: \.element.id) { index, item in
@@ -124,19 +124,19 @@ extension VocabularyDetailPane {
 
           if index < relatedWords.count - 1 {
             Rectangle()
-              .fill(LearningTheme.hairline(for: visualStyle).opacity(0.7))
+              .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.04))
               .frame(height: LearningTheme.thinBorderWidth)
               .padding(.leading, 12)
           }
         }
       }
       .background(
-        LearningTheme.surfaceCardFill(for: visualStyle),
+        LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035),
         in: RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
       )
       .overlay(
         RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-          .strokeBorder(LearningTheme.surfaceCardBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+          .strokeBorder(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.055), lineWidth: LearningTheme.thinBorderWidth)
       )
     }
   }

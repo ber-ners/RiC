@@ -39,7 +39,9 @@ struct StatisticsDashboardView: View {
   static let weekdaySymbols = [NSLocalizedString("Sunday", comment: ""), NSLocalizedString("Monday", comment: ""), NSLocalizedString("Tuesday", comment: ""), NSLocalizedString("Wednesday", comment: ""), NSLocalizedString("Thursday", comment: ""), NSLocalizedString("Friday", comment: ""), NSLocalizedString("Saturday", comment: "")]
 
   // 复用全局设计系统低饱和度色板
-  static let activityAccent = LearningTheme.accent
+  static var activityAccent: Color {
+    LearningTheme.primaryAccent(for: Defaults[.learningVisualStyle])
+  }
   static let slateAccent = LearningTheme.slate
   static let amberAccent = LearningTheme.amber
 

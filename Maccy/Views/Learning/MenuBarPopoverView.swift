@@ -19,8 +19,8 @@ struct MenuBarPopoverView: View {
   @State private var repository = LearningRepository.shared
   @Default(.ignoreEvents) private var capturePaused
   @Default(.learningVisualStyle) private var visualStyle
-  @Default(.learningAccentHex) private var accentHex
-  @Default(.learningCustomAccentEnabled) private var customAccentEnabled
+  @Default(.learningWindowSurface) private var windowSurface
+  @Default(.learningGlassUsesLightAppearance) private var glassUsesLightAppearance
 
   @State private var lookupQuery: String = ""
   @State private var lookupResults: [(entry: LexiconEntry, sourceName: String)] = []
@@ -52,16 +52,6 @@ struct MenuBarPopoverView: View {
   @State private var recentCaptures: [Capture] = []
   @State private var hasEnabledLexicons: Bool = true
 
-  /// 强调色环境令牌：读取偏好确保切换主题强调色时 Popover 实时刷新。
-  private var currentAccentToken: LearningAccentToken {
-    _ = (accentHex, customAccentEnabled)
-    return LearningAccentToken(
-      hex: accentHex,
-      isCustomEnabled: customAccentEnabled,
-      isLightCanvas: !visualStyle.isDarkCanvas
-    )
-  }
-
   /// 合并短窗口内的多次失效通知，避免连续提交时重复执行有界读取。
   private func schedulePopoverReload() {
     reloadTask?.cancel()
@@ -86,10 +76,6 @@ struct MenuBarPopoverView: View {
         .padding(.vertical, 12)
         .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.025))
 
-      Rectangle()
-        .fill(LearningTheme.hairline(for: visualStyle))
-        .frame(height: 0.75)
-
       ScrollView {
         VStack(alignment: .leading, spacing: 10) {
           Group {
@@ -108,10 +94,10 @@ struct MenuBarPopoverView: View {
           .animation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion), value: statusMessage)
           .animation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion), value: coordinator.isShowingTransientFeedback)
 
+          captureStatusSection
           if hasLookupQuery {
             lookupSection
           } else {
-            captureStatusSection
             overview
             if !hasEnabledLexicons {
               lexiconLink
@@ -127,28 +113,20 @@ struct MenuBarPopoverView: View {
       .frame(width: Self.panelWidth, alignment: .leading)
       .clipped()
 
-      Rectangle()
-        .fill(LearningTheme.hairline(for: visualStyle))
-        .frame(height: 0.75)
-
       footer
         .padding(.horizontal, Self.horizontalInset)
-        .padding(.vertical, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+        .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.02))
     }
     .frame(width: Self.panelWidth, height: 430)
     .background {
-      if visualStyle.isGlassAmbient {
-        // Popover 是独立窗口：仅保留单层 `.popover` 背后模糊，避免嵌套窗口级模糊掉帧。
-        MarginLayeredGlassBackground(layer: .popover)
-      } else {
-        LearningCanvasBackdrop(style: visualStyle)
-      }
+      MarginLayeredGlassBackground(layer: .popover)
     }
     .environment(\.learningVisualStyle, visualStyle)
-    .environment(\.learningAccentToken, currentAccentToken)
     .tint(LearningTheme.primaryAccent(for: visualStyle))
     .accentColor(LearningTheme.primaryAccent(for: visualStyle))
-    .preferredColorScheme(visualStyle.preferredColorScheme)
+    .preferredColorScheme(LearningTheme.prefersLightBackdropText(for: visualStyle) ? .light : .dark)
     .onAppear {
       statusMessage = nil
       schedulePopoverReload()
@@ -234,7 +212,7 @@ struct MenuBarPopoverView: View {
     .background(shape.fill(LearningTheme.nestedSurfaceFill(for: visualStyle)))
     .overlay(
       shape.strokeBorder(
-        LearningTheme.nestedSurfaceBorder(for: visualStyle),
+        LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07),
         lineWidth: LearningTheme.thinBorderWidth
       )
     )
@@ -330,7 +308,7 @@ struct MenuBarPopoverView: View {
       )
       .overlay(
         RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-          .strokeBorder(LearningTheme.softBlue.opacity(0.24), lineWidth: LearningTheme.thinBorderWidth)
+          .strokeBorder(LearningTheme.softBlue.opacity(0.16), lineWidth: LearningTheme.thinBorderWidth)
       )
     }
     .buttonStyle(MarginPressButtonStyle(scale: 0.985, opacity: 0.92))
@@ -467,7 +445,7 @@ struct MenuBarPopoverView: View {
     )
     .overlay(
       shape.strokeBorder(
-        LearningTheme.nestedSurfaceBorder(for: visualStyle),
+        LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07),
         lineWidth: LearningTheme.thinBorderWidth
       )
     )
@@ -664,9 +642,7 @@ private struct RecentCapturePopoverRow: View {
       )
       .overlay(
         shape.strokeBorder(
-          isHovered
-            ? LearningTheme.hairline(for: visualStyle, elevated: true)
-            : LearningTheme.nestedSurfaceBorder(for: visualStyle),
+          LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.09 : 0.06),
           lineWidth: LearningTheme.thinBorderWidth
         )
       )
@@ -736,9 +712,7 @@ private struct LookupResultPopoverRow: View {
     )
     .overlay(
       shape.strokeBorder(
-        isHovered
-          ? LearningTheme.hairline(for: visualStyle, elevated: true)
-          : LearningTheme.nestedSurfaceBorder(for: visualStyle),
+        LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.09 : 0.06),
         lineWidth: LearningTheme.thinBorderWidth
       )
     )

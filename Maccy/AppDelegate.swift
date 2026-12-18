@@ -71,26 +71,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     Task {
-      for await style in Defaults.updates(.learningVisualStyle) {
-        applyAppearance(for: style)
+      for await _ in Defaults.updates(.learningWindowSurface) {
+        applyAppearance()
       }
     }
 
     Task {
-      for await _ in Defaults.updates(.learningBackgroundTintHex, initial: false) {
-        applyAppearance(for: Defaults[.learningVisualStyle])
+      for await _ in Defaults.updates(.learningBackgroundBlur, initial: false) {
+        applyAppearance()
       }
     }
 
     Task {
       for await _ in Defaults.updates(.learningBackgroundOpacity, initial: false) {
-        applyAppearance(for: Defaults[.learningVisualStyle])
+        applyAppearance()
       }
     }
 
     Task {
-      for await _ in Defaults.updates(.learningBackgroundCustomTintEnabled, initial: false) {
-        applyAppearance(for: Defaults[.learningVisualStyle])
+      for await _ in Defaults.updates(.learningVisualStyle) {
+        applyAppearance()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.learningGlassUsesLightAppearance) {
+        applyAppearance()
       }
     }
 
@@ -163,8 +169,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     panel.behavior = .transient
     panel.animates = true
     panel.delegate = self
-    let style = Defaults[.learningVisualStyle]
-    panel.appearance = Self.windowAppearance(for: style)
+    let appearance = Self.windowAppearance()
+    panel.appearance = appearance
     panel.contentViewController = NSHostingController(
       rootView: MenuBarPopoverView(
         onOpenMainWindow: { [weak self] in
@@ -195,9 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     // 必须在 contentViewController 赋值之后配置窗口：此时 view.window 才存在。
     // 磨砂玻璃皮肤透出背后模糊，纯色皮肤保持不透明避免闪白。
     if let window = panel.contentViewController?.view.window {
-      window.isOpaque = !style.isGlassAmbient
-      window.backgroundColor = style.isGlassAmbient ? .clear : Self.windowBackground(for: style)
-      window.appearance = Self.windowAppearance(for: style)
+      Self.configureWindow(window)
     }
     popover = panel
   }
@@ -330,10 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
     window.titlebarSeparatorStyle = .none
-    let style = Defaults[.learningVisualStyle]
-    window.isOpaque = !style.isGlassAmbient
-    window.backgroundColor = style.isGlassAmbient ? .clear : Self.windowBackground(for: style)
-    window.appearance = Self.windowAppearance(for: style)
+    Self.configureWindow(window)
     window.isMovableByWindowBackground = false
     window.setContentSize(NSSize(width: 1200, height: 760))
     window.minSize = NSSize(width: 980, height: 640)
@@ -348,48 +349,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     NSApp.activate(ignoringOtherApps: true)
   }
 
-  private static func windowAppearance(for style: LearningVisualStyle) -> NSAppearance? {
-    NSAppearance(named: style.isDarkCanvas ? .darkAqua : .aqua)
-  }
-
-  /// 窗口底色与皮肤对齐：玻璃皮肤透明以透出背后模糊，纯色皮肤使用画布色避免闪白。
-  /// 启用自定义背景着色时，按用户颜色与透明度柔和平滑着色。
-  private static func windowBackground(for style: LearningVisualStyle) -> NSColor {
-    if style.isGlassAmbient { return .clear }
-
-    let base: NSColor
-    switch style {
-    case .darkPink:
-      base = NSColor(srgbRed: 37.0 / 255, green: 40.0 / 255, blue: 43.0 / 255, alpha: 1)
-    case .integratedReading:
-      base = NSColor(srgbRed: 251.0 / 255, green: 249.0 / 255, blue: 244.0 / 255, alpha: 1)
-    case .auroraPinkGlass:
-      base = .clear
-    }
-
-    guard Defaults[.learningBackgroundCustomTintEnabled] else { return base }
-    let hex = Defaults[.learningBackgroundTintHex]
-    let blend = LearningTheme.solidBackgroundTintFraction(
-      for: style,
-      hex: hex,
-      requestedOpacity: Defaults[.learningBackgroundOpacity]
+  /// 有效明暗：玻璃材质取独立明暗偏好，纯色材质取皮肤是否为浅色。
+  private static func isLightAppearance() -> Bool {
+    LearningTheme.isLightBackdrop(
+      surface: Defaults[.learningWindowSurface],
+      style: Defaults[.learningVisualStyle],
+      glassUsesLightAppearance: Defaults[.learningGlassUsesLightAppearance]
     )
-    guard blend > 0 else { return base }
-    let tint = LearningTheme.nsColor(fromHex: hex)
-    return base.blended(withFraction: CGFloat(blend), of: tint) ?? base
   }
 
-  private func applyAppearance(for style: LearningVisualStyle) {
-    let appearance = Self.windowAppearance(for: style)
-    let background = Self.windowBackground(for: style)
-    mainWindow?.appearance = appearance
-    mainWindow?.isOpaque = !style.isGlassAmbient
-    mainWindow?.backgroundColor = background
-    popover?.appearance = appearance
-    if let window = popover?.contentViewController?.view.window {
-      window.isOpaque = !style.isGlassAmbient
-      window.backgroundColor = background
-      window.appearance = appearance
+  private static func windowAppearance() -> NSAppearance? {
+    NSAppearance(named: isLightAppearance() ? .aqua : .darkAqua)
+  }
+
+  /// 窗口底色与材质对齐：玻璃材质透明以透出背后模糊；纯色材质用 Margin 不透明画布色。
+  private static func configureWindow(_ window: NSWindow) {
+    let glass = Defaults[.learningWindowSurface] == .glass
+    let dark = !isLightAppearance()
+    window.isOpaque = !glass
+    window.backgroundColor = glass ? .clear : LearningTheme.solidCanvasNSColor(isDark: dark)
+    window.appearance = windowAppearance()
+  }
+
+  private func applyAppearance() {
+    if let mainWindow {
+      Self.configureWindow(mainWindow)
+    }
+    guard let popover else { return }
+    popover.appearance = Self.windowAppearance()
+    if let window = popover.contentViewController?.view.window {
+      Self.configureWindow(window)
     }
   }
 }

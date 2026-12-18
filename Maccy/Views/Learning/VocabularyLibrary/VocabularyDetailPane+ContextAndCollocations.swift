@@ -67,7 +67,7 @@ extension VocabularyDetailPane {
 
             if index < sortedCaptures.count - 1 {
               Rectangle()
-                .fill(LearningTheme.hairline(for: visualStyle))
+                .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.055))
                 .frame(height: LearningTheme.thinBorderWidth)
                 .padding(.vertical, 4)
             }
@@ -185,7 +185,7 @@ extension VocabularyDetailPane {
 
             if index < lexiconExamples.count - 1 {
               Rectangle()
-                .fill(LearningTheme.hairline(for: visualStyle))
+                .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.05))
                 .frame(height: LearningTheme.thinBorderWidth)
             }
           }
@@ -248,8 +248,8 @@ extension VocabularyDetailPane {
               RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .strokeBorder(
                   isPlaying
-                    ? LearningTheme.accentBadgeBorder(for: visualStyle)
-                    : LearningTheme.controlSurfaceBorder(for: visualStyle),
+                    ? LearningTheme.sectionAccent(for: visualStyle).opacity(0.10)
+                    : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06),
                   lineWidth: LearningTheme.thinBorderWidth
                 )
             )

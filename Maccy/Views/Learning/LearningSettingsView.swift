@@ -1,3 +1,4 @@
+import Defaults
 import SwiftUI
 
 enum SettingsV2Tab: String, CaseIterable, Identifiable {
@@ -36,7 +37,14 @@ struct LearningSettingsView: View {
 
   @Environment(\.learningVisualStyle) private var visualStyle
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Default(.learningWindowSurface) private var windowSurface
+  @Default(.learningGlassUsesLightAppearance) private var glassUsesLightAppearance
   @State private var selectedTab: SettingsV2Tab = .general
+
+  private var backdrop: Color {
+    _ = (windowSurface, glassUsesLightAppearance)
+    return LearningTheme.detailCanvasBackground(for: visualStyle)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -54,11 +62,7 @@ struct LearningSettingsView: View {
       }
       .padding(.horizontal, 24)
       .padding(.top, 16)
-      .padding(.bottom, 8)
-
-      Rectangle()
-        .fill(LearningTheme.hairline(for: visualStyle))
-        .frame(height: LearningTheme.thinBorderWidth)
+      .padding(.bottom, 14)
 
       Group {
         switch selectedTab {
@@ -86,7 +90,7 @@ struct LearningSettingsView: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .animation(LearningMotion.resolve(LearningMotion.navigation, reduceMotion: reduceMotion), value: selectedTab)
     }
-    .background(visualStyle.isGlassAmbient ? Color.clear : LearningTheme.detailCanvasBackground(for: visualStyle))
+    .background(backdrop)
     .onAppear {
       SettingsMigrationV2.migrateIfNeeded()
       onRefreshDailyReview?()

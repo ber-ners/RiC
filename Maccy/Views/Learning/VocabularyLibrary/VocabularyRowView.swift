@@ -33,7 +33,6 @@ struct VocabularyRowView: View {
   var body: some View {
     let rowShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
     let selectedFill = LearningTheme.selectedListRowFill(for: visualStyle)
-    let selectedBorder = LearningTheme.selectedListRowBorder(for: visualStyle)
     let primaryText = LearningTheme.primaryText(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
     let accent = LearningTheme.sectionAccent(for: visualStyle)
@@ -109,7 +108,10 @@ struct VocabularyRowView: View {
           rowShape
             .fill(selectedFill)
             .overlay {
-              rowShape.strokeBorder(selectedBorder, lineWidth: LearningTheme.thinBorderWidth + 0.5)
+              rowShape.strokeBorder(
+                accent.opacity(0.07),
+                lineWidth: LearningTheme.thinBorderWidth
+              )
             }
             .matchedGeometryEffect(id: "VocabularyRowSelectionPill", in: selectionNamespace)
         }

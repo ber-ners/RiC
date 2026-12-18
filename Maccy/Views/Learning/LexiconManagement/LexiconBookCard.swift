@@ -50,9 +50,9 @@ struct SplitBookTheme {
     case "ielts":
       return SplitBookTheme(
         top: LearningTheme.primaryAccent(for: visualStyle).opacity(0.82),
-        bottom: visualStyle.isDarkCanvas
-          ? LearningTheme.darkAccent.opacity(0.55)
-          : LearningTheme.deepJade.opacity(0.92)
+        bottom: LearningTheme.prefersLightBackdropText(for: visualStyle)
+          ? LearningTheme.deepJade.opacity(0.92)
+          : LearningTheme.darkAccent.opacity(0.55)
       )
     case "toefl":
       return SplitBookTheme(

@@ -450,10 +450,10 @@ struct MarginInsetSurface: ViewModifier {
     let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     content
       .padding(padding)
-      .background(shape.fill(LearningTheme.surfaceCardFill(for: visualStyle)))
+      .background(shape.fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.065 : 0.04)))
       .overlay(
         shape.strokeBorder(
-          LearningTheme.surfaceCardBorder(for: visualStyle, isHovered: isHovered),
+          LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.075 : 0.05),
           lineWidth: LearningTheme.thinBorderWidth
         )
       )

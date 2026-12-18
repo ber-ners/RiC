@@ -45,6 +45,8 @@ struct VocabularyLibraryView: View {
 
   @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
+  @Default(.learningWindowSurface) private var windowSurface
+  @Default(.learningGlassUsesLightAppearance) private var glassUsesLightAppearance
   @State var apiKeyStore = DeepSeekAPIKeyStore.shared
   @State var repository = LearningRepository.shared
   @State var speech = SpeechSynthesizerService.shared
@@ -80,6 +82,12 @@ struct VocabularyLibraryView: View {
   ) {
     self._selectedVocabularyId = selectedVocabularyId
     self._requestedDate = requestedDate
+  }
+
+  /// 显式读取材质/明暗偏好，让弹层的背景与配色方案随设置变化刷新。
+  private var sheetColorScheme: ColorScheme {
+    _ = (windowSurface, glassUsesLightAppearance)
+    return LearningTheme.prefersLightBackdropText(for: visualStyle) ? .light : .dark
   }
 
   var calendar: Calendar { Calendar.current }
@@ -568,7 +576,7 @@ struct VocabularyLibraryView: View {
       )
       .background(LearningCanvasBackdrop(style: visualStyle))
       .environment(\.learningVisualStyle, visualStyle)
-      .preferredColorScheme(visualStyle.preferredColorScheme)
+      .preferredColorScheme(sheetColorScheme)
     }
     .sheet(isPresented: $showDialogueExtractorSheet) {
       DialogueWordExtractorSheet(initialText: dialogueExtractorInitialText) { firstVocabId in
@@ -581,7 +589,7 @@ struct VocabularyLibraryView: View {
       }
       .background(LearningCanvasBackdrop(style: visualStyle))
       .environment(\.learningVisualStyle, visualStyle)
-      .preferredColorScheme(visualStyle.preferredColorScheme)
+      .preferredColorScheme(sheetColorScheme)
     }
     .sheet(isPresented: $showBatchExtractSheet) {
       BatchExtractPhrasesSheet(
@@ -597,13 +605,13 @@ struct VocabularyLibraryView: View {
       }
       .background(LearningCanvasBackdrop(style: visualStyle))
       .environment(\.learningVisualStyle, visualStyle)
-      .preferredColorScheme(visualStyle.preferredColorScheme)
+      .preferredColorScheme(sheetColorScheme)
     }
     .sheet(item: $bindingTargetVocabulary) { vocab in
       ManualLexiconBindSheet(vocabulary: vocab)
         .background(LearningCanvasBackdrop(style: visualStyle))
         .environment(\.learningVisualStyle, visualStyle)
-        .preferredColorScheme(visualStyle.preferredColorScheme)
+        .preferredColorScheme(sheetColorScheme)
     }
     .sheet(item: $extractTargetVocabulary) { vocab in
       ExtractWordsFromPhraseSheet(vocabulary: vocab) { firstAddedId, deletedOriginal in
@@ -615,7 +623,7 @@ struct VocabularyLibraryView: View {
       }
       .background(LearningCanvasBackdrop(style: visualStyle))
       .environment(\.learningVisualStyle, visualStyle)
-      .preferredColorScheme(visualStyle.preferredColorScheme)
+      .preferredColorScheme(sheetColorScheme)
     }
     .onAppear {
       reloadVocabularies()

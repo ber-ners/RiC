@@ -136,10 +136,9 @@ struct VocabularyDatePickerPopover: View {
     let selectedBadgeForeground = LearningTheme.detailCanvasBackground(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
     let primaryText = LearningTheme.primaryText(for: visualStyle)
-    let hairline = LearningTheme.hairline(for: visualStyle)
-    let unmatchedTint = visualStyle.isDarkCanvas
-      ? LearningTheme.amber
-      : Color(red: 0.55, green: 0.32, blue: 0.10)
+    let unmatchedTint = LearningTheme.prefersLightBackdropText(for: visualStyle)
+      ? Color(red: 0.55, green: 0.32, blue: 0.10)
+      : LearningTheme.amber
     let dayMap = infoByDay
     let daysInMonth = monthDays
     let maxMonthCount = calendarCache.maxMonthCount
@@ -253,7 +252,7 @@ struct VocabularyDatePickerPopover: View {
       }
 
       Rectangle()
-        .fill(hairline)
+        .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.05))
         .frame(height: LearningTheme.thinBorderWidth)
 
       // 2. 中部：月份导航 + 7 列词数徽章日历网格（与上方柱状图双向联动）
@@ -279,7 +278,7 @@ struct VocabularyDatePickerPopover: View {
               )
               .overlay(
                 RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-                  .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+                  .strokeBorder(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06), lineWidth: LearningTheme.thinBorderWidth)
               )
           }
           .buttonStyle(MarginPressButtonStyle())
@@ -300,7 +299,7 @@ struct VocabularyDatePickerPopover: View {
               )
               .overlay(
                 RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-                  .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+                  .strokeBorder(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06), lineWidth: LearningTheme.thinBorderWidth)
               )
           }
           .buttonStyle(MarginPressButtonStyle())

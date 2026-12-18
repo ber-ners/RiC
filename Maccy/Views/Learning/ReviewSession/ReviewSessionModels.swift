@@ -349,7 +349,7 @@ struct ReviewRatingFeedbackOverlay: View {
           Capsule().fill(LearningTheme.controlSurfaceFill(for: visualStyle))
         )
         .overlay(
-          Capsule().strokeBorder(feedback.tint.opacity(0.32), lineWidth: LearningTheme.thinBorderWidth)
+          Capsule().strokeBorder(feedback.tint.opacity(0.08), lineWidth: LearningTheme.thinBorderWidth)
         )
         .padding(.bottom, 112)
         .allowsHitTesting(false)
@@ -424,13 +424,13 @@ struct ReviewCompletionBadge: View {
         .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.045))
         .frame(width: 86, height: 86)
       Circle()
-        .strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+        .strokeBorder(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06), lineWidth: LearningTheme.thinBorderWidth)
         .frame(width: 86, height: 86)
       Circle()
         .fill(LearningTheme.accentBadgeFill(for: visualStyle))
         .frame(width: 60, height: 60)
       Circle()
-        .strokeBorder(LearningTheme.accentBadgeBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+        .strokeBorder(accent.opacity(0.08), lineWidth: LearningTheme.thinBorderWidth)
         .frame(width: 60, height: 60)
       Image(systemName: "checkmark.seal.fill")
         .font(.system(size: 26, weight: .semibold))
@@ -478,7 +478,7 @@ struct ReviewCompletionStatTile: View {
     .padding(.horizontal, 6)
     .background(shape.fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.045)))
     .overlay(
-      shape.strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+      shape.strokeBorder(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06), lineWidth: LearningTheme.thinBorderWidth)
     )
   }
 }

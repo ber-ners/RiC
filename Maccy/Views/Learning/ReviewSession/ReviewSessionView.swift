@@ -159,7 +159,7 @@ struct ReviewSessionView: View {
         // 以稳定的卡片身份 + 明确的过渡容器驱动切卡，避免内容闪烁或旧卡片残留。
         ZStack {
           reviewStage(for: item)
-            .id("\(item.id)#\(currentIndex)")
+            .id(currentCardIdentity ?? "\(item.id)#\(currentIndex)")
             .transition(ReviewCardTransition(semantic: lastExitSemantic, reduceMotion: reduceMotion))
         }
       } else {
@@ -307,7 +307,7 @@ struct ReviewSessionView: View {
             .overlay(
               Capsule()
                 .strokeBorder(
-                  LearningTheme.hairline(for: visualStyle),
+                  LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07),
                   lineWidth: LearningTheme.thinBorderWidth
                 )
             )
@@ -322,12 +322,13 @@ struct ReviewSessionView: View {
         }
       }
 
-      // 细线进度条：进度推进统一走 LearningMotion.progress（HairlineProgressBar 内置）。
+      // 细线进度条：与下方主卡片同宽居中对齐，不再横穿整个窗口。
       HairlineProgressBar(
         progress: progressFraction,
         tint: LearningTheme.primaryAccent(for: visualStyle),
-        height: 3
+        height: 2
       )
+      .frame(maxWidth: cardMaxWidth)
 
       if scope == .dailyCapture && queueLoadTask == nil {
         dailyReviewSummary
@@ -345,10 +346,6 @@ struct ReviewSessionView: View {
           Spacer(minLength: 0)
         }
       }
-
-      Rectangle()
-        .fill(LearningTheme.hairline(for: visualStyle))
-        .frame(height: LearningTheme.thinBorderWidth)
     }
     .padding(.horizontal, 24)
     .padding(.top, 18)
@@ -676,7 +673,7 @@ struct ReviewSessionView: View {
       if isRevealed {
         VStack(alignment: .leading, spacing: 14) {
           Rectangle()
-            .fill(LearningTheme.hairline(for: visualStyle))
+            .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07))
             .frame(height: LearningTheme.thinBorderWidth)
             .padding(.top, 2)
 
@@ -912,7 +909,7 @@ struct ReviewSessionView: View {
     )
     .overlay(
       boxShape.strokeBorder(
-        LearningTheme.hairline(for: visualStyle, elevated: isActive),
+        LearningTheme.nestedOverlay(for: visualStyle, alpha: isActive ? 0.08 : 0.05),
         lineWidth: LearningTheme.thinBorderWidth
       )
     )

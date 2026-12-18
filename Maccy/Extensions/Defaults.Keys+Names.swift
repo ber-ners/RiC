@@ -6,6 +6,7 @@ nonisolated extension CapturePolicyMode: Defaults.Serializable {}
 nonisolated extension CustomRegexFilterRule: Defaults.Serializable {}
 nonisolated extension DailyWordbookPlanSnapshot: Defaults.Serializable {}
 nonisolated extension LearningVisualStyle: Defaults.Serializable {}
+nonisolated extension LearningWindowSurface: Defaults.Serializable {}
 nonisolated extension LearningGlassMaterial: Defaults.Serializable {}
 nonisolated extension ReviewIntensity: Defaults.Serializable {}
 nonisolated extension WordSelectionPriority: Defaults.Serializable {}
@@ -76,7 +77,10 @@ nonisolated extension Defaults.Keys {
   static let showInStatusBar = Key<Bool>("showInStatusBar", default: true, suite: preferencesSuite)
   static let isMainSidebarVisible = Key<Bool>("isMainSidebarVisible", default: true, suite: preferencesSuite)
   static let learningVisualStyle = Key<LearningVisualStyle>("learningVisualStyle", default: .darkPink, suite: preferencesSuite)
-  static let learningBackgroundOpacity = Key<Double>("learningBackgroundOpacity", default: 0.38, suite: preferencesSuite)
+  static let learningWindowSurface = Key<LearningWindowSurface>("learningWindowSurface", default: .glass, suite: preferencesSuite)
+  static let learningBackgroundBlur = Key<Double>("learningBackgroundBlur", default: 0.80, suite: preferencesSuite)
+  static let learningGlassUsesLightAppearance = Key<Bool>("learningGlassUsesLightAppearance", default: false, suite: preferencesSuite)
+  static let learningBackgroundOpacity = Key<Double>("learningBackgroundOpacity", default: 0.35, suite: preferencesSuite)
   static let learningBackgroundTintHex = Key<String>("learningBackgroundTintHex", default: "#1E2124", suite: preferencesSuite)
   static let learningGlassMaterial = Key<LearningGlassMaterial>("learningGlassMaterial", default: .frosted, suite: preferencesSuite)
   static let learningBackgroundCustomTintEnabled = Key<Bool>("learningBackgroundCustomTintEnabled", default: false, suite: preferencesSuite)

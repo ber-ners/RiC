@@ -59,8 +59,8 @@ struct AccentAudioControlsView: View {
             Capsule()
               .strokeBorder(
                 playing || isPreferred
-                  ? LearningTheme.accentBadgeBorder(for: visualStyle, isHovered: isHovered)
-                  : LearningTheme.controlSurfaceBorder(for: visualStyle),
+                  ? LearningTheme.sectionAccent(for: visualStyle).opacity(0.09)
+                  : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.055),
                 lineWidth: LearningTheme.thinBorderWidth
               )
           )

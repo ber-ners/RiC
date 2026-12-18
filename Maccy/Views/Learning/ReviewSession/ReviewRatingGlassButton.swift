@@ -20,7 +20,7 @@ struct ReviewRatingGlassButton: View {
           KeycapBadge("\(rating.rawValue)")
           Text(rating.title)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(visualStyle.isDarkCanvas ? tint.opacity(0.95) : LearningTheme.primaryText(for: visualStyle))
+            .foregroundStyle(LearningTheme.prefersLightBackdropText(for: visualStyle) ? LearningTheme.primaryText(for: visualStyle) : tint.opacity(0.95))
         }
         Text(intervalText)
           .font(.caption2.monospacedDigit())
@@ -33,7 +33,7 @@ struct ReviewRatingGlassButton: View {
       ReviewRatingButtonStyle(
         tint: tint,
         isHovered: isHovered,
-        isDarkCanvas: visualStyle.isDarkCanvas,
+        isDarkCanvas: !LearningTheme.prefersLightBackdropText(for: visualStyle),
         reduceMotion: reduceMotion
       )
     )
@@ -58,8 +58,8 @@ private struct ReviewRatingButtonStyle: ButtonStyle {
       ? (isHovered ? 0.23 : 0.16)
       : (isHovered ? 0.20 : 0.13)
     let borderOpacity: Double = isDarkCanvas
-      ? (isHovered ? 0.45 : 0.28)
-      : (isHovered ? 0.36 : 0.26)
+      ? (isHovered ? 0.12 : 0.08)
+      : (isHovered ? 0.10 : 0.07)
 
     configuration.label
       .background {

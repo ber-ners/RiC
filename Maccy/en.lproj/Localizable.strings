@@ -1110,6 +1110,9 @@
 "words" = "words";
 "Day %@" = "Day %@";
 "Background Personalization" = "Background Personalization";
+"Window Background" = "Window Background";
+"Translucent" = "Translucent";
+"Background Blur" = "Background Blur";
 "Background Opacity" = "Background Opacity";
 "Glass Material" = "Glass Material";
 "Background Color" = "Background Color";
@@ -1149,3 +1152,17 @@
 "Warm Coral" = "Warm Coral";
 "Sunset Orange" = "Sunset Orange";
 "Rose Mist" = "Rose Mist";
+"Appearance Preview" = "Appearance Preview";
+"Appearance Tone" = "Appearance Tone";
+"Background Tint" = "Background Tint";
+"Dark" = "Dark";
+"Light" = "Light";
+"Reset all appearance settings to their defaults." = "Reset all appearance settings to their defaults.";
+"Reset to Defaults" = "Reset to Defaults";
+"Solid" = "Solid";
+"Window Surface" = "Window Surface";
+"Slate Charcoal" = "Slate Charcoal";
+"Deep Ink" = "Deep Ink";
+"Plum Dusk" = "Plum Dusk";
+"Soft Linen" = "Soft Linen";
+"Lavender Mist" = "Lavender Mist";

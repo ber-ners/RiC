@@ -22,7 +22,6 @@ extension VocabularyLibraryView {
   ) -> some View {
     let accent = LearningTheme.sectionAccent(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
-    let hairline = LearningTheme.hairline(for: visualStyle)
 
     return VStack(spacing: 6) {
       // 1. 日期范围切换控件（按天 / 全部 + 前后翻天 + 日历弹出）
@@ -162,7 +161,7 @@ extension VocabularyLibraryView {
       }
 
       Rectangle()
-        .fill(hairline)
+        .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.045))
         .frame(height: LearningTheme.thinBorderWidth)
 
       // 4. 词表主体或友好空状态（使用 ScrollView + LazyVStack 彻底摆脱系统蓝底框选与强行白字覆盖）
@@ -289,7 +288,7 @@ extension VocabularyLibraryView {
               .overlay(
                 RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
                   .strokeBorder(
-                    LearningTheme.controlSurfaceBorder(for: visualStyle),
+                    LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06),
                     lineWidth: LearningTheme.thinBorderWidth
                   )
               )
@@ -329,7 +328,9 @@ extension VocabularyLibraryView {
             .overlay(
               RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius + 0.5, style: .continuous)
                 .strokeBorder(
-                  LearningTheme.controlSurfaceBorder(for: visualStyle, isFocused: showDatePickerPopover),
+                  showDatePickerPopover
+                    ? LearningTheme.sectionAccent(for: visualStyle).opacity(0.16)
+                    : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06),
                   lineWidth: showDatePickerPopover ? LearningTheme.hairlineWidth : LearningTheme.thinBorderWidth
                 )
             )
@@ -362,7 +363,7 @@ extension VocabularyLibraryView {
               .overlay(
                 RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
                   .strokeBorder(
-                    LearningTheme.controlSurfaceBorder(for: visualStyle),
+                    LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06),
                     lineWidth: LearningTheme.thinBorderWidth
                   )
               )

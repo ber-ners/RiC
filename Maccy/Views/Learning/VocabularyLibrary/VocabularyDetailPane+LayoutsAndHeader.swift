@@ -13,7 +13,7 @@ extension VocabularyDetailPane {
   /// 全部颜色、细线、表面与强调色均由 `LearningTheme.*(for: visualStyle)` 驱动。
   func detailReadingLayout(collocations: [String], dictLines: [String]) -> some View {
     let activeTab = resolvedIntegratedTab
-    let hairline = LearningTheme.hairline(for: visualStyle, elevated: true)
+    let hairline = LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06)
 
     return VStack(alignment: .leading, spacing: 18) {
       headerSection
@@ -73,7 +73,7 @@ extension VocabularyDetailPane {
   func detailTabBar(activeTab: IntegratedReadingDetailTab) -> some View {
     let tabs = availableIntegratedTabs
     let accent = LearningTheme.sectionAccent(for: visualStyle)
-    let hairline = LearningTheme.hairline(for: visualStyle)
+    let hairline = LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.055)
 
     return VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 22) {
@@ -178,7 +178,7 @@ extension VocabularyDetailPane {
             .overlay(
               RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
                 .strokeBorder(
-                  LearningTheme.accentBadgeBorder(for: visualStyle),
+                  LearningTheme.primaryAccent(for: visualStyle).opacity(0.08),
                   lineWidth: LearningTheme.thinBorderWidth
                 )
             )
@@ -286,8 +286,8 @@ private struct VocabularyIconButtonChrome: ViewModifier {
       .overlay(
         shape.strokeBorder(
           isHovered
-            ? LearningTheme.sectionAccent(for: visualStyle).opacity(0.45)
-            : LearningTheme.controlSurfaceBorder(for: visualStyle),
+            ? LearningTheme.sectionAccent(for: visualStyle).opacity(0.14)
+            : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06),
           lineWidth: LearningTheme.thinBorderWidth
         )
       )

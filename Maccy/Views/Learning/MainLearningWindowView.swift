@@ -94,26 +94,15 @@ struct MainLearningWindowView: View {
   @Default(.learningSourceManualEnabled) private var learningSourceManualEnabled
   @Default(.isMainSidebarVisible) private var isSidebarVisible
   @Default(.learningVisualStyle) private var visualStyle
+  @Default(.learningWindowSurface) private var windowSurface
+  @Default(.learningBackgroundBlur) private var backgroundBlur
   @Default(.learningBackgroundOpacity) private var backgroundOpacity
-  @Default(.learningBackgroundTintHex) private var backgroundTintHex
-  @Default(.learningBackgroundCustomTintEnabled) private var backgroundCustomTintEnabled
-  @Default(.learningAccentHex) private var accentHex
-  @Default(.learningCustomAccentEnabled) private var customAccentEnabled
+  @Default(.learningGlassUsesLightAppearance) private var glassUsesLightAppearance
 
   @Namespace private var sidebarSelectionNamespace
   @State private var isSidebarToggleHovered = false
 
   private let sidebarWidth: CGFloat = 204
-
-  /// 强调色环境令牌：读取偏好确保切换主题强调色时全局视图实时刷新。
-  private var currentAccentToken: LearningAccentToken {
-    _ = (accentHex, customAccentEnabled)
-    return LearningAccentToken(
-      hex: accentHex,
-      isCustomEnabled: customAccentEnabled,
-      isLightCanvas: !visualStyle.isDarkCanvas
-    )
-  }
 
   init(
     selectedSection: Binding<MainNavigationSection>,
@@ -134,7 +123,7 @@ struct MainLearningWindowView: View {
             .frame(width: sidebarWidth, alignment: .leading)
             .frame(maxHeight: .infinity)
             .background {
-              if visualStyle.isGlassAmbient {
+              if windowSurface == .glass {
                 MarginLayeredGlassBackground(layer: .sidebar)
                   .ignoresSafeArea()
               } else {
@@ -146,12 +135,6 @@ struct MainLearningWindowView: View {
         .clipped()
         .allowsHitTesting(isSidebarVisible)
         .accessibilityHidden(!isSidebarVisible)
-
-      Rectangle()
-        .fill(LearningTheme.sidebarSeparator(for: visualStyle))
-        .frame(width: isSidebarVisible ? 1 : 0)
-        .opacity(isSidebarVisible ? 1 : 0)
-        .ignoresSafeArea()
 
       workbenchContentCanvas
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -174,10 +157,9 @@ struct MainLearningWindowView: View {
     }
     // 侧栏与风格切换都由调用点的 withAnimation 显式驱动，这里不再叠加 value 动画。
     .environment(\.learningVisualStyle, visualStyle)
-    .environment(\.learningAccentToken, currentAccentToken)
     .tint(LearningTheme.primaryAccent(for: visualStyle))
     .accentColor(LearningTheme.primaryAccent(for: visualStyle))
-    .preferredColorScheme(visualStyle.preferredColorScheme)
+    .preferredColorScheme(LearningTheme.prefersLightBackdropText(for: visualStyle) ? .light : .dark)
     .scrollIndicators(.hidden)
     .frame(minWidth: 980, minHeight: 640)
     .toolbar {
@@ -317,10 +299,11 @@ struct MainLearningWindowView: View {
       .padding(.horizontal, 10)
       .padding(.top, 12)
 
-      Spacer(minLength: 12)
+      Spacer(minLength: 24)
 
       sidebarFooter
         .padding(.horizontal, 10)
+        .padding(.top, 14)
         .padding(.bottom, 12)
     }
   }
@@ -354,14 +337,7 @@ struct MainLearningWindowView: View {
 
   private var sidebarFooter: some View {
     VStack(spacing: 8) {
-      Rectangle()
-        .fill(LearningTheme.sidebarSeparator(for: visualStyle))
-        .frame(height: 0.75)
-
       sidebarNavigationRow(for: .settings)
-
-      SidebarStyleSwitcher(selection: $visualStyle)
-        .frame(maxWidth: .infinity, alignment: .leading)
 
       HStack(spacing: 8) {
         SidebarStudyTimerStatus()
@@ -438,17 +414,17 @@ struct MainLearningWindowView: View {
         .transition(.identity)
       }
     }
-    .background(visualStyle.isGlassAmbient ? Color.clear : resolvedContentBackground)
+    .background(windowSurface == .glass ? Color.clear : resolvedContentBackground)
   }
 
-  /// 显式读取背景偏好，使纯色皮肤在自定义着色/透明度变化时刷新表面。
+  /// 显式读取背景偏好，使纯色材质在偏好变化时刷新表面。
   private var resolvedSidebarBackground: Color {
-    _ = (backgroundOpacity, backgroundTintHex, backgroundCustomTintEnabled)
+    _ = (backgroundBlur, backgroundOpacity, glassUsesLightAppearance)
     return LearningTheme.sidebarBackground(for: visualStyle)
   }
 
   private var resolvedContentBackground: Color {
-    _ = (backgroundOpacity, backgroundTintHex, backgroundCustomTintEnabled)
+    _ = (backgroundBlur, backgroundOpacity, glassUsesLightAppearance)
     return LearningTheme.detailCanvasBackground(for: visualStyle)
   }
 }
@@ -511,10 +487,6 @@ private struct SidebarNavigationRow: View {
           if isSelected {
             ZStack(alignment: .leading) {
               rowShape.fill(LearningTheme.sidebarSelectedFill(for: visualStyle))
-              rowShape.strokeBorder(
-                LearningTheme.hairline(for: visualStyle, elevated: true),
-                lineWidth: 0.5
-              )
               RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(LearningTheme.sidebarAccentBar(for: visualStyle))
                 .frame(width: 3, height: 18)
@@ -544,76 +516,6 @@ private struct SidebarNavigationRow: View {
 }
 
 // MARK: - Sidebar Footer Controls
-
-private struct SidebarStyleSwitcher: View {
-  @Binding var selection: LearningVisualStyle
-
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Namespace private var styleThumbNamespace
-  @State private var hoveredStyle: LearningVisualStyle? = nil
-
-  var body: some View {
-    let thumbShape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius)
-
-    HStack(spacing: 2) {
-      ForEach(LearningVisualStyle.allCases) { style in
-        let isSelected = selection == style
-        let isHovered = hoveredStyle == style
-
-        Button {
-          withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
-            selection = style
-          }
-        } label: {
-          Image(systemName: style.systemImage)
-            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-            .foregroundStyle(
-              isSelected
-                ? LearningTheme.accentBadgeForeground(for: selection)
-                : LearningTheme.secondaryText(for: selection).opacity(isHovered ? 0.92 : 0.72)
-            )
-            .frame(width: 28, height: 24)
-            .background {
-              if isHovered && !isSelected {
-                thumbShape
-                  .fill(LearningTheme.nestedOverlay(for: selection, alpha: 0.06))
-              }
-              if isSelected {
-                thumbShape
-                  .fill(LearningTheme.accentBadgeFill(for: selection))
-                  .overlay(
-                    thumbShape.strokeBorder(
-                      LearningTheme.accentBadgeBorder(for: selection),
-                      lineWidth: 0.5
-                    )
-                  )
-                  .matchedGeometryEffect(id: "SidebarStyleThumb", in: styleThumbNamespace)
-              }
-            }
-            .contentShape(thumbShape)
-        }
-        .buttonStyle(.plain)
-        .help(style.displayName)
-        .accessibilityLabel(style.displayName)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .onHover { hovering in
-          withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
-            hoveredStyle = hovering ? style : (hoveredStyle == style ? nil : hoveredStyle)
-          }
-        }
-      }
-    }
-    .padding(3)
-    .background(
-      LearningTheme.sidebarFooterPillFill(for: selection),
-      in: RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius)
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius)
-        .strokeBorder(LearningTheme.hairline(for: selection), lineWidth: 0.5)
-    )
-  }
-}
 
 private struct SidebarStudyTimerStatus: View {
   @Environment(\.learningVisualStyle) private var visualStyle
@@ -702,7 +604,7 @@ private struct SidebarCaptureControl: View {
         ZStack {
           if !capturePaused {
             Circle()
-              .stroke(tint.opacity(isHovered ? 0.42 : 0.28), lineWidth: 1.25)
+              .stroke(tint.opacity(isHovered ? 0.36 : 0.24), lineWidth: 1.25)
               .frame(width: 18, height: 18)
           }
           Image(systemName: capturePaused ? "pause.fill" : "dot.radiowaves.left.and.right")
@@ -724,7 +626,7 @@ private struct SidebarCaptureControl: View {
       )
       .overlay(
         shape.strokeBorder(
-          tint.opacity(isHovered ? 0.34 : 0.20),
+          tint.opacity(isHovered ? 0.12 : 0.07),
           lineWidth: 0.5
         )
       )

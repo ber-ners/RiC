@@ -22,17 +22,22 @@ extension StatisticsDashboardView {
           sourceInsightsDaySwitcher
         }
 
-        // ZStack 让切日新旧内容重叠过渡，且不再通过 GeometryReader 测高回写状态，
-        // 由内容自然决定高度，避免首帧测高与二次重排。
+        // 仅对新内容做入场过渡（旧内容立即移除），ZStack 始终只有单个子视图参与尺寸计算，
+        // 避免新旧内容重叠导致卡片高度短暂取较大值后回落；也无需 GeometryReader 测高回写状态。
         ZStack(alignment: .topLeading) {
           sourceInsightsContent(insights: insights, date: displayDate)
             .fixedSize(horizontal: false, vertical: true)
             .id(displayDate)
             .transition(
-              DirectionalSlideTransition(
-                distance: 22,
-                reduceMotion: reduceMotion,
-                directionProvider: { sourceDirectionRef.direction }
+              .asymmetric(
+                insertion: AnyTransition(
+                  DirectionalSlideTransition(
+                    distance: 22,
+                    reduceMotion: reduceMotion,
+                    directionProvider: { sourceDirectionRef.direction }
+                  )
+                ),
+                removal: .identity
               )
             )
         }

@@ -39,7 +39,7 @@ private struct LearningGlassPillButtonBody: View {
       .overlay(
         Capsule()
           .strokeBorder(
-            tint.map { $0.opacity(isHovered ? 0.36 : 0.24) }
+            tint.map { $0.opacity(isHovered ? 0.22 : 0.14) }
               ?? LearningTheme.controlSurfaceBorder(for: visualStyle),
             lineWidth: LearningTheme.thinBorderWidth
           )
@@ -86,16 +86,16 @@ private struct LearningPrimaryCTAButtonBody: View {
       )
       .overlay(
         shape.strokeBorder(
-          Color.white.opacity(visualStyle.isDarkCanvas ? 0.24 : 0.16),
+          Color.white.opacity(LearningTheme.prefersLightBackdropText(for: visualStyle) ? 0.08 : 0.10),
           lineWidth: LearningTheme.thinBorderWidth
         )
       )
-      // 固定投影，hover 只改变填充色与缩放，避免动画期间反复离屏合成阴影。
+      // 固定柔和投影，hover 只改变填充色与缩放，避免动画期间反复离屏合成阴影。
       .shadow(
         color: LearningTheme.cardShadowColor(for: visualStyle),
-        radius: 4,
+        radius: 5,
         x: 0,
-        y: 1.5
+        y: 2
       )
       .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1.0)
       .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
@@ -177,7 +177,7 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
         .background {
           if isSelected {
             thumbShape
-              .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: visualStyle.isDarkCanvas ? 0.12 : 0.09))
+              .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: LearningTheme.prefersLightBackdropText(for: visualStyle) ? 0.09 : 0.12))
               .overlay(
                 thumbShape
                   .strokeBorder(LearningTheme.hairline(for: visualStyle, elevated: true), lineWidth: 0.5)
@@ -578,7 +578,7 @@ struct HairlineProgressBar: View {
     GeometryReader { geo in
       ZStack(alignment: .leading) {
         Capsule()
-          .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07))
+          .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.05))
         Capsule()
           .fill(tint.opacity(0.88))
           .frame(width: clampedProgress > 0 ? max(height, geo.size.width * clampedProgress) : 0)
@@ -762,7 +762,7 @@ struct FormattedMeaningText: View {
               .padding(.horizontal, 6)
               .padding(.vertical, 1.5)
               .background(
-                posTint.opacity(visualStyle.isDarkCanvas ? 0.16 : 0.11),
+                posTint.opacity(LearningTheme.prefersLightBackdropText(for: visualStyle) ? 0.11 : 0.16),
                 in: RoundedRectangle(cornerRadius: LearningTheme.microCornerRadius, style: .continuous)
               )
               .fixedSize()

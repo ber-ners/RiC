@@ -344,7 +344,7 @@ private struct TrendChartPlot: View {
         .foregroundStyle(
           LinearGradient(
             colors: [
-              trendDurationColor.opacity(visualStyle.isDarkCanvas ? 0.26 : 0.20),
+              trendDurationColor.opacity(LearningTheme.prefersLightBackdropText(for: visualStyle) ? 0.20 : 0.26),
               trendDurationColor.opacity(0.01)
             ],
             startPoint: .top,
@@ -362,7 +362,7 @@ private struct TrendChartPlot: View {
         .foregroundStyle(
           LinearGradient(
             colors: [
-              trendWordColor.opacity(visualStyle.isDarkCanvas ? 0.24 : 0.17),
+              trendWordColor.opacity(LearningTheme.prefersLightBackdropText(for: visualStyle) ? 0.17 : 0.24),
               trendWordColor.opacity(0.01)
             ],
             startPoint: .top,

@@ -294,7 +294,7 @@ private struct PhraseBreakdownRow: View {
               .overlay {
                 RoundedRectangle(cornerRadius: 6)
                   .strokeBorder(
-                    LearningTheme.accentBadgeBorder(for: visualStyle, isHovered: isHovered),
+                    LearningTheme.sectionAccent(for: visualStyle).opacity(0.08),
                     lineWidth: LearningTheme.thinBorderWidth
                   )
               }
@@ -310,7 +310,7 @@ private struct PhraseBreakdownRow: View {
 
       if showsDivider {
         Rectangle()
-          .fill(LearningTheme.hairline(for: visualStyle))
+          .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.05))
           .frame(height: LearningTheme.thinBorderWidth)
       }
     }

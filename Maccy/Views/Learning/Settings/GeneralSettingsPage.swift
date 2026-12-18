@@ -10,10 +10,10 @@ struct GeneralSettingsPage: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   @Default(.learningVisualStyle) private var visualStyle
+  @Default(.learningGlassUsesLightAppearance) private var glassUsesLightAppearance
+  @Default(.learningWindowSurface) private var windowSurface
+  @Default(.learningBackgroundBlur) private var backgroundBlur
   @Default(.learningBackgroundOpacity) private var backgroundOpacity
-  @Default(.learningBackgroundTintHex) private var backgroundTintHex
-  @Default(.learningGlassMaterial) private var glassMaterial
-  @Default(.learningBackgroundCustomTintEnabled) private var customTintEnabled
   @Default(.learningAccentHex) private var accentHex
   @Default(.learningCustomAccentEnabled) private var customAccentEnabled
   @Default(.silentNotificationsEnabled) private var silentNotificationsEnabled
@@ -40,91 +40,334 @@ struct GeneralSettingsPage: View {
     }
   }
 
-  // MARK: - A. 外观与界面
+  // MARK: - A. 外观与界面（明暗 / 窗口背景 / 强调色）
+
+  /// 当前外观明暗基调：玻璃取独立明暗偏好，纯色皮肤取对应浅/深皮肤。
+  private var isLightTone: Bool {
+    isGlassSurface ? glassUsesLightAppearance : visualStyle == .integratedReading
+  }
+
+  private var isGlassSurface: Bool {
+    windowSurface == .glass
+  }
 
   private var appearanceSection: some View {
     SettingsSectionCard(
-      NSLocalizedString("Appearance & Interface", comment: "")
-    ) {
-      VStack(alignment: .leading, spacing: 10) {
-        Text("Appearance Theme")
-          .font(.system(size: 13, weight: .medium))
-          .foregroundStyle(.primary)
-
-        HStack(spacing: 10) {
-          ForEach(LearningVisualStyle.allCases) { style in
-            themeCard(for: style)
-          }
+      NSLocalizedString("Appearance & Interface", comment: ""),
+      trailing: {
+        Button(NSLocalizedString("Reset to Defaults", comment: "")) {
+          resetAllAppearanceDefaults()
         }
+        .buttonStyle(LearningGlassPillButtonStyle())
+        .help(NSLocalizedString("Reset all appearance settings to their defaults.", comment: ""))
+        .accessibilityLabel(NSLocalizedString("Reset to Defaults", comment: ""))
+      }
+    ) {
+      VStack(alignment: .leading, spacing: 12) {
+        appearancePreviewBar
 
         SettingsRowDivider()
           .padding(.vertical, 2)
 
-        backgroundPersonalizationSection
+        appearanceToneBlock
+
+        SettingsRowDivider()
+          .padding(.vertical, 2)
+
+        windowBackgroundBlock
+
+        SettingsRowDivider()
+          .padding(.vertical, 2)
+
+        accentPersonalizationSection
       }
       .padding(.vertical, 8)
     }
   }
 
-  // MARK: - A.1 背景个性化（Margin 风格）
+  private func dimensionTitle(_ title: String) -> some View {
+    Text(title)
+      .font(.system(size: 13, weight: .medium))
+      .foregroundStyle(.primary)
+  }
 
-  private var backgroundPersonalizationSection: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(NSLocalizedString("Background Personalization", comment: ""))
-          .font(.system(size: 13, weight: .medium))
-          .foregroundStyle(.primary)
+  // MARK: - A.0 实时外观预览条
 
-        Spacer(minLength: 8)
+  private var appearancePreviewBar: some View {
+    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    let accent = previewAccentColor
+    let primaryText = isLightTone
+      ? Color(red: 28.0 / 255, green: 30.0 / 255, blue: 34.0 / 255)
+      : Color.white
+    let glassTintColor = isLightTone
+      ? Color.white
+      : Color(red: 96.0 / 255, green: 110.0 / 255, blue: 126.0 / 255)
+    // 玻璃表面用背景不透明度近似一层提亮/压暗的雾面覆盖，模糊度微调覆盖的柔和程度。
+    let glassOverlayOpacity = previewGlassOverlayOpacity
+    let glassBlurWeight = 0.75 + backgroundBlur * 0.25
 
-        Button(NSLocalizedString("Reset", comment: "")) {
-          resetBackgroundAppearance()
+    return HStack(spacing: 0) {
+      ZStack(alignment: .leading) {
+        previewBaseColor(sidebar: true)
+        if isGlassSurface {
+          glassTintColor.opacity(glassOverlayOpacity * 0.9 * glassBlurWeight)
         }
-        .buttonStyle(.link)
-        .font(.caption)
-        .help(NSLocalizedString("Restore default background transparency, color, and material.", comment: ""))
+        VStack(alignment: .leading, spacing: 5) {
+          HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+              .fill(accent)
+              .frame(width: 2.5, height: 9)
+            Capsule()
+              .fill(accent.opacity(isLightTone ? 0.18 : 0.22))
+              .frame(width: 40, height: 9)
+          }
+          Capsule()
+            .fill(primaryText.opacity(0.16))
+            .frame(width: 34, height: 6)
+          Capsule()
+            .fill(primaryText.opacity(0.12))
+            .frame(width: 40, height: 6)
+          Spacer(minLength: 0)
+          Capsule()
+            .fill(accent.opacity(0.28))
+            .frame(width: 28, height: 10)
+        }
+        .padding(10)
       }
+      .frame(width: 78)
+      .frame(maxHeight: .infinity)
 
-      if visualStyle != .auroraPinkGlass {
-        enableGlassNotice
+      ZStack(alignment: .leading) {
+        previewBaseColor(sidebar: false)
+        if isGlassSurface {
+          glassTintColor.opacity(glassOverlayOpacity * glassBlurWeight)
+        }
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(spacing: 6) {
+            Capsule()
+              .fill(primaryText.opacity(0.28))
+              .frame(width: 58, height: 7)
+            Spacer(minLength: 0)
+            Circle()
+              .fill(accent)
+              .frame(width: 11, height: 11)
+          }
+          RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .fill(primaryText.opacity(isLightTone ? 0.06 : 0.08))
+            .frame(height: 22)
+            .overlay(alignment: .leading) {
+              HStack(spacing: 4) {
+                Capsule()
+                  .fill(accent.opacity(0.88))
+                  .frame(width: 34, height: 8)
+                Capsule()
+                  .fill(primaryText.opacity(0.16))
+                  .frame(width: 44, height: 6)
+              }
+              .padding(.horizontal, 8)
+            }
+        }
+        .padding(10)
       }
+      .frame(maxWidth: .infinity)
+      .frame(maxHeight: .infinity)
+    }
+    .frame(height: 66)
+    .clipShape(shape)
+    .overlay(
+      shape.strokeBorder(
+        LearningTheme.nestedOverlay(for: currentStyle, alpha: 0.07),
+        lineWidth: 0.5
+      )
+    )
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(NSLocalizedString("Appearance Preview", comment: ""))
+    .accessibilityValue(previewAccessibilityValue)
+    .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: isLightTone)
+    .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: isGlassSurface)
+    .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: backgroundBlur)
+    .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: backgroundOpacity)
+  }
 
-      backgroundOpacityControl
+  private var previewAccentColor: Color {
+    let requested = customAccentEnabled ? accentHex : LearningTheme.defaultAccentHex
+    let resolved = LearningTheme.resolvedAccentHex(
+      requestedHex: requested,
+      isDarkCanvas: !isLightTone
+    )
+    return LearningTheme.color(fromHex: resolved)
+  }
 
+  private var previewGlassOverlayOpacity: Double {
+    min(max(backgroundOpacity, 0.0), 1.0) * 0.55
+  }
+
+  private var previewAccessibilityValue: String {
+    let tone = isLightTone
+      ? LearningAppearanceTone.light.displayName
+      : LearningAppearanceTone.dark.displayName
+    let surface = isGlassSurface
+      ? LearningWindowSurface.glass.displayName
+      : LearningWindowSurface.solid.displayName
+    return "\(tone) · \(surface)"
+  }
+
+  private func previewBaseColor(sidebar: Bool) -> Color {
+    // 与 Margin 中性配色一致：纯色 #252729/#303437（深）、#FCFCFD/#F4F6F8（浅）；
+    // 玻璃表面用略透的同类中性色近似模糊层下的底色。
+    switch (isGlassSurface, isLightTone) {
+    case (false, false):
+      return sidebar
+        ? Color(red: 48.0 / 255, green: 52.0 / 255, blue: 55.0 / 255)
+        : Color(red: 37.0 / 255, green: 39.0 / 255, blue: 41.0 / 255)
+    case (false, true):
+      return sidebar
+        ? Color(red: 244.0 / 255, green: 246.0 / 255, blue: 248.0 / 255)
+        : Color(red: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255)
+    case (true, false):
+      return sidebar
+        ? Color(red: 48.0 / 255, green: 52.0 / 255, blue: 55.0 / 255).opacity(0.92)
+        : Color(red: 36.0 / 255, green: 38.0 / 255, blue: 40.0 / 255).opacity(0.92)
+    case (true, true):
+      return sidebar
+        ? Color(red: 244.0 / 255, green: 246.0 / 255, blue: 248.0 / 255).opacity(0.92)
+        : Color(red: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255).opacity(0.92)
+    }
+  }
+
+  // MARK: - A.1 维度 1：明暗（Appearance Tone）
+
+  private var appearanceToneBinding: Binding<LearningAppearanceTone> {
+    Binding(
+      get: { isLightTone ? .light : .dark },
+      set: { newTone in
+        applyTone(isLight: newTone == .light)
+      }
+    )
+  }
+
+  private var appearanceToneBlock: some View {
+    HStack(alignment: .center, spacing: 12) {
+      dimensionTitle(NSLocalizedString("Appearance Tone", comment: ""))
+
+      Spacer(minLength: 8)
+
+      LearningSegmentedControl(
+        options: LearningAppearanceTone.allCases,
+        selection: appearanceToneBinding,
+        title: { $0.displayName },
+        image: { $0.systemImage }
+      )
+    }
+  }
+
+  private func applyTone(isLight: Bool) {
+    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+      glassUsesLightAppearance = isLight
+      visualStyle = isLight ? .integratedReading : .darkPink
+    }
+  }
+
+  // MARK: - A.2 维度 2：窗口背景（Margin 风格 Translucent / Solid + Blur / Opacity）
+
+  private var windowSurfaceBinding: Binding<LearningWindowSurface> {
+    Binding(
+      get: { windowSurface },
+      set: { newSurface in
+        applySurface(newSurface)
+      }
+    )
+  }
+
+  private var windowBackgroundBlock: some View {
+    VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .center, spacing: 12) {
-        Text(NSLocalizedString("Glass Material", comment: ""))
-          .font(.system(size: 12.5, weight: .medium))
-          .foregroundStyle(.primary)
+        dimensionTitle(NSLocalizedString("Window Background", comment: ""))
 
         Spacer(minLength: 8)
 
         LearningSegmentedControl(
-          options: LearningGlassMaterial.allCases,
-          selection: glassMaterialSelectionBinding,
-          title: glassMaterialTitle
+          options: LearningWindowSurface.allCases,
+          selection: windowSurfaceBinding,
+          title: { $0.displayName },
+          image: { $0.systemImage }
         )
       }
 
-      backgroundTintControl
-
-      SettingsRowDivider()
-        .padding(.vertical, 2)
-
-      accentPersonalizationSection
+      backgroundBlurControl
+      backgroundOpacityControl
     }
-    .padding(.top, 2)
-    .padding(.bottom, 2)
   }
 
-  // MARK: - A.2 主题强调色（Margin 语义色板）
+  private func applySurface(_ surface: LearningWindowSurface) {
+    let lightTone = isLightTone
+    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+      windowSurface = surface
+      if surface == .glass {
+        // 遗留玻璃皮肤归一化为对应的纯色皮肤，保留当前明暗基调。
+        if visualStyle == .auroraPinkGlass {
+          visualStyle = lightTone ? .integratedReading : .darkPink
+        }
+        glassUsesLightAppearance = lightTone
+      } else {
+        visualStyle = lightTone ? .integratedReading : .darkPink
+      }
+    }
+  }
+
+  private var backgroundBlurControl: some View {
+    let percentage = Int((backgroundBlur * 100).rounded())
+    return VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 8) {
+        Text(NSLocalizedString("Background Blur", comment: ""))
+          .font(.system(size: 12.5, weight: .medium))
+          .foregroundStyle(isGlassSurface ? .primary : .secondary)
+
+        Spacer(minLength: 8)
+
+        Text("\(percentage)%")
+          .font(.system(size: 12, weight: .semibold).monospacedDigit())
+          .foregroundStyle(isGlassSurface ? .secondary : .tertiary)
+      }
+
+      Slider(value: $backgroundBlur, in: 0...1)
+        .controlSize(.small)
+        .disabled(!isGlassSurface)
+        .opacity(isGlassSurface ? 1.0 : 0.55)
+        .accessibilityLabel(Text(NSLocalizedString("Background Blur", comment: "")))
+        .accessibilityValue(Text("\(percentage)%"))
+    }
+  }
+
+  private var backgroundOpacityControl: some View {
+    let percentage = Int((backgroundOpacity * 100).rounded())
+    return VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 8) {
+        Text(NSLocalizedString("Background Opacity", comment: ""))
+          .font(.system(size: 12.5, weight: .medium))
+          .foregroundStyle(isGlassSurface ? .primary : .secondary)
+
+        Spacer(minLength: 8)
+
+        Text("\(percentage)%")
+          .font(.system(size: 12, weight: .semibold).monospacedDigit())
+          .foregroundStyle(isGlassSurface ? .secondary : .tertiary)
+      }
+
+      Slider(value: $backgroundOpacity, in: 0...1)
+        .controlSize(.small)
+        .disabled(!isGlassSurface)
+        .opacity(isGlassSurface ? 1.0 : 0.55)
+        .accessibilityLabel(Text(NSLocalizedString("Background Opacity", comment: "")))
+        .accessibilityValue(Text("\(percentage)%"))
+    }
+  }
 
   private var accentPersonalizationSection: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .center, spacing: 12) {
         VStack(alignment: .leading, spacing: 2.5) {
-          Text(NSLocalizedString("Theme Accent", comment: ""))
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(.primary)
+          dimensionTitle(NSLocalizedString("Theme Accent", comment: ""))
           Text(NSLocalizedString("Automatically matches a high-contrast variant for dark and light themes.", comment: ""))
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -156,13 +399,14 @@ struct GeneralSettingsPage: View {
   }
 
   private func accentPresetSwatchButton(for swatch: LearningTheme.AccentPresetSwatch) -> some View {
-    let resolvedHex = currentStyle.isDarkCanvas ? swatch.darkHex : swatch.lightHex
+    let isLightBackdrop = isLightTone
+    let resolvedHex = isLightBackdrop ? swatch.lightHex : swatch.darkHex
     let isSelected = customAccentEnabled
       && LearningTheme.resolvedAccentHex(
         requestedHex: accentHex,
-        isDarkCanvas: currentStyle.isDarkCanvas
+        isDarkCanvas: !isLightBackdrop
       ).caseInsensitiveCompare(resolvedHex) == .orderedSame
-    let accent = LearningTheme.primaryAccent(for: currentStyle)
+    let accent = previewAccentColor
     let label = NSLocalizedString(swatch.nameKey, comment: "")
 
     return Button {
@@ -218,7 +462,7 @@ struct GeneralSettingsPage: View {
       get: {
         let resolved = LearningTheme.resolvedAccentHex(
           requestedHex: accentHex,
-          isDarkCanvas: currentStyle.isDarkCanvas
+          isDarkCanvas: !isLightTone
         )
         return LearningTheme.color(fromHex: resolved)
       },
@@ -229,285 +473,15 @@ struct GeneralSettingsPage: View {
     )
   }
 
-  private var enableGlassNotice: some View {
-    let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-    return HStack(alignment: .center, spacing: 8) {
-      Image(systemName: "sparkles")
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(LearningTheme.primaryAccent(for: currentStyle))
-
-      Text(NSLocalizedString("Background effects are visible in Frosted Glass. Adjusting them will switch to that theme automatically.", comment: ""))
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-
-      Spacer(minLength: 8)
-
-      Button(NSLocalizedString("Enable Transparency", comment: "")) {
-        activateGlassIfNeeded()
-      }
-      .buttonStyle(LearningGlassPillButtonStyle())
-    }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 7)
-    .background(shape.fill(LearningTheme.nestedSurfaceFill(for: currentStyle)))
-    .overlay(
-      shape.strokeBorder(
-        LearningTheme.nestedSurfaceBorder(for: currentStyle),
-        lineWidth: 0.75
-      )
-    )
-  }
-
-  private var backgroundOpacityControl: some View {
-    let percentage = Int((backgroundOpacity * 100).rounded())
-    return VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 8) {
-        Text(NSLocalizedString("Background Opacity", comment: ""))
-          .font(.system(size: 12.5, weight: .medium))
-          .foregroundStyle(.primary)
-
-        Spacer(minLength: 8)
-
-        Text("\(percentage)%")
-          .font(.system(size: 12, weight: .semibold).monospacedDigit())
-          .foregroundStyle(.secondary)
-      }
-
-      Slider(
-        value: $backgroundOpacity,
-        in: 0.08...0.92,
-        onEditingChanged: { isEditing in
-          if isEditing {
-            activateGlassIfNeeded()
-          }
-        }
-      )
-      .controlSize(.small)
-      .accessibilityLabel(Text(NSLocalizedString("Background Opacity", comment: "")))
-      .accessibilityValue(Text("\(percentage)%"))
-    }
-  }
-
-  private var backgroundTintControl: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(alignment: .center, spacing: 12) {
-        Text(NSLocalizedString("Background Color", comment: ""))
-          .font(.system(size: 12.5, weight: .medium))
-          .foregroundStyle(.primary)
-
-        Spacer(minLength: 8)
-
-        ColorPicker(
-          "",
-          selection: backgroundTintColorBinding,
-          supportsOpacity: false
-        )
-        .labelsHidden()
-        .help(NSLocalizedString("Custom Color", comment: ""))
-        .accessibilityLabel(Text(NSLocalizedString("Custom Color", comment: "")))
-      }
-
-      LazyVGrid(
-        columns: Array(repeating: GridItem(.fixed(28), spacing: 10), count: 8),
-        alignment: .leading,
-        spacing: 10
-      ) {
-        ForEach(LearningTheme.backgroundPresetSwatches, id: \.id) { swatch in
-          backgroundPresetSwatchButton(for: swatch)
-        }
-      }
-    }
-  }
-
-  private func backgroundPresetSwatchButton(for swatch: LearningTheme.BackgroundPresetSwatch) -> some View {
-    let isSelected = customTintEnabled
-      && backgroundTintHex.caseInsensitiveCompare(swatch.hex) == .orderedSame
-    let accent = LearningTheme.primaryAccent(for: currentStyle)
-    let label = NSLocalizedString(swatch.nameKey, comment: "")
-
-    return Button {
-      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
-        backgroundTintHex = swatch.hex
-        customTintEnabled = true
-        activateGlassIfNeeded()
-      }
-    } label: {
-      Circle()
-        .fill(LearningTheme.color(fromHex: swatch.hex))
-        .frame(width: 20, height: 20)
-        .overlay(
-          Circle()
-            .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5)
-        )
-        .padding(3)
-        .background {
-          if isSelected {
-            Circle().fill(LearningTheme.accentBadgeFill(for: currentStyle))
-          }
-        }
-        .overlay(
-          Circle()
-            .strokeBorder(
-              isSelected ? accent : LearningTheme.hairline(for: currentStyle, elevated: true),
-              lineWidth: isSelected ? 2 : 0.75
-            )
-        )
-        .contentShape(Circle())
-    }
-    .buttonStyle(.plain)
-    .help(label)
-    .accessibilityLabel(label)
-    .accessibilityAddTraits(isSelected ? .isSelected : [])
-  }
-
-  private var glassMaterialSelectionBinding: Binding<LearningGlassMaterial> {
-    Binding(
-      get: { glassMaterial },
-      set: { newMaterial in
-        withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
-          glassMaterial = newMaterial
-          activateGlassIfNeeded()
-        }
-      }
-    )
-  }
-
-  private func glassMaterialTitle(_ material: LearningGlassMaterial) -> String {
-    switch material {
-    case .subtle:
-      return NSLocalizedString("Subtle", comment: "")
-    case .frosted:
-      return NSLocalizedString("Frosted", comment: "")
-    case .clear:
-      return NSLocalizedString("Clear", comment: "")
-    }
-  }
-
-  private var backgroundTintColorBinding: Binding<Color> {
-    Binding(
-      get: { LearningTheme.color(fromHex: backgroundTintHex) },
-      set: { newColor in
-        backgroundTintHex = LearningTheme.hexString(from: newColor)
-        customTintEnabled = true
-        activateGlassIfNeeded()
-      }
-    )
-  }
-
-  private func activateGlassIfNeeded() {
-    guard visualStyle != .auroraPinkGlass else { return }
+  private func resetAllAppearanceDefaults() {
     withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
-      visualStyle = .auroraPinkGlass
-    }
-  }
-
-  private func resetBackgroundAppearance() {
-    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+      visualStyle = .darkPink
+      glassUsesLightAppearance = false
+      windowSurface = .glass
+      backgroundBlur = LearningTheme.defaultBackgroundBlur
       backgroundOpacity = LearningTheme.defaultBackgroundOpacity
-      backgroundTintHex = LearningTheme.defaultBackgroundTintHex
-      customTintEnabled = false
-      glassMaterial = Defaults.Keys.learningGlassMaterial.defaultValue
       accentHex = LearningTheme.defaultAccentHex
       customAccentEnabled = false
-    }
-  }
-
-  private func themeCard(for style: LearningVisualStyle) -> some View {
-    let isSelected = visualStyle == style
-    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-    let accent = LearningTheme.primaryAccent(for: style)
-
-    return Button {
-      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
-        visualStyle = style
-      }
-    } label: {
-      themeSwatch(for: style)
-        .frame(height: 46)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-          RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(LearningTheme.hairline(for: style, elevated: isSelected), lineWidth: 0.75)
-        )
-        .overlay(alignment: .topTrailing) {
-          if isSelected {
-            Image(systemName: "checkmark.circle.fill")
-              .font(.system(size: 13))
-              .foregroundStyle(accent)
-              .shadow(radius: 1)
-              .padding(5)
-          }
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-          shape.fill(
-            isSelected
-              ? LearningTheme.accentBadgeFill(for: currentStyle)
-              : LearningTheme.nestedSurfaceFill(for: currentStyle)
-          )
-        )
-        .overlay(
-          shape.strokeBorder(
-            isSelected
-              ? accent.opacity(0.65)
-              : LearningTheme.nestedSurfaceBorder(for: currentStyle),
-            lineWidth: isSelected ? 1.25 : 0.75
-          )
-        )
-        .contentShape(shape)
-    }
-    .buttonStyle(.plain)
-    .help(style.displayName)
-    .accessibilityLabel(style.displayName)
-  }
-
-  @ViewBuilder
-  private func themeSwatch(for style: LearningVisualStyle) -> some View {
-    switch style {
-    case .darkPink:
-      HStack(spacing: 0) {
-        Color(red: 48.0 / 255, green: 52.0 / 255, blue: 55.0 / 255).frame(width: 26)
-        ZStack(alignment: .bottomTrailing) {
-          Color(red: 36.0 / 255, green: 38.0 / 255, blue: 40.0 / 255)
-          Circle()
-            .fill(LearningTheme.darkAccent.opacity(0.9))
-            .frame(width: 10, height: 10)
-            .padding(6)
-        }
-      }
-    case .auroraPinkGlass:
-      ZStack(alignment: .bottomTrailing) {
-        LinearGradient(
-          colors: [
-            Color(red: 0.14, green: 0.15, blue: 0.17),
-            Color(red: 0.19, green: 0.21, blue: 0.23),
-            Color(red: 0.12, green: 0.13, blue: 0.15)
-          ],
-          startPoint: .topLeading,
-          endPoint: .bottomTrailing
-        )
-        RoundedRectangle(cornerRadius: 4, style: .continuous)
-          .fill(Color.white.opacity(0.14))
-          .overlay(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-              .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
-          )
-          .frame(width: 34, height: 14)
-          .padding(6)
-      }
-    case .integratedReading:
-      HStack(spacing: 0) {
-        Color(red: 244.0 / 255, green: 246.0 / 255, blue: 248.0 / 255).frame(width: 26)
-        ZStack(alignment: .bottomTrailing) {
-          Color(red: 252.0 / 255, green: 252.0 / 255, blue: 253.0 / 255)
-          Circle()
-            .fill(LearningTheme.deepJade.opacity(0.9))
-            .frame(width: 10, height: 10)
-            .padding(6)
-        }
-      }
     }
   }
 

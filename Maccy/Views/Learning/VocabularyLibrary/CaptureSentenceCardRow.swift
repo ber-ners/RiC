@@ -137,7 +137,7 @@ struct CaptureSentenceCardRow: View {
               )
               .overlay(
                 RoundedRectangle(cornerRadius: LearningTheme.microCornerRadius, style: .continuous)
-                  .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+                  .strokeBorder(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.055), lineWidth: LearningTheme.thinBorderWidth)
               )
           }
           .buttonStyle(MarginPressButtonStyle())
