@@ -71,6 +71,46 @@ enum LearningMotion {
   static func resolve(_ animation: Animation, reduceMotion: Bool) -> Animation? {
     reduceMotion ? nil : animation
   }
+
+  // MARK: Reduce-Motion Aware Transitions
+
+  /// 过渡缩放倍率：开启「减弱动态效果」时退化为 1（仅保留透明度变化）。
+  static func transitionScale(_ scale: CGFloat, reduceMotion: Bool) -> CGFloat {
+    reduceMotion ? 1 : scale
+  }
+
+  /// 过渡垂直位移：开启「减弱动态效果」时退化为 0（仅保留透明度变化）。
+  static func transitionOffsetY(_ offsetY: CGFloat, reduceMotion: Bool) -> CGFloat {
+    reduceMotion ? 0 : offsetY
+  }
+
+  /// 组合默认缩放 + 透明度过渡；开启「减弱动态效果」时退化为纯透明度过渡。
+  static func scaleFadeTransition(reduceMotion: Bool) -> AnyTransition {
+    reduceMotion ? .opacity : AnyTransition.scale.combined(with: .opacity)
+  }
+
+  /// 组合指定倍率缩放 + 透明度过渡；开启「减弱动态效果」时退化为纯透明度过渡。
+  static func scaleFadeTransition(
+    scale: CGFloat,
+    anchor: UnitPoint = .center,
+    reduceMotion: Bool
+  ) -> AnyTransition {
+    let resolved = transitionScale(scale, reduceMotion: reduceMotion)
+    if resolved == 1 { return .opacity }
+    return .opacity.combined(with: .scale(scale: resolved, anchor: anchor))
+  }
+
+  /// 组合垂直位移 + 透明度过渡；开启「减弱动态效果」时退化为纯透明度过渡。
+  static func offsetFadeTransition(offsetY: CGFloat, reduceMotion: Bool) -> AnyTransition {
+    let resolved = transitionOffsetY(offsetY, reduceMotion: reduceMotion)
+    if resolved == 0 { return .opacity }
+    return .opacity.combined(with: .offset(y: resolved))
+  }
+
+  /// 组合边缘滑入 + 透明度过渡；开启「减弱动态效果」时退化为纯透明度过渡。
+  static func edgeFadeTransition(edge: Edge, reduceMotion: Bool) -> AnyTransition {
+    reduceMotion ? .opacity : AnyTransition.opacity.combined(with: .move(edge: edge))
+  }
 }
 
 // MARK: - Unified Typography Scale
@@ -981,17 +1021,15 @@ enum LearningTheme {
     )
   }
 
-  /// 左侧导航栏背景色：玻璃材质保留克制的微明度差着层（与内容画布区分），纯色材质用 Margin 实心侧栏色。
+  /// 左侧导航栏背景色：整窗共用唯一画布（玻璃透明透出根部模糊与色调层，纯色与主画布同色）。
   @MainActor
   static func sidebarBackground(for style: LearningVisualStyle) -> Color {
     guard isGlassSurface else {
       return prefersLightBackdropText(for: style)
-        ? solidSidebarBackground(isDark: false)
-        : solidSidebarBackground(isDark: true)
+        ? solidCanvasBackground(isDark: false)
+        : solidCanvasBackground(isDark: true)
     }
-    return prefersLightBackdropText(for: style)
-      ? Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(0.028)
-      : Color.white.opacity(0.032)
+    return .clear
   }
 
   /// 左侧导航栏与主内容区之间的分割线色（无边框画布：极弱，仅保留最轻微分界）。
@@ -1010,11 +1048,6 @@ enum LearningTheme {
   /// 主题主强调色：优先使用用户自定义强调色；默认深色/玻璃共用 teal，浅色使用深青。
   static func primaryAccent(for style: LearningVisualStyle) -> Color {
     resolvedAccentColor(for: style)
-  }
-
-  /// 左侧导航栏选中项的左侧竖向指示条颜色。
-  static func sidebarAccentBar(for style: LearningVisualStyle) -> Color {
-    primaryAccent(for: style)
   }
 
   /// 左侧导航栏选中项背景色（无边框画布：玻璃模式保留低饱和主题色填充与细描边层次）。
@@ -1148,7 +1181,10 @@ enum LearningTheme {
     let surface = Defaults[.learningWindowSurface]
     _ = LearningAppearanceStore.shared.revision
     if !hasOpaqueSurface(surface) {
-      return sidebarBackground(for: Defaults[.learningVisualStyle])
+      let style = Defaults[.learningVisualStyle]
+      return prefersLightBackdropText(for: style)
+        ? Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255).opacity(0.028)
+        : Color.white.opacity(0.032)
     }
     return sidebarBackground(for: Defaults[.learningVisualStyle])
   }
@@ -1364,11 +1400,39 @@ enum LearningTheme {
     primaryAccent(for: style).opacity(isHovered ? 1.0 : 0.92)
   }
 
-  /// 主 CTA 按钮文字前景色。
+  /// 主 CTA 按钮文字前景色：按当前有效强调色填充的线性相对亮度自动选择高对比黑/白。
   static func primaryCTAForeground(for style: LearningVisualStyle) -> Color {
-    prefersLightBackdropText(for: style)
-      ? Color.white
-      : Color(red: 10.0 / 255, green: 18.0 / 255, blue: 20.0 / 255)
+    let fallbackHex = prefersLightBackdropText(for: style) ? "#2F7F8C" : defaultAccentHex
+    let requestedHex = activeAccentHex(for: style) ?? fallbackHex
+    let validHex = parsedRGBA(fromHex: requestedHex) != nil ? requestedHex : fallbackHex
+    return primaryCTAForeground(forAccentHex: validHex)
+  }
+
+  /// 按给定强调色 hex 选择主 CTA 前景：浅亮填充用深墨文字，深色填充用白字。
+  nonisolated static func primaryCTAForeground(forAccentHex hex: String) -> Color {
+    prefersDarkForeground(onHex: hex)
+      ? Color(red: 10.0 / 255, green: 18.0 / 255, blue: 20.0 / 255)
+      : Color.white
+  }
+
+  /// WCAG 2.x sRGB 线性化相对亮度（0...1）；格式无效时返回 fallback。
+  nonisolated static func linearRelativeLuminance(ofHex hex: String, fallback: Double = 0.1) -> Double {
+    guard let rgba = parsedRGBA(fromHex: hex) else { return fallback }
+    func linearize(_ channel: Double) -> Double {
+      channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * linearize(rgba.r)
+      + 0.7152 * linearize(rgba.g)
+      + 0.0722 * linearize(rgba.b)
+  }
+
+  /// 比较白色与深墨在给定背景上的对比度，返回是否应使用深色文字。
+  nonisolated static func prefersDarkForeground(onHex backgroundHex: String) -> Bool {
+    let backgroundLuminance = linearRelativeLuminance(ofHex: backgroundHex)
+    let whiteContrast = 1.05 / (backgroundLuminance + 0.05)
+    let darkInkLuminance = linearRelativeLuminance(ofHex: "#0A1214")
+    let darkContrast = (backgroundLuminance + 0.05) / (darkInkLuminance + 0.05)
+    return darkContrast >= whiteContrast
   }
 
   /// 三态自适应热力图色阶（0...4，Margin 同色相递进）。

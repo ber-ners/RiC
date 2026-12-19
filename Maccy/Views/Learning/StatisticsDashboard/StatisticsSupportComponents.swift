@@ -4,29 +4,76 @@ import SwiftUI
 
 struct ActivityCalendarLayout: Layout {
   let weekCount: Int
+  /// 可用高度约束（含月份标签行与所有日格行）；nil 表示仅按宽度自适应。
+  var maxHeight: CGFloat? = nil
 
-  let weekdayWidth: CGFloat = 26
-  let weekdayGap: CGFloat = 9
-  let monthHeight: CGFloat = 18
-  let dayGap: CGFloat = 4
+  let weekdayWidth: CGFloat = 24
+  let weekdayGap: CGFloat = 8
+  let monthHeight: CGFloat = 16
+  let maxCell: CGFloat = 24
 
   var gridInset: CGFloat { weekdayWidth + weekdayGap }
 
-  func cellSize(for width: CGFloat) -> CGFloat {
+  /// 日格间距随格子缩放，最小 2pt，避免小尺寸下过于稀疏。
+  func dayGap(for cell: CGFloat) -> CGFloat {
+    max(2, cell * 0.18)
+  }
+
+  private func requiredWidth(for cell: CGFloat) -> CGFloat {
     let columnCount = max(1, weekCount)
-    let gaps = CGFloat(columnCount - 1) * dayGap
-    return min(24, max(0, (width - gridInset - gaps) / CGFloat(columnCount)))
+    let gap = dayGap(for: cell)
+    return gridInset + CGFloat(columnCount) * cell + CGFloat(max(0, columnCount - 1)) * gap
+  }
+
+  private func requiredHeight(for cell: CGFloat) -> CGFloat {
+    let gap = dayGap(for: cell)
+    return monthHeight + 7 * cell + 6 * gap
+  }
+
+  func cellSize(for width: CGFloat) -> CGFloat {
+    cellSize(for: width, availableHeight: maxHeight)
+  }
+
+  /// 同时受宽度与高度约束的最大单元格边长。
+  func cellSize(for width: CGFloat, availableHeight: CGFloat?) -> CGFloat {
+    let width = max(0, width)
+    let heightLimit = availableHeight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+
+    func fits(_ cell: CGFloat) -> Bool {
+      guard requiredWidth(for: cell) <= width + 0.01 else { return false }
+      if let heightLimit, requiredHeight(for: cell) > heightLimit + 0.01 { return false }
+      return true
+    }
+
+    // 单调约束：二分求 0...maxCell 内最大可用格子。
+    var low: CGFloat = 0
+    var high: CGFloat = maxCell
+    if fits(high) { return high }
+    for _ in 0..<18 {
+      let mid = (low + high) / 2
+      if fits(mid) {
+        low = mid
+      } else {
+        high = mid
+      }
+    }
+    return low
   }
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let idealWidth = gridInset + CGFloat(max(1, weekCount)) * 18 + CGFloat(max(0, weekCount - 1)) * dayGap
+    let idealCell: CGFloat = 18
+    let idealWidth = requiredWidth(for: idealCell)
     let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? idealWidth
-    return CGSize(width: width, height: monthHeight + 7 * cellSize(for: width) + 6 * dayGap)
+    let heightLimit = proposal.height.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? maxHeight
+    let cell = cellSize(for: width, availableHeight: heightLimit)
+    return CGSize(width: width, height: requiredHeight(for: cell))
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    let cell = cellSize(for: bounds.width)
-    let rowStep = cell + dayGap
+    let availableHeight = bounds.height > 0 ? bounds.height : maxHeight
+    let cell = cellSize(for: bounds.width, availableHeight: availableHeight)
+    let gap = dayGap(for: cell)
+    let rowStep = cell + gap
     let columnStep = max(rowStep, (bounds.width - gridInset - cell) / CGFloat(max(1, weekCount - 1)))
 
     for subview in subviews {

@@ -29,6 +29,7 @@ struct GeneralSettingsPage: View {
   @Default(.learningBackgroundCustomTintEnabled) private var customTintEnabled
   @Default(.learningAccentHex) private var accentHex
   @Default(.learningCustomAccentEnabled) private var customAccentEnabled
+  @Default(.sidebarBottomWidgets) private var sidebarBottomWidgets
   @Default(.silentNotificationsEnabled) private var silentNotificationsEnabled
   @Default(.captureSoundEnabled) private var captureSoundEnabled
 
@@ -43,6 +44,7 @@ struct GeneralSettingsPage: View {
         appearanceSection
         shortcutsSection
         systemIntegrationSection
+        cliSection
         notificationsSection
         updateSection
       case .appearance:
@@ -51,6 +53,7 @@ struct GeneralSettingsPage: View {
         shortcutsSection
       case .integrations:
         systemIntegrationSection
+        cliSection
         notificationsSection
       case .about:
         updateSection
@@ -105,9 +108,65 @@ struct GeneralSettingsPage: View {
           .padding(.vertical, 2)
 
         accentPersonalizationSection
+
+        SettingsRowDivider()
+          .padding(.vertical, 2)
+
+        sidebarBottomWidgetBlock
       }
       .padding(.vertical, 8)
     }
+  }
+
+  private var sidebarBottomWidgetBlock: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: 2.5) {
+        Text(NSLocalizedString("Sidebar Bottom Widget", comment: ""))
+          .font(LearningFont.pt13Medium)
+          .foregroundStyle(LearningTheme.primaryText(for: currentStyle))
+        Text(
+          NSLocalizedString(
+            "Choose which cards appear at the bottom of the main window sidebar; changes apply immediately. The daily minute goal can be adjusted in Review Plan.",
+            comment: ""
+          )
+        )
+          .font(.caption)
+          .foregroundStyle(LearningTheme.secondaryText(for: currentStyle))
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      LazyVGrid(
+        columns: [GridItem(.adaptive(minimum: 170), spacing: 12, alignment: .leading)],
+        alignment: .leading,
+        spacing: 8
+      ) {
+        ForEach(SidebarBottomWidget.allCases) { widget in
+          Toggle(isOn: sidebarBottomWidgetBinding(for: widget)) {
+            Label(widget.displayName, systemImage: widget.systemImage)
+              .font(LearningFont.pt12p5Medium)
+              .foregroundStyle(LearningTheme.primaryText(for: currentStyle))
+          }
+          .toggleStyle(.checkbox)
+          .accessibilityIdentifier("sidebar-bottom-widget-\(widget.rawValue)")
+        }
+      }
+    }
+    .padding(.vertical, 4)
+  }
+
+  /// 多选绑定：勾选/取消后按固定顺序规范化保存；侧栏卡片本身通过 `.animation(value:)` 按 `reduceMotion` 驱动重排。
+  private func sidebarBottomWidgetBinding(for widget: SidebarBottomWidget) -> Binding<Bool> {
+    Binding(
+      get: { sidebarBottomWidgets.contains(widget) },
+      set: { isOn in
+        var next = sidebarBottomWidgets
+        if isOn {
+          if !next.contains(widget) { next.append(widget) }
+        } else {
+          next.removeAll { $0 == widget }
+        }
+        sidebarBottomWidgets = SidebarBottomWidget.normalized(next)
+      }
+    )
   }
 
   private func dimensionTitle(_ title: String) -> some View {
@@ -238,15 +297,11 @@ struct GeneralSettingsPage: View {
     return isGlassSurface ? "\(tone) · \(surface) · \(depth)%" : "\(tone) · \(surface)"
   }
 
-  /// 纯色模式的预览底色；玻璃模式只显示分层壁纸，不再叠加中性灰实底。
+  /// 纯色模式的预览底色：侧栏与主画布同源，均使用 Margin 纯色画布色。
   private func previewBaseColor(sidebar: Bool) -> Color {
-    if isLightTone {
-      return sidebar
-        ? LearningTheme.solidSidebarBackground(isDark: false)
-        : LearningTheme.solidCanvasBackground(isDark: false)
-    }
-    return sidebar
-      ? LearningTheme.solidSidebarBackground(isDark: true)
+    _ = sidebar
+    return isLightTone
+      ? LearningTheme.solidCanvasBackground(isDark: false)
       : LearningTheme.solidCanvasBackground(isDark: true)
   }
 
@@ -514,6 +569,7 @@ struct GeneralSettingsPage: View {
       customTintEnabled = false
       accentHex = LearningTheme.defaultAccentHex
       customAccentEnabled = false
+      sidebarBottomWidgets = [.dailyStudyGoal]
     }
   }
 
@@ -613,6 +669,12 @@ struct GeneralSettingsPage: View {
           .controlSize(.small)
       }
     }
+  }
+
+  // MARK: - C.2 命令行工具（ric CLI）
+
+  private var cliSection: some View {
+    CLISettingsSection()
   }
 
   // MARK: - D. 通知与反馈

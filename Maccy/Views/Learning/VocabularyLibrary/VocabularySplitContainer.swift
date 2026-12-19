@@ -61,15 +61,15 @@ struct SplitColumnDivider: View {
     if isHovering {
       return LearningTheme.sectionAccent(for: visualStyle).opacity(0.20)
     }
-    // 默认几乎不可见，仅保留极微弱过渡提示，由两栏背景明度差完成分区。
-    return LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035)
+    // 非悬停/拖拽时仅保留 0.5pt 画布细线分结构，悬停/拖拽时略微强调。
+    return LearningTheme.columnSeparatorColor(for: visualStyle)
   }
 
   var body: some View {
     ZStack {
       Rectangle()
         .fill(dividerColor)
-        .frame(width: 1)
+        .frame(width: (isHovering || dragStartWidth != nil) ? 1 : 0.5)
         .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovering)
         .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: dragStartWidth != nil)
     }

@@ -25,7 +25,7 @@ struct AccentAudioControlsView: View {
         let isPreferred = speech.preferredAccent == accent
         let isHovered = hoveredAccent == accent
         Button {
-          speech.preferredAccent = accent
+          speech.setPreferredAccent(accent)
           speech.toggleSpeak(
             word,
             accent: accent,
@@ -37,6 +37,7 @@ struct AccentAudioControlsView: View {
             Image(systemName: playing ? "stop.fill" : "speaker.wave.2.fill")
               .font(LearningFont.pt10Semibold)
               .symbolEffect(.variableColor.iterative, isActive: playing)
+              .symbolEffectsRemoved(reduceMotion)
             Text(accent.shortLabel)
               .font(.caption.weight(.semibold))
           }

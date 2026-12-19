@@ -174,11 +174,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     guard popover == nil else { return }
     let panel = NSPopover()
     panel.behavior = .transient
-    panel.animates = true
+    panel.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     panel.delegate = self
     let appearance = Self.windowAppearance()
     panel.appearance = appearance
-    panel.contentViewController = NSHostingController(
+    let hostingController = NSHostingController(
       rootView: MenuBarPopoverView(
         onOpenMainWindow: { [weak self] in
           self?.popover?.performClose(nil)
@@ -205,6 +205,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
       )
     )
+    // 让 NSPopover 跟随 SwiftUI 内容的理想高度自动伸缩：顶栏 / 可滚动列表区
+    // （最近捕获最多 25 条）/ 底栏三段式布局，高度随内容变化，不再依赖固定尺寸的宿主视图。
+    hostingController.sizingOptions = [.preferredContentSize]
+    panel.contentViewController = hostingController
     // 必须在 contentViewController 赋值之后配置窗口：此时 view.window 才存在。
     // 磨砂玻璃皮肤透出背后模糊，纯色皮肤保持不透明避免闪白。
     if let window = panel.contentViewController?.view.window {
@@ -316,6 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     if popover.isShown {
       popover.performClose(nil)
     } else {
+      popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
       popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
       popover.contentViewController?.view.window?.makeKey()
     }

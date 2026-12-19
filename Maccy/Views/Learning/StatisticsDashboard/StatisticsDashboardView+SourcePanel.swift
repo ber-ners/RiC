@@ -24,12 +24,12 @@ extension StatisticsDashboardView {
     let rangeID = "\(periodStart.timeIntervalSinceReferenceDate)-\(periodEnd.timeIntervalSinceReferenceDate)"
     let loadStateID = "\(rangeID)-\(loadedSourceRange == periodRange ? "loaded" : "loading")"
 
-    return elevatedCard(padding: 16) {
-      VStack(alignment: .leading, spacing: 14) {
+    return elevatedCard(padding: 12) {
+      VStack(alignment: .leading, spacing: 8) {
         HStack(alignment: .top, spacing: 8) {
-          VStack(alignment: .leading, spacing: 3) {
+          VStack(alignment: .leading, spacing: 1) {
             Text(NSLocalizedString("Sources & Lexicons", comment: ""))
-              .font(.headline)
+              .font(LearningFont.sectionTitle)
               .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
               .lineLimit(1)
             Text(String(format: NSLocalizedString("Matched %@ · Full sentences %@", comment: ""), String(describing: Self.formatPercent(insights.matchRate)), String(describing: Self.formatPercent(insights.fullSentenceCaptureRate))))
@@ -44,35 +44,32 @@ extension StatisticsDashboardView {
             .lineLimit(1)
         }
 
-        ZStack(alignment: .topLeading) {
-          if loadedSourceRange != periodRange {
-            ProgressView()
-              .controlSize(.small)
-              .frame(maxWidth: .infinity, minHeight: 110)
-              .accessibilityLabel(NSLocalizedString("Loading Study Statistics", comment: ""))
-          } else {
-            sourceInsightsContent(insights: insights)
-              .fixedSize(horizontal: false, vertical: true)
-          }
+        if loadedSourceRange != periodRange {
+          ProgressView()
+            .controlSize(.small)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityLabel(NSLocalizedString("Loading Study Statistics", comment: ""))
+        } else {
+          sourceInsightsContent(insights: insights)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: loadStateID)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .animation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion), value: loadStateID)
     }
   }
 
   @ViewBuilder
   func sourceInsightsContent(insights: SourceAndTagInsights) -> some View {
-    VStack(alignment: .leading, spacing: 14) {
+    VStack(alignment: .leading, spacing: 6) {
       if insights.topSourceApps.isEmpty {
         Text(String(format: NSLocalizedString("%@No captured sources", comment: ""), ""))
           .font(.caption)
           .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-          .frame(maxWidth: .infinity, minHeight: 110, alignment: .center)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
       } else {
         let palette = Self.sourcePalette(for: visualStyle)
-        let apps = insights.topSourceApps
+        let apps = Array(insights.topSourceApps.prefix(6))
         let totalCount = max(1, apps.reduce(0) { $0 + $1.count })
 
         // 横向分段分布条：按应用占比切分，圆角细条 + 极细间隙。
@@ -95,44 +92,42 @@ extension StatisticsDashboardView {
           }
           .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(height: 10)
+        .frame(height: 8)
         .clipShape(Capsule())
         .accessibilityHidden(true)
 
-        // 两列列表：应用图标 + 名称 + 数量与占比。
+        // 两列列表：应用图标 + 名称与数量同行，最多展示前 6 项。
         LazyVGrid(
           columns: [
-            GridItem(.flexible(minimum: 110), spacing: 12, alignment: .leading),
-            GridItem(.flexible(minimum: 110), spacing: 12, alignment: .leading)
+            GridItem(.flexible(minimum: 96), spacing: 10, alignment: .leading),
+            GridItem(.flexible(minimum: 96), spacing: 10, alignment: .leading)
           ],
           alignment: .leading,
-          spacing: 8
+          spacing: 6
         ) {
           ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
             let tint = palette[index % palette.count]
-            HStack(alignment: .center, spacing: 7) {
+            HStack(alignment: .center, spacing: 6) {
               SourceAppIconView(
                 bundleId: app.bundleId,
                 appName: app.name,
-                size: 16,
+                size: 15,
                 fallbackTint: tint
               )
-              VStack(alignment: .leading, spacing: 1) {
-                Text(app.name)
-                  .font(.caption.weight(.medium))
-                  .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
-                  .lineLimit(1)
-                  .truncationMode(.tail)
-                Text("\(app.count) · \(Self.formatPercent(app.ratio))")
-                  .font(.caption2.monospacedDigit())
-                  .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-                  .lineLimit(1)
-              }
-              Spacer(minLength: 0)
+              Text(app.name)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+                .lineLimit(1)
+                .truncationMode(.tail)
+              Spacer(minLength: 2)
+              Text("\(app.count) · \(Self.formatPercent(app.ratio))")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+                .lineLimit(1)
             }
           }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
       }
 
       if !insights.topLexiconTags.isEmpty {
@@ -140,16 +135,19 @@ extension StatisticsDashboardView {
           .fill(LearningTheme.hairline(for: visualStyle))
           .frame(height: 0.75)
 
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
           Text(NSLocalizedString("Lexicon Tag", comment: ""))
             .font(.caption.weight(.semibold))
             .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+            .lineLimit(1)
 
-          WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
-            ForEach(Array(insights.topLexiconTags.enumerated()), id: \.element.id) { index, tag in
+          WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 4) {
+            ForEach(Array(insights.topLexiconTags.prefix(6).enumerated()), id: \.element.id) { index, tag in
               lexiconTagPill(tag, isLeading: index == 0)
             }
           }
+          .frame(maxWidth: .infinity, maxHeight: 22, alignment: .topLeading)
+          .clipped()
         }
       }
     }
@@ -173,6 +171,7 @@ extension StatisticsDashboardView {
       Text(tag.name)
         .font(.caption2.weight(isLeading ? .semibold : .medium))
         .foregroundStyle(isLeading ? accentForeground : LearningTheme.primaryText(for: visualStyle))
+        .lineLimit(1)
 
       Text("\(tag.count)")
         .font(LearningFont.pt10SemiboldRounded.monospacedDigit())

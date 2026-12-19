@@ -166,7 +166,7 @@ struct LexiconManagementView: View {
           .padding(24)
           .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.never)
         .task(id: focusRequest) {
           handleFocusRequest(proxy: proxy)
         }
@@ -409,7 +409,7 @@ struct LexiconManagementView: View {
           .buttonStyle(LearningGlassPillButtonStyle())
         }
         .arcGlassCard(cornerRadius: LearningTheme.cardCornerRadius, padding: 12)
-        .transition(.opacity.combined(with: .scale(scale: 0.985)))
+        .transition(LearningMotion.scaleFadeTransition(scale: 0.985, reduceMotion: reduceMotion))
       }
 
       if let statusBanner {

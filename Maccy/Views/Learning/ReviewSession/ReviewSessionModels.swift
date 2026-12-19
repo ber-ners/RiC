@@ -332,6 +332,7 @@ struct ReviewRatingFeedback {
 struct ReviewRatingFeedbackOverlay: View {
   let controller: ReviewFeedbackController
   @Environment(\.learningVisualStyle) private var visualStyle
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     Group {
@@ -354,7 +355,7 @@ struct ReviewRatingFeedbackOverlay: View {
         .padding(.bottom, 112)
         .allowsHitTesting(false)
         .accessibilityLabel(feedback.text)
-        .transition(.opacity.combined(with: .offset(y: 6)))
+        .transition(LearningMotion.offsetFadeTransition(offsetY: 6, reduceMotion: reduceMotion))
       }
     }
   }
@@ -404,7 +405,7 @@ struct ReviewStaggeredReveal<Content: View>: View {
           isVisible = true
           return
         }
-        withAnimation(animation.delay(delay)) {
+        withAnimation(LearningMotion.resolve(animation.delay(delay), reduceMotion: reduceMotion)) {
           isVisible = true
         }
       }
@@ -445,7 +446,7 @@ struct ReviewCompletionBadge: View {
         isVisible = true
         return
       }
-      withAnimation(ReviewSessionMotion.completion) {
+      withAnimation(LearningMotion.resolve(ReviewSessionMotion.completion, reduceMotion: reduceMotion)) {
         isVisible = true
       }
     }

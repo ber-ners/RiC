@@ -2856,6 +2856,34 @@ struct LexiContextTests {
     #expect(solidControl.alphaComponent > 0.05)
     let solidNested = try #require(NSColor(LearningTheme.nestedSurfaceFill(for: .darkPink, isHovered: true)).usingColorSpace(.sRGB))
     #expect(solidNested.alphaComponent > 0.05)
+
+    // 统一画布背景：玻璃模式侧栏/列表/详情均透明透出根部唯一背景，纯色模式全部与主画布同色。
+    func alpha(_ color: Color) throws -> CGFloat {
+      try #require(NSColor(color).usingColorSpace(.sRGB)).alphaComponent
+    }
+    #expect(
+      LearningTheme.hexString(from: LearningTheme.sidebarBackground(for: .darkPink))
+        == LearningTheme.hexString(from: LearningTheme.detailCanvasBackground(for: .darkPink))
+    )
+    Defaults[.learningWindowSurface] = .glass
+    Defaults[.learningVisualStyle] = .darkPink
+    #expect(abs(try alpha(LearningTheme.sidebarBackground(for: .darkPink))) < 0.001)
+    #expect(abs(try alpha(LearningTheme.listColumnBackground(for: .darkPink))) < 0.001)
+    #expect(abs(try alpha(LearningTheme.detailCanvasBackground(for: .darkPink))) < 0.001)
+
+    Defaults[.learningWindowSurface] = .solid
+    let expectedSolidHexes: [(LearningVisualStyle, String)] = [
+      (LearningVisualStyle.darkPink, "#252729"),
+      (LearningVisualStyle.integratedReading, "#FCFCFD")
+    ]
+    for (style, expectedHex) in expectedSolidHexes {
+      Defaults[.learningVisualStyle] = style
+      let sidebarHex = LearningTheme.hexString(from: LearningTheme.sidebarBackground(for: style))
+      #expect(sidebarHex == expectedHex)
+      #expect(LearningTheme.hexString(from: LearningTheme.listColumnBackground(for: style)) == expectedHex)
+      #expect(LearningTheme.hexString(from: LearningTheme.detailCanvasBackground(for: style)) == expectedHex)
+      #expect(abs(try alpha(LearningTheme.sidebarBackground(for: style)) - 1.0) < 0.001)
+    }
   }
 
   @Test("自定义强调色按当前皮肤解析并随深浅背景切换 variant")
@@ -2906,6 +2934,15 @@ struct LexiContextTests {
     #expect(LearningVisualStyle.allCases.map(\.rawValue) == ["obsidianJade", "auroraPinkGlass", "integratedReading"])
     #expect(Set(LearningWindowSurface.allCases.map(\.rawValue)) == ["glass", "solid"])
     #expect(LearningWindowSurface.allCases.count == 2)
+    #expect(
+      SidebarBottomWidget.allCases.map(\.rawValue)
+        == ["dailyStudyGoal", "streak", "reviewSummary", "currentWordbook"]
+    )
+    #expect(Defaults.Keys.sidebarBottomWidgets.defaultValue == [.dailyStudyGoal])
+    #expect(SidebarBottomWidget.dailyStudyGoal.displayName == NSLocalizedString("Today's Goal", comment: ""))
+    #expect(SidebarBottomWidget.streak.displayName == NSLocalizedString("Study Streak", comment: ""))
+    #expect(SidebarBottomWidget.reviewSummary.displayName == NSLocalizedString("Today's To-Do", comment: ""))
+    #expect(SidebarBottomWidget.currentWordbook.displayName == NSLocalizedString("Current Wordbook", comment: ""))
 
     #expect(MainNavigationSection.allCases.map(\.rawValue) == ["vocabulary", "newWords", "dailyReview", "lexicons", "statistics", "settings"])
     #expect(MainNavigationSection.allCases.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6])
@@ -2920,6 +2957,538 @@ struct LexiContextTests {
     #expect(SpeechAccent.resolve("fr-FR") == nil)
     #expect(SpeechAccent.us.languageCode == "en-US")
     #expect(SpeechAccent.uk.languageCode == "en-GB")
+  }
+
+  @Test("侧栏底部组件偏好支持多选、按固定顺序规范化并在本地持久化")
+  @MainActor
+  func sidebarBottomWidgetPreferencePersistsLocally() {
+    let key = Defaults.Keys.sidebarBottomWidgets
+    let preferencesSuite = key.suite
+    let preferencesSuiteName = Defaults.Keys.preferencesSuiteName
+    let previousStored = preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[key.name]
+    let previousLegacy = preferencesSuite.string(forKey: "sidebarBottomWidget")
+    defer {
+      if let previousStored {
+        preferencesSuite.set(previousStored, forKey: key.name)
+      } else {
+        key.reset()
+      }
+      if let previousLegacy {
+        preferencesSuite.set(previousLegacy, forKey: "sidebarBottomWidget")
+      } else {
+        preferencesSuite.removeObject(forKey: "sidebarBottomWidget")
+      }
+    }
+
+    key.reset()
+    #expect(Defaults[.sidebarBottomWidgets] == [.dailyStudyGoal])
+    #expect(Defaults[.sidebarBottomWidgets] == key.defaultValue)
+
+    // 一次可勾选多张卡片，展示顺序始终按枚举固定顺序，与勾选先后无关。
+    Defaults[.sidebarBottomWidgets] = [.currentWordbook, .reviewSummary, .dailyStudyGoal, .reviewSummary]
+    let stored = preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[key.name] as? [String]
+    #expect(stored == ["currentWordbook", "reviewSummary", "dailyStudyGoal", "reviewSummary"])
+    #expect(
+      SidebarBottomWidget.normalized(Defaults[.sidebarBottomWidgets])
+        == [.dailyStudyGoal, .reviewSummary, .currentWordbook]
+    )
+
+    // 空数组表示不显示任何卡片（隐藏侧栏底部组件）。
+    Defaults[.sidebarBottomWidgets] = []
+    #expect(SidebarBottomWidget.normalized(Defaults[.sidebarBottomWidgets]).isEmpty)
+    key.reset()
+    #expect(Defaults[.sidebarBottomWidgets] == [.dailyStudyGoal])
+
+    // 旧版单选键迁移：隐藏 -> 空数组，单卡 -> 对应数组，未知值回落默认。
+    preferencesSuite.removeObject(forKey: key.name)
+    preferencesSuite.set("hidden", forKey: "sidebarBottomWidget")
+    Defaults.Keys.migrateLegacySidebarBottomWidgetIfNeeded()
+    #expect(Defaults[.sidebarBottomWidgets].isEmpty)
+    #expect(preferencesSuite.object(forKey: "sidebarBottomWidget") == nil)
+
+    preferencesSuite.removeObject(forKey: key.name)
+    preferencesSuite.set("reviewSummary", forKey: "sidebarBottomWidget")
+    Defaults.Keys.migrateLegacySidebarBottomWidgetIfNeeded()
+    #expect(Defaults[.sidebarBottomWidgets] == [.reviewSummary])
+
+    #expect(SidebarBottomWidget.migratedSelection(fromLegacyRawValue: nil) == [.dailyStudyGoal])
+    #expect(SidebarBottomWidget.migratedSelection(fromLegacyRawValue: "unknown-widget") == [.dailyStudyGoal])
+    #expect(SidebarBottomWidget(rawValue: "hidden") == nil)
+    #expect(SidebarBottomWidget(rawValue: "unknown-widget") == nil)
+  }
+
+  @Test("语音偏好在本地持久化并随系统语音切换同步口音")
+  @MainActor
+  func speechPreferencesPersistLocally() {
+    let service = SpeechSynthesizerService.shared
+    defer {
+      service.setPreferredAccent(.us)
+      service.setPreferredVoice(nil)
+    }
+
+    service.setPreferredAccent(.us)
+    service.setPreferredVoice(nil)
+    #expect(Defaults[.speechAccent] == .us)
+    #expect(Defaults[.speechVoiceIdentifier] == nil)
+
+    service.setPreferredAccent(.uk)
+    #expect(Defaults[.speechAccent] == .uk)
+    #expect(service.preferredAccent == .uk)
+
+    if let voice = SpeechSynthesizerService.availableVoices().first(where: { $0.language.hasPrefix("en-US") }) {
+      service.setPreferredVoice(voice.identifier)
+      #expect(Defaults[.speechVoiceIdentifier] == voice.identifier)
+      #expect(service.preferredAccent == .us)
+
+      service.setPreferredAccent(.uk)
+      #expect(service.preferredVoiceIdentifier == nil)
+      #expect(Defaults[.speechVoiceIdentifier] == nil)
+    }
+
+    let names = ["Daniel", "Samantha", "Karen", "Moira", "Rishi", "Tessa", "Fred"]
+    let isKnownSystemVoice = SpeechSynthesizerService.availableVoices().allSatisfy { voice in
+      voice.language.hasPrefix("en") && !names.isEmpty
+    }
+    #expect(isKnownSystemVoice)
+  }
+
+  @Test("CLI INSTALL.json 解析完整与可选字段")
+  func cliInstallMetadataParsesValidAndOptionalFields() throws {
+    let full = Data("""
+    {
+      "name": "ric",
+      "version": "0.2.4",
+      "prefix": "/Users/test/.local",
+      "binary": "ric",
+      "resourceBundle": "ric_RiC.bundle",
+      "installedAt": "2026-12-19T00:00:00Z"
+    }
+    """.utf8)
+    let parsed = try #require(CLIInstallMetadata.parse(full))
+    #expect(parsed.name == "ric")
+    #expect(parsed.version == "0.2.4")
+    #expect(parsed.prefix == "/Users/test/.local")
+    #expect(parsed.binary == "ric")
+    #expect(parsed.resourceBundle == "ric_RiC.bundle")
+    #expect(parsed.installedAt == "2026-12-19T00:00:00Z")
+
+    let minimal = Data("""
+    {"name":"ric","version":"0.2.4","prefix":"/tmp/ric"}
+    """.utf8)
+    let minimalParsed = try #require(CLIInstallMetadata.parse(minimal))
+    #expect(minimalParsed.name == "ric")
+    #expect(minimalParsed.version == "0.2.4")
+    #expect(minimalParsed.prefix == "/tmp/ric")
+    #expect(minimalParsed.binary == nil)
+    #expect(minimalParsed.resourceBundle == nil)
+    #expect(minimalParsed.installedAt == nil)
+  }
+
+  @Test("CLI INSTALL.json 拒绝缺失字段、错误名称与损坏 JSON")
+  func cliInstallMetadataRejectsInvalidInput() {
+    #expect(CLIInstallMetadata.parse(Data("{\"name\":\"ric\",\"prefix\":\"/tmp/ric\"}".utf8)) == nil)
+    #expect(CLIInstallMetadata.parse(Data("{\"name\":\"ric\",\"version\":\"\",\"prefix\":\"/tmp/ric\"}".utf8)) == nil)
+    let invalidNameJSON = Data(
+      "{\"name\":\"other\",\"version\":\"0.2.4\",\"prefix\":\"/tmp/ric\"}".utf8
+    )
+    #expect(CLIInstallMetadata.parse(invalidNameJSON) == nil)
+    #expect(CLIInstallMetadata.parse(Data("{not json".utf8)) == nil)
+    #expect(CLIInstallMetadata.parse(Data("[]".utf8)) == nil)
+  }
+
+  @Test("CLI 推导受管与未受管安装状态")
+  func cliInstallationDerivesManagedAndUnmanagedState() throws {
+    let metadata = Data("""
+    {
+      "name": "ric",
+      "version": "0.2.4",
+      "prefix": "/Users/test/.local",
+      "binary": "ric",
+      "resourceBundle": "ric_RiC.bundle",
+      "installedAt": "2026-12-19T00:00:00Z"
+    }
+    """.utf8)
+
+    let managed = CLIIntegration.deriveInstallation(
+      executablePath: "/Users/test/.local/bin/ric",
+      resolvedBinaryPath: "/Users/test/.local/bin/ric",
+      metadataPath: "/Users/test/.local/share/ric/INSTALL.json",
+      metadataData: metadata,
+      observedVersion: "0.2.3",
+      skillPath: nil,
+      skillExists: true,
+      appVersion: "0.2.4"
+    )
+    #expect(managed.kind == .managed)
+    #expect(managed.prefix == "/Users/test/.local")
+    #expect(managed.version == "0.2.4")
+    #expect(managed.installedAt == "2026-12-19T00:00:00Z")
+    #expect(managed.resolvedBinaryPath == "/Users/test/.local/bin/ric")
+    #expect(managed.metadataPath == "/Users/test/.local/share/ric/INSTALL.json")
+    #expect(managed.skillPath == "/Users/test/.local/share/ric/SKILL.md")
+    #expect(managed.skillExists)
+    #expect(managed.versionComparison == .matches)
+
+    let customSkill = CLIIntegration.deriveInstallation(
+      executablePath: "/Users/test/.local/bin/ric",
+      resolvedBinaryPath: "/Users/test/.local/bin/ric",
+      metadataPath: "/Users/test/.local/share/ric/INSTALL.json",
+      metadataData: metadata,
+      observedVersion: "0.2.4",
+      skillPath: "/custom/ric/SKILL.md",
+      skillExists: false,
+      appVersion: "0.2.4"
+    )
+    #expect(customSkill.kind == .managed)
+    #expect(customSkill.skillPath == "/custom/ric/SKILL.md")
+    #expect(!customSkill.skillExists)
+
+    let unmanaged = CLIIntegration.deriveInstallation(
+      executablePath: "/opt/homebrew/bin/ric",
+      resolvedBinaryPath: "/opt/homebrew/bin/ric",
+      metadataPath: nil,
+      metadataData: nil,
+      observedVersion: "0.2.4",
+      skillPath: nil,
+      skillExists: false,
+      appVersion: "0.2.4"
+    )
+    #expect(unmanaged.kind == .unmanaged)
+    #expect(unmanaged.prefix == "/opt/homebrew")
+    #expect(unmanaged.version == "0.2.4")
+    #expect(unmanaged.installedAt == nil)
+    #expect(unmanaged.metadataPath == nil)
+    #expect(unmanaged.versionComparison == .matches)
+
+    let corruptMetadata = CLIIntegration.deriveInstallation(
+      executablePath: "/Users/test/.local/bin/ric",
+      resolvedBinaryPath: "/Users/test/.local/bin/ric",
+      metadataPath: nil,
+      metadataData: Data("{not json".utf8),
+      observedVersion: "0.2.3",
+      skillPath: nil,
+      skillExists: false,
+      appVersion: "0.2.4"
+    )
+    #expect(corruptMetadata.kind == .unmanaged)
+    #expect(corruptMetadata.prefix == "/Users/test/.local")
+    #expect(corruptMetadata.version == "0.2.3")
+    #expect(corruptMetadata.installedAt == nil)
+    #expect(corruptMetadata.versionComparison == .differs(installed: "0.2.3", app: "0.2.4"))
+  }
+
+  @Test("CLI 版本比较识别一致、差异与未知")
+  func cliVersionComparisonHandlesMatchesDiffersUnknown() {
+    #expect(CLIIntegration.deriveVersionComparison(installed: "0.2.4", appVersion: "0.2.4") == .matches)
+    #expect(
+      CLIIntegration.deriveVersionComparison(installed: "0.2.3", appVersion: "0.2.4")
+        == .differs(installed: "0.2.3", app: "0.2.4")
+    )
+    #expect(CLIIntegration.deriveVersionComparison(installed: nil, appVersion: "0.2.4") == .unknown)
+    #expect(CLIIntegration.deriveVersionComparison(installed: "0.2.4", appVersion: nil) == .unknown)
+    #expect(CLIIntegration.deriveVersionComparison(installed: "not-a-version", appVersion: "0.2.4") == .unknown)
+  }
+
+  @Test("CLI doctor 信封解析成功、失败与非法输入")
+  func cliDoctorEnvelopeParsesSuccessFailureAndInvalid() {
+    let successJSON = Data("""
+    {"ok":true,"command":"doctor","data":{"initialized":true,"valid":true,"learningValid":true,\
+    "lexiconValid":true,"learningSchemaVersion":"1.0.0","lexiconSchemaVersion":1,\
+    "vocabularyCount":12,"warnings":["lock held"],"writeLockHeld":true}}
+    """.utf8)
+    switch CLIIntegration.parseDoctorEnvelope(successJSON) {
+    case .success(let envelope):
+      #expect(envelope.ok)
+      #expect(envelope.command == "doctor")
+      let data = envelope.data
+      #expect(data?.initialized == true)
+      #expect(data?.valid == true)
+      #expect(data?.learningValid == true)
+      #expect(data?.lexiconValid == true)
+      #expect(data?.learningSchemaVersion == "1.0.0")
+      #expect(data?.lexiconSchemaVersion == 1)
+      #expect(data?.vocabularyCount == 12)
+      #expect(data?.warnings == ["lock held"])
+      #expect(data?.writeLockHeld == true)
+      #expect(data?.dataDirectory == nil)
+      #expect(data?.learningDatabasePath == nil)
+      #expect(data?.captureCount == nil)
+      #expect(data?.learningProblem == nil)
+      #expect(data?.lexiconProblem == nil)
+      #expect(data?.dataDirectoryExists == nil)
+      #expect(data?.pendingLexiconTransitions == nil)
+      #expect(envelope.error == nil)
+    case .invalid(let message):
+      Issue.record("合法 doctor 信封不应解析失败：\(message)")
+    }
+
+    let failureJSON = Data("""
+    {"ok":false,"command":"doctor","error":{"code":"DATABASE_NOT_INITIALIZED",\
+    "message":"Database is not initialized","hint":"Run ric init"}}
+    """.utf8)
+    switch CLIIntegration.parseDoctorEnvelope(failureJSON) {
+    case .success(let envelope):
+      #expect(!envelope.ok)
+      #expect(envelope.command == "doctor")
+      #expect(envelope.data == nil)
+      #expect(envelope.error?.code == "DATABASE_NOT_INITIALIZED")
+      #expect(envelope.error?.message == "Database is not initialized")
+      #expect(envelope.error?.hint == "Run ric init")
+    case .invalid(let message):
+      Issue.record("失败 doctor 信封仍应是可解析的信封：\(message)")
+    }
+
+    let invalidPayloads = [
+      "not json",
+      "[]",
+      "{\"command\":\"doctor\",\"data\":{}}"
+    ]
+    for raw in invalidPayloads {
+      switch CLIIntegration.parseDoctorEnvelope(Data(raw.utf8)) {
+      case .invalid:
+        break
+      case .success(let envelope):
+        Issue.record("非法 doctor 输出不应解析成功：\(raw) -> \(envelope)")
+      }
+    }
+  }
+
+  @Test("CLI PATH 辅助函数去重、展开与目录匹配")
+  func cliPathHelpersDeduplicateExpandAndMatch() {
+    #expect(CLIIntegration.deduplicatedPathEntries("/a:/b::/a:/c/") == ["/a", "/b", "/c/"])
+    #expect(CLIIntegration.deduplicatedPathEntries(" /a : /b :/a: ") == ["/a", "/b"])
+    #expect(CLIIntegration.expandPathEntry("~/.local/bin", homeDirectory: "/Users/test") == "/Users/test/.local/bin")
+    #expect(
+      CLIIntegration.isDirectoryOnPath(
+        "/Users/test/.local/bin",
+        pathValue: "/usr/bin:/Users/test/.local/bin/:/bin",
+        homeDirectory: "/Users/test"
+      )
+    )
+    #expect(
+      CLIIntegration.isDirectoryOnPath(
+        "~/.local/bin",
+        pathValue: "/opt/homebrew/bin:~/.local/bin",
+        homeDirectory: "/Users/test"
+      )
+    )
+    #expect(
+      !CLIIntegration.isDirectoryOnPath(
+        "/Users/test/.local/bin",
+        pathValue: "/usr/bin:/bin",
+        homeDirectory: "/Users/test"
+      )
+    )
+    #expect(
+      !CLIIntegration.isDirectoryOnPath(
+        "/Users/test/.local/bin",
+        pathValue: "/usr/bin:/Users/test/.local/bin-extra",
+        homeDirectory: "/Users/test"
+      )
+    )
+  }
+
+  @Test("CLI 候选可执行路径保持顺序且不重复")
+  func cliCandidateExecutablePathsRespectOrderAndUniqueness() {
+    let candidates = CLIIntegration.candidateExecutablePaths(
+      homeDirectory: "/Users/test",
+      pathValue: "/usr/bin:/Users/test/.local/bin:/usr/bin:/opt/homebrew/bin"
+    )
+    #expect(
+      Array(candidates.prefix(3)) == [
+        "/Users/test/.local/bin/ric",
+        "/opt/homebrew/bin/ric",
+        "/usr/local/bin/ric"
+      ]
+    )
+    #expect(candidates.contains("/usr/bin/ric"))
+    #expect(Set(candidates).count == candidates.count)
+    #expect(candidates.allSatisfy { $0.hasSuffix("/ric") })
+  }
+
+  @Test("CLI 二进制版本解析与前缀推断")
+  func cliBinaryVersionParsingAndPrefixInference() {
+    #expect(CLIIntegration.parseBinaryVersion("ric 0.2.4\n") == "0.2.4")
+    #expect(CLIIntegration.parseBinaryVersion("0.2.4") == "0.2.4")
+    #expect(CLIIntegration.parseBinaryVersion("ric version unknown") == nil)
+    #expect(CLIIntegration.parseBinaryVersion("") == nil)
+
+    #expect(CLIIntegration.inferPrefix(fromExecutablePath: "/Users/test/.local/bin/ric") == "/Users/test/.local")
+    #expect(CLIIntegration.inferPrefix(fromExecutablePath: "/opt/homebrew/bin/ric") == "/opt/homebrew")
+    #expect(CLIIntegration.inferPrefix(fromExecutablePath: "/Applications/ric") == nil)
+  }
+
+  @Test("CLI 安装、升级、卸载、诊断与 PATH 导出命令模板")
+  func cliCommandTemplatesMatchScriptsAndFlags() {
+    #expect(CLIIntegration.installCommand() == "scripts/install-ric-cli.sh")
+    #expect(CLIIntegration.upgradeCommand() == "scripts/install-ric-cli.sh")
+    #expect(CLIIntegration.uninstallCommand() == "scripts/uninstall-ric-cli.sh")
+
+    let doctor = CLIIntegration.doctorCommand(executablePath: "/Users/test/.local/bin/ric")
+    #expect(doctor.contains("doctor --json"))
+
+    let exportCommand = CLIIntegration.pathExportCommand(
+      binDirectory: "$HOME/.local/bin",
+      homeDirectory: "/Users/test"
+    )
+    #expect(exportCommand.contains("export PATH="))
+    #expect(exportCommand.contains("$HOME/.local/bin"))
+  }
+
+  @Test("菜单栏最近捕获：来源去重与副标题优先级")
+  func recentCapturePresentationDeduplicatesSourceAndPrioritizesSubtitle() {
+    // 来源应用与命中词库同名（中英/大小写/首尾空白差异）时只显示一处。
+    let sameSource = RecentCapturePresentation(
+      word: "ambiguous",
+      sourceAppName: "  大学英语六级 (CET-6) ",
+      matchedLexiconName: "大学英语六级 (CET-6)",
+      meaning: "adj. 模棱两可的",
+      contextSentence: "The clause remained ambiguous."
+    )
+    #expect(sameSource.word == "ambiguous")
+    #expect(sameSource.lexiconName == "大学英语六级 (CET-6)")
+    #expect(sameSource.sourceAppName == nil)
+    #expect(sameSource.subtitle == "adj. 模棱两可的")
+    #expect(sameSource.isPlaceholderSubtitle == false)
+
+    let caseInsensitive = RecentCapturePresentation(
+      word: "resilient",
+      sourceAppName: "cet-6 (college english test band 6)",
+      matchedLexiconName: "CET-6 (College English Test Band 6)",
+      meaning: nil,
+      contextSentence: "Local ecosystems proved resilient."
+    )
+    #expect(caseInsensitive.lexiconName == "CET-6 (College English Test Band 6)")
+    #expect(caseInsensitive.sourceAppName == nil)
+
+    // 应用与词库不同：只展示一个优先级来源徽章；副标题释义优先于原句，清理换行。
+    let meaningFirst = RecentCapturePresentation(
+      word: "ephemeral",
+      sourceAppName: "Safari",
+      matchedLexiconName: "IELTS Core Vocabulary (IELTS)",
+      meaning: "adj. 短暂的，\n转瞬即逝的",
+      contextSentence: "The beauty of cherry blossoms is ephemeral."
+    )
+    #expect(meaningFirst.lexiconName == "IELTS Core Vocabulary (IELTS)")
+    #expect(meaningFirst.sourceAppName == "Safari")
+    #expect(meaningFirst.subtitle == "adj. 短暂的， 转瞬即逝的")
+    #expect(meaningFirst.isPlaceholderSubtitle == false)
+
+    // 释义缺失：回退到原句；空释义不视为有效释义。
+    let sentenceFallback = RecentCapturePresentation(
+      word: "serendipity",
+      sourceAppName: "Safari",
+      matchedLexiconName: nil,
+      meaning: "   \n  ",
+      contextSentence: "Finding that edition was pure\nserendipity."
+    )
+    #expect(sentenceFallback.lexiconName == nil)
+    #expect(sentenceFallback.sourceAppName == "Safari")
+    #expect(sentenceFallback.subtitle == "Finding that edition was pure serendipity.")
+    #expect(sentenceFallback.isPlaceholderSubtitle == false)
+
+    // 均缺失：使用弱化占位文案；空白来源不生成徽章。
+    let placeholder = RecentCapturePresentation(
+      word: "verisimilitude",
+      sourceAppName: "  ",
+      matchedLexiconName: nil,
+      meaning: nil,
+      contextSentence: "  "
+    )
+    #expect(placeholder.lexiconName == nil)
+    #expect(placeholder.sourceAppName == nil)
+    #expect(placeholder.subtitle == NSLocalizedString("No definition yet", comment: ""))
+    #expect(placeholder.isPlaceholderSubtitle == true)
+  }
+
+  @Test("菜单栏最近捕获：内置词库折叠为短徽章且不改变既有字段")
+  func recentCaptureShortLexiconBadge() {
+    let presentation = RecentCapturePresentation(
+      word: "frequency",
+      sourceAppName: "Safari",
+      matchedLexiconName: "CET-6 (College English Test Band 6)",
+      meaning: "n. 频率，频数",
+      contextSentence: nil
+    )
+    // 既有 lexiconName 语义保持不变，短名仅在展示层派生。
+    #expect(presentation.lexiconName == "CET-6 (College English Test Band 6)")
+    #expect(presentation.lexiconBadge == "CET-6")
+    #expect(RecentCapturePresentation.shortLexiconBadge(for: "大学英语六级 (CET-6)") == "CET-6")
+    #expect(RecentCapturePresentation.shortLexiconBadge(for: "  CET4 ") == "CET-4")
+    #expect(RecentCapturePresentation.shortLexiconBadge(for: "My Local Deck (Custom)") == "Custom")
+    #expect(RecentCapturePresentation.shortLexiconBadge(for: "My Local Deck") == "My Local Deck")
+    #expect(RecentCapturePresentation.shortLexiconBadge(for: "   ") == "   ")
+  }
+
+  @Test("菜单栏今日待复习与侧栏角标同一 DailyReviewPlan 口径")
+  @MainActor
+  func menuBarTodayDueMatchesDailyReviewPlan() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    for index in 0..<6 {
+      context.insert(Vocabulary(
+        word: "due\(index)",
+        displayWord: "due\(index)",
+        fsrsState: index < 4 ? .review : .new,
+        dueAt: now.addingTimeInterval(-60)
+      ))
+    }
+    try context.save()
+
+    let service = ReviewService(context: context, save: { (try? context.save()) != nil })
+    let statistics = StatisticsService(context: context)
+    // 全库到期 6 个；今日计划受每日额度限制只排 3 个（与侧栏角标一致）。
+    #expect(statistics.menuCounts(now: now).due == 6)
+    let plan = service.dailyReviewPlan(dailyNewLimit: 1, dailyReviewLimit: 2, now: now)
+    #expect(plan.cards.count == 3)
+    #expect(plan.deferredCount == 3)
+    // 额度全部用完后今日待复习归零，但全库到期数不变。
+    let exhausted = service.dailyReviewPlan(dailyNewLimit: 0, dailyReviewLimit: 0, now: now)
+    #expect(exhausted.cards.isEmpty)
+    #expect(statistics.menuCounts(now: now).due == 6)
+  }
+
+  @Test("主 CTA 前景按强调色线性亮度自动选择高对比黑白")
+  func primaryCTAForegroundChoosesHighContrastColor() throws {
+    // 玫瑰雾浅亮底：深墨文字；深玫红与深青：白字。
+    #expect(LearningTheme.prefersDarkForeground(onHex: "#D982B5") == true)
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryCTAForeground(forAccentHex: "#D982B5")) == "#0A1214")
+    #expect(LearningTheme.prefersDarkForeground(onHex: "#A64D83") == false)
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryCTAForeground(forAccentHex: "#A64D83")) == "#FFFFFF")
+    #expect(LearningTheme.prefersDarkForeground(onHex: "#49A3B0") == true)
+    #expect(LearningTheme.prefersDarkForeground(onHex: "#2F7F8C") == false)
+    // 线性亮度与近感知亮度在中间调上应有可验证差异（#49A3B0 线性化后低于 sRGB 均值）。
+    #expect(LearningTheme.linearRelativeLuminance(ofHex: "#49A3B0") < LearningTheme.relativeLuminance(ofHex: "#49A3B0"))
+    #expect(abs(LearningTheme.linearRelativeLuminance(ofHex: "#FFFFFF") - 1.0) < 0.0001)
+    #expect(abs(LearningTheme.linearRelativeLuminance(ofHex: "#000000")) < 0.0001)
+  }
+
+  @Test("动效统一遵循减弱动态效果：动画解析与过渡缩放/位移退化")
+  @MainActor
+  func motionRespectsReduceMotion() throws {
+    #expect(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: true) == nil)
+    #expect(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: false) != nil)
+    #expect(LearningMotion.resolve(ReviewSessionMotion.answerReveal, reduceMotion: true) == nil)
+    #expect(LearningMotion.resolve(ReviewSessionMotion.answerReveal, reduceMotion: false) != nil)
+
+    #expect(LearningMotion.transitionScale(0.94, reduceMotion: true) == 1)
+    #expect(LearningMotion.transitionScale(0.94, reduceMotion: false) == 0.94)
+    #expect(LearningMotion.transitionOffsetY(6, reduceMotion: true) == 0)
+    #expect(LearningMotion.transitionOffsetY(6, reduceMotion: false) == 6)
+
+    // 过渡辅助函数在两种无障碍设置下都可安全构造。
+    _ = LearningMotion.scaleFadeTransition(reduceMotion: true)
+    _ = LearningMotion.scaleFadeTransition(reduceMotion: false)
+    _ = LearningMotion.scaleFadeTransition(scale: 0.985, reduceMotion: true)
+    _ = LearningMotion.scaleFadeTransition(scale: 0.985, reduceMotion: false)
+    _ = LearningMotion.offsetFadeTransition(offsetY: 6, reduceMotion: true)
+    _ = LearningMotion.offsetFadeTransition(offsetY: 6, reduceMotion: false)
+    _ = LearningMotion.edgeFadeTransition(edge: .top, reduceMotion: true)
+    _ = LearningMotion.edgeFadeTransition(edge: .top, reduceMotion: false)
   }
 
 }

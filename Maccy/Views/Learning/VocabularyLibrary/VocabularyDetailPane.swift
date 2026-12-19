@@ -310,7 +310,7 @@ struct VocabularyDetailPane: View {
         .opacity(isRevealPending ? 0 : contentRevealOpacity)
         .frame(maxWidth: .infinity, alignment: .center)
     }
-    .scrollIndicators(.hidden)
+    .scrollIndicators(.never)
     .background {
       #if canImport(Translation)
       if #available(macOS 15.0, *) {

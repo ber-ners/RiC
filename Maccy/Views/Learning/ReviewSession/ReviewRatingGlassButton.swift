@@ -73,7 +73,7 @@ private struct ReviewRatingButtonStyle: ButtonStyle {
         )
       )
       .contentShape(shape)
-      .scaleEffect(configuration.isPressed ? 0.95 : 1)
+      .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
       .opacity(configuration.isPressed ? 0.9 : 1)
       .animation(
         LearningMotion.resolve(LearningMotion.press, reduceMotion: reduceMotion),

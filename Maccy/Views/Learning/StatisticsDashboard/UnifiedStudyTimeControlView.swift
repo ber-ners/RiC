@@ -285,7 +285,7 @@ struct UnifiedStudyTimeControlView: View {
             }
           }
           .frame(maxHeight: 150)
-          .scrollIndicators(.hidden)
+          .scrollIndicators(.never)
         }
       }
     }

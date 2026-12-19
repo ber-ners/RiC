@@ -106,7 +106,7 @@ extension VocabularyDetailPane {
           }
           .buttonStyle(LearningGlassPillButtonStyle())
         }
-        .transition(.opacity.combined(with: .move(edge: .top)))
+        .transition(LearningMotion.edgeFadeTransition(edge: .top, reduceMotion: reduceMotion))
       }
 
       // 词库附带例句（轻量化内嵌展示）
@@ -235,6 +235,7 @@ extension VocabularyDetailPane {
                 .font(LearningFont.pt9p5Semibold)
                 .foregroundStyle(isPlaying ? accent : secondaryText)
                 .symbolEffect(.variableColor.iterative, isActive: isPlaying)
+                .symbolEffectsRemoved(reduceMotion)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5.5)

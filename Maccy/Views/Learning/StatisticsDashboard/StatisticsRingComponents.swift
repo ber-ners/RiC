@@ -47,6 +47,8 @@ struct RingSlice: Identifiable {
 nonisolated struct StatisticsRingSectorShape: Shape {
   var start: Double
   var end: Double
+  var outerRadius: CGFloat = StatisticsRingData.defaultOuterRadius
+  var innerRadius: CGFloat = StatisticsRingData.defaultInnerRadius
 
   var animatableData: AnimatablePair<Double, Double> {
     get { AnimatablePair(start, end) }
@@ -63,7 +65,7 @@ nonisolated struct StatisticsRingSectorShape: Shape {
     let center = CGPoint(x: rect.midX, y: rect.midY)
     if span >= 2 * .pi - 0.0001 {
       var path = Path()
-      for radius in [StatisticsRingData.outerRadius, StatisticsRingData.innerRadius] {
+      for radius in [outerRadius, innerRadius] {
         path.addEllipse(in: CGRect(
           x: center.x - radius, y: center.y - radius,
           width: radius * 2, height: radius * 2
@@ -72,14 +74,32 @@ nonisolated struct StatisticsRingSectorShape: Shape {
       return path
     }
 
-    return StatisticsRingData.sectorPath(center: center, start: start, end: end)
+    return StatisticsRingData.sectorPath(
+      center: center,
+      start: start,
+      end: end,
+      outerRadius: outerRadius,
+      innerRadius: innerRadius
+    )
   }
 }
 
 nonisolated struct StatisticsRingData {
-  static let diameter: CGFloat = 146
-  static let outerRadius: CGFloat = 65
-  static let innerRadius: CGFloat = 43
+  static let defaultDiameter: CGFloat = 132
+  static let referenceDiameter: CGFloat = 146
+  static let outerRatio: CGFloat = 65 / referenceDiameter
+  static let innerRatio: CGFloat = 43 / referenceDiameter
+  static let defaultOuterRadius: CGFloat = defaultDiameter * outerRatio
+  static let defaultInnerRadius: CGFloat = defaultDiameter * innerRatio
+
+  let slices: [RingSlice]
+  let sectors: [Sector]
+  let totalCount: Int
+  let diameter: CGFloat
+  let outerRadius: CGFloat
+  let innerRadius: CGFloat
+
+  var ringWidth: CGFloat { outerRadius - innerRadius }
 
   struct Sector: Identifiable {
     let slice: RingSlice
@@ -88,12 +108,15 @@ nonisolated struct StatisticsRingData {
     var id: String { slice.id }
   }
 
-  let slices: [RingSlice]
-  let sectors: [Sector]
-  let totalCount: Int
-
-  init(slices: [RingSlice]) {
+  init(slices: [RingSlice], diameter: CGFloat = StatisticsRingData.defaultDiameter) {
     self.slices = slices
+    let clampedDiameter = max(48, diameter)
+    self.diameter = clampedDiameter
+    let outer = clampedDiameter * Self.outerRatio
+    let inner = clampedDiameter * Self.innerRatio
+    self.outerRadius = outer
+    self.innerRadius = inner
+
     let positiveSlices = slices.filter { $0.count > 0 }
     let total = positiveSlices.reduce(0) { $0 + $1.count }
     totalCount = total
@@ -107,23 +130,34 @@ nonisolated struct StatisticsRingData {
     sectors = slices.map { slice in
       let nextAngle = angle + 2 * .pi * Double(slice.count) / Double(max(1, total))
       let gap = slice.count > 0 ? halfGap : 0
-      let shape = StatisticsRingSectorShape(start: angle + gap, end: nextAngle - gap)
+      let shape = StatisticsRingSectorShape(
+        start: angle + gap,
+        end: nextAngle - gap,
+        outerRadius: outer,
+        innerRadius: inner
+      )
       angle = nextAngle
       return Sector(slice: slice, shape: shape)
     }
   }
 
   func sliceID(at point: CGPoint) -> String? {
-    let dx = point.x - Self.diameter / 2
-    let dy = point.y - Self.diameter / 2
+    let dx = point.x - diameter / 2
+    let dy = point.y - diameter / 2
     let distanceSquared = dx * dx + dy * dy
-    guard distanceSquared >= Self.innerRadius * Self.innerRadius,
-          distanceSquared <= Self.outerRadius * Self.outerRadius else { return nil }
-    let bounds = CGRect(x: 0, y: 0, width: Self.diameter, height: Self.diameter)
+    guard distanceSquared >= innerRadius * innerRadius,
+          distanceSquared <= outerRadius * outerRadius else { return nil }
+    let bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
     return sectors.first { $0.shape.path(in: bounds).contains(point, eoFill: true) }?.id
   }
 
-  static func sectorPath(center: CGPoint, start: Double, end: Double) -> Path {
+  static func sectorPath(
+    center: CGPoint,
+    start: Double,
+    end: Double,
+    outerRadius: CGFloat,
+    innerRadius: CGFloat
+  ) -> Path {
     let outer = outerRadius
     let inner = innerRadius
     let corner = min(3, inner * (end - start) * 0.21)
@@ -179,7 +213,7 @@ struct StatisticsRingSidebar: View {
   var body: some View {
     let active = activeSlice
 
-    VStack(spacing: 12) {
+    VStack(alignment: .leading, spacing: 5) {
       if showsPeriodControl {
         LearningSegmentedControl(options: StatisticsActivityPeriod.allCases, selection: $period, title: \.displayName)
       } else if let periodTitle {
@@ -190,21 +224,30 @@ struct StatisticsRingSidebar: View {
           .lineLimit(1)
       }
       ring(active: active)
+        .frame(maxWidth: .infinity, alignment: .center)
 
-      LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+      LazyVGrid(
+        columns: [
+          GridItem(.flexible(), spacing: 5, alignment: .leading),
+          GridItem(.flexible(), spacing: 5, alignment: .leading)
+        ],
+        alignment: .leading,
+        spacing: 4
+      ) {
         ForEach(data.slices) { slice in
           legendButton(slice, isSelected: active?.id == slice.id)
         }
-        StatisticsRingStudyDuration(
-          baseSeconds: studySeconds,
-          periodStart: periodStart,
-          includesLiveTime: includesLiveStudyTime
-        )
       }
+
+      StatisticsRingStudyDuration(
+        baseSeconds: studySeconds,
+        periodStart: periodStart,
+        includesLiveTime: includesLiveStudyTime
+      )
     }
-    .padding(14)
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035))
     .onChange(of: period) { _, _ in
       chartHoverID = nil
       legendHoverID = nil
@@ -221,8 +264,8 @@ struct StatisticsRingSidebar: View {
     let totalValue = active?.count ?? data.totalCount
     return ZStack {
       Circle()
-        .strokeBorder(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07), lineWidth: 16)
-        .padding(14)
+        .strokeBorder(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07), lineWidth: data.ringWidth)
+        .frame(width: data.outerRadius * 2, height: data.outerRadius * 2)
         .opacity(data.totalCount == 0 ? 1 : 0)
 
       ForEach(data.sectors) { sector in
@@ -238,15 +281,19 @@ struct StatisticsRingSidebar: View {
           .opacity(dimmed ? 0.34 : 1)
       }
 
-      VStack(spacing: 2) {
+      VStack(spacing: 1) {
         // 环心数字随 hover 频繁切换，直接刷新文本不做数字翻牌动画，避免悬停期间持续离屏合成。
         Text("\(totalValue)")
-          .font(LearningFont.pt20BoldRounded.monospacedDigit())
+          .font(LearningFont.metricMedium.monospacedDigit())
           .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
         if let active {
           Text(active.label)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(active.color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
           if data.totalCount > 0 {
             Text((Double(active.count) / Double(data.totalCount)).formatted(.percent.precision(.fractionLength(0))))
               .font(LearningFont.pt10Medium.monospacedDigit())
@@ -254,10 +301,11 @@ struct StatisticsRingSidebar: View {
           }
         }
       }
+      .padding(.horizontal, 6)
       .allowsHitTesting(false)
       .accessibilityElement(children: .combine)
     }
-    .frame(width: StatisticsRingData.diameter, height: StatisticsRingData.diameter)
+    .frame(width: data.diameter, height: data.diameter)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("statistics-activity-ring")
     .contentShape(Rectangle())
@@ -283,7 +331,7 @@ struct StatisticsRingSidebar: View {
     return Button {
       togglePin(slice.id)
     } label: {
-      HStack(spacing: 5) {
+      HStack(spacing: 4) {
         Circle()
           .fill(slice.color)
           .frame(width: 6.5, height: 6.5)
@@ -291,14 +339,15 @@ struct StatisticsRingSidebar: View {
           .font(LearningFont.pt10p5Medium)
           .foregroundStyle(isSelected ? .primary : .secondary)
           .lineLimit(1)
+          .minimumScaleFactor(0.85)
         Spacer(minLength: 2)
         Text(slice.count.formatted())
           .font(LearningFont.pt10p5SemiboldRounded.monospacedDigit())
           .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           .lineLimit(1)
       }
-      .padding(.horizontal, 7.5)
-      .padding(.vertical, 5)
+      .padding(.horizontal, 6)
+      .padding(.vertical, 3)
       .background(
         isSelected
           ? slice.color.opacity(0.16)
@@ -360,9 +409,9 @@ struct StatisticsRingStudyDuration: View {
     }
     .font(LearningFont.pt10p5Medium)
     .lineLimit(1)
-    .minimumScaleFactor(0.75)
-    .padding(.horizontal, 7.5)
-    .padding(.vertical, 5)
+    .minimumScaleFactor(0.85)
+    .padding(.horizontal, 7)
+    .padding(.vertical, 3)
     .background(
       (windowSurface == .glass ? Color.clear : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035)),
       in: pillShape

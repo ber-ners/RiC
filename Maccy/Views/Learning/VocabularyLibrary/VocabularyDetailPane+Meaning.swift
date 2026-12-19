@@ -74,7 +74,7 @@ extension VocabularyDetailPane {
         TextEditor(text: $meaningDraft)
           .font(.body)
           .scrollContentBackground(.hidden)
-          .scrollIndicators(.hidden)
+          .scrollIndicators(.never)
           .focused($isMeaningFieldFocused)
           .frame(minHeight: 72, maxHeight: 160)
           .padding(8)

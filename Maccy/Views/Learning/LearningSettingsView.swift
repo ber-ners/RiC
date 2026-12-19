@@ -271,7 +271,7 @@ struct LearningSettingsView: View {
       .padding(.horizontal, 24)
       .padding(.bottom, 28)
     }
-    .scrollIndicators(.hidden)
+    .scrollIndicators(.never)
     .tint(LearningTheme.primaryAccent(for: visualStyle))
     .environment(\.settingsEmbeddedScroll, true)
   }
@@ -283,7 +283,11 @@ struct LearningSettingsView: View {
     case .capture: return NSLocalizedString("Capture methods, intake rules, app scope and filters", comment: "")
     case .lexicons: return NSLocalizedString("Study sources, daily plan, priorities and AI definitions", comment: "")
     case .reviewPlan: return NSLocalizedString("Review plan, study timer, backup and export", comment: "")
-    case .integrations: return NSLocalizedString("System permissions, launch options and notifications", comment: "")
+    case .integrations:
+      return NSLocalizedString(
+        "System permissions, launch options, CLI tool and notifications",
+        comment: ""
+      )
     case .about: return NSLocalizedString("Version, updates and product information", comment: "")
     }
   }

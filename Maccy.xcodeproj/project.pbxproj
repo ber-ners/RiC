@@ -143,6 +143,8 @@
 		A1B2C3D40000000000020033 /* VocabularyExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000010033 /* VocabularyExporter.swift */; };
 		C40000000000000000000212 /* AppUpdateCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000214 /* AppUpdateCoordinator.swift */; };
 		C40000000000000000000213 /* AppUpdateInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000215 /* AppUpdateInstaller.swift */; };
+		C40000000000000000000216 /* CLIIntegrationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000217 /* CLIIntegrationService.swift */; };
+		C40000000000000000000218 /* CLISettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000219 /* CLISettingsSection.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -316,6 +318,8 @@
 		A1B2C3D40000000000010033 /* VocabularyExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VocabularyExporter.swift"; path = "LearningCore/Review/VocabularyExporter.swift"; sourceTree = "<group>"; };
 		C40000000000000000000214 /* AppUpdateCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppUpdateCoordinator.swift"; path = "Update/AppUpdateCoordinator.swift"; sourceTree = "<group>"; };
 		C40000000000000000000215 /* AppUpdateInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppUpdateInstaller.swift"; path = "Update/AppUpdateInstaller.swift"; sourceTree = "<group>"; };
+		C40000000000000000000217 /* CLIIntegrationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CLIIntegrationService.swift"; path = "Views/Learning/Settings/CLIIntegrationService.swift"; sourceTree = "<group>"; };
+		C40000000000000000000219 /* CLISettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CLISettingsSection.swift"; path = "Views/Learning/Settings/CLISettingsSection.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -535,6 +539,8 @@
 				C40000000000000000000207 /* LearningSettingsPage.swift */,
 				C40000000000000000000209 /* ReviewDataSettingsPage.swift */,
 				C40000000000000000000211 /* AppUpdateSettingsSection.swift */,
+				C40000000000000000000217 /* CLIIntegrationService.swift */,
+				C40000000000000000000219 /* CLISettingsSection.swift */,
 				A1B2C3D40000000000010032 /* AppUpdateService.swift */,
 				A1B2C3D40000000000010033 /* VocabularyExporter.swift */,
 				C40000000000000000000214 /* AppUpdateCoordinator.swift */,
@@ -807,6 +813,8 @@
 				C40000000000000000000206 /* LearningSettingsPage.swift in Sources */,
 				C40000000000000000000208 /* ReviewDataSettingsPage.swift in Sources */,
 				C40000000000000000000210 /* AppUpdateSettingsSection.swift in Sources */,
+				C40000000000000000000216 /* CLIIntegrationService.swift in Sources */,
+				C40000000000000000000218 /* CLISettingsSection.swift in Sources */,
 				A1B2C3D40000000000020032 /* AppUpdateService.swift in Sources */,
 				A1B2C3D40000000000020033 /* VocabularyExporter.swift in Sources */,
 				C40000000000000000000212 /* AppUpdateCoordinator.swift in Sources */,

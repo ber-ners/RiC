@@ -59,7 +59,12 @@ extension ReviewSessionView {
       } else {
         HStack(spacing: 10) {
           ForEach(FSRSRating.allCases, id: \.self) { rating in
-            let intervalText = previews[rating].map { String(format: "Review in %@", String(describing: $0.intervalDescription)) } ?? ""
+            let intervalText = previews[rating].map {
+              String(
+                format: NSLocalizedString("Review in %@", comment: ""),
+                String(describing: $0.intervalDescription)
+              )
+            } ?? ""
             ReviewRatingGlassButton(
               rating: rating,
               intervalText: intervalText,
@@ -130,14 +135,20 @@ extension ReviewSessionView {
     let completionSubtitle: String
     if scope == .wordbook {
       if unfinishedWordbookItems > 0 {
-        completionTitle = String(format: "%@ new words left to learn", String(describing: unfinishedWordbookItems))
+        completionTitle = String(
+          format: NSLocalizedString("%@ new words left to learn", comment: ""),
+          String(describing: unfinishedWordbookItems)
+        )
         completionSubtitle = NSLocalizedString("Continue when you are ready to learn the next batch.", comment: "")
       } else {
         completionTitle = NSLocalizedString("All new words for today learned", comment: "")
         completionSubtitle = NSLocalizedString("Today's wordbook is complete.", comment: "")
       }
     } else if availableCount > 0 {
-      completionTitle = String(format: "%@ more words available to review", String(describing: availableCount))
+      completionTitle = String(
+        format: NSLocalizedString("%@ more words available to review", comment: ""),
+        String(describing: availableCount)
+      )
       completionSubtitle = NSLocalizedString("Keep going to clear the remaining due words.", comment: "")
     } else if deferredCount > 0 {
       completionTitle = NSLocalizedString("Today's review limit reached", comment: "")
@@ -188,11 +199,24 @@ extension ReviewSessionView {
         VStack(spacing: 4) {
           if scope == .dailyCapture {
             if deferredCount > 0 && availableCount == 0 {
-              Text(String(format: "%@ words still due. Continue after tomorrow's quota resets.", String(describing: deferredCount)))
+              Text(
+                String(
+                  format: NSLocalizedString(
+                    "%@ words still due. Continue after tomorrow's quota resets.",
+                    comment: ""
+                  ),
+                  String(describing: deferredCount)
+                )
+              )
                 .font(.caption)
                 .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             } else if availableCount == 0, let nextDue = plan?.nextDueDate {
-              Text(String(format: "Next word review · %@", String(describing: reviewDateLabel(nextDue))))
+              Text(
+                String(
+                  format: NSLocalizedString("Next word review · %@", comment: ""),
+                  String(describing: reviewDateLabel(nextDue))
+                )
+              )
                 .font(.caption)
                 .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             }

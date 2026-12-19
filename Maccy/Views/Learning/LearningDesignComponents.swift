@@ -57,11 +57,16 @@ struct LearningGlassPillButtonStyle: ButtonStyle {
   @Default(.learningWindowSurface) private var windowSurface
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var tint: Color? = nil
+  /// 指定统一最小高度（如菜单栏底栏 30pt 等高按钮）；为空时沿用胶囊内边距。
+  var fixedHeight: CGFloat? = nil
+  var horizontalPadding: CGFloat = 11
 
   func makeBody(configuration: Configuration) -> some View {
     LearningGlassPillButtonBody(
       configuration: configuration,
       tint: tint,
+      fixedHeight: fixedHeight,
+      horizontalPadding: horizontalPadding,
       visualStyle: visualStyle,
       windowSurface: windowSurface,
       reduceMotion: reduceMotion
@@ -72,6 +77,8 @@ struct LearningGlassPillButtonStyle: ButtonStyle {
 private struct LearningGlassPillButtonBody: View {
   let configuration: ButtonStyle.Configuration
   let tint: Color?
+  let fixedHeight: CGFloat?
+  let horizontalPadding: CGFloat
   let visualStyle: LearningVisualStyle
   let windowSurface: LearningWindowSurface
   let reduceMotion: Bool
@@ -81,8 +88,9 @@ private struct LearningGlassPillButtonBody: View {
     configuration.label
       .font(.caption.weight(.medium))
       .foregroundStyle(tint ?? LearningTheme.primaryText(for: visualStyle))
-      .padding(.horizontal, 11)
-      .padding(.vertical, 5.5)
+      .frame(minHeight: fixedHeight)
+      .padding(.horizontal, horizontalPadding)
+      .padding(.vertical, fixedHeight == nil ? 5.5 : 0)
       .background {
         if tint == nil, windowSurface == .glass {
           Capsule()
@@ -116,11 +124,16 @@ struct LearningPrimaryCTAButtonStyle: ButtonStyle {
   @Environment(\.learningVisualStyle) private var visualStyle
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var cornerRadius: CGFloat = 10
+  /// 指定统一最小高度（如菜单栏底栏 30pt 等高按钮）；为空时沿用 CTA 内边距。
+  var fixedHeight: CGFloat? = nil
+  var horizontalPadding: CGFloat = 16
 
   func makeBody(configuration: Configuration) -> some View {
     LearningPrimaryCTAButtonBody(
       configuration: configuration,
       cornerRadius: cornerRadius,
+      fixedHeight: fixedHeight,
+      horizontalPadding: horizontalPadding,
       visualStyle: visualStyle,
       reduceMotion: reduceMotion
     )
@@ -130,6 +143,8 @@ struct LearningPrimaryCTAButtonStyle: ButtonStyle {
 private struct LearningPrimaryCTAButtonBody: View {
   let configuration: ButtonStyle.Configuration
   let cornerRadius: CGFloat
+  let fixedHeight: CGFloat?
+  let horizontalPadding: CGFloat
   let visualStyle: LearningVisualStyle
   let reduceMotion: Bool
   @State private var isHovered = false
@@ -138,8 +153,9 @@ private struct LearningPrimaryCTAButtonBody: View {
     let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     configuration.label
       .foregroundStyle(LearningTheme.primaryCTAForeground(for: visualStyle))
-      .padding(.horizontal, 16)
-      .padding(.vertical, 9)
+      .frame(minHeight: fixedHeight)
+      .padding(.horizontal, horizontalPadding)
+      .padding(.vertical, fixedHeight == nil ? 9 : 0)
       .background(
         shape.fill(LearningTheme.primaryCTAFill(for: visualStyle, isHovered: isHovered))
       )
@@ -297,12 +313,19 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
 
 /// 全站统一搜索框（适配三套皮肤）。
 struct LearningSearchField: View {
+  enum Appearance {
+    case standard
+    /// 菜单栏弹窗等轻量表面：柔和底色 + 极细中性描边，弱化聚焦高亮。
+    case popover
+  }
+
   let placeholder: String
   @Binding var text: String
   var onSubmit: (() -> Void)? = nil
   var accessibilityIdentifier: String? = nil
   /// 外部焦点请求计数：递增时聚焦输入框（如顶栏搜索按钮触发）。
   var focusRequestToken: Int = 0
+  var appearance: Appearance = .standard
 
   @Environment(\.learningVisualStyle) private var visualStyle
   @Default(.learningWindowSurface) private var windowSurface
@@ -311,10 +334,19 @@ struct LearningSearchField: View {
 
   var body: some View {
     let fieldShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+    let isPopover = appearance == .popover
     HStack(spacing: 6) {
       Image(systemName: "magnifyingglass")
         .font(.caption)
-        .foregroundStyle(isFocused ? LearningTheme.sectionAccent(for: visualStyle) : LearningTheme.secondaryText(for: visualStyle))
+        .foregroundStyle(
+          isPopover
+            ? LearningTheme.secondaryText(for: visualStyle).opacity(isFocused ? 1 : 0.85)
+            : (
+              isFocused
+                ? LearningTheme.sectionAccent(for: visualStyle)
+                : LearningTheme.secondaryText(for: visualStyle)
+            )
+        )
 
       TextField(placeholder, text: $text)
         .textFieldStyle(.plain)
@@ -339,9 +371,12 @@ struct LearningSearchField: View {
       }
     }
     .padding(.horizontal, 10)
-    .padding(.vertical, 7)
+    .padding(.vertical, isPopover ? 8 : 7)
     .background {
-      if windowSurface == .solid {
+      if isPopover {
+        fieldShape
+          .fill(LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isFocused))
+      } else if windowSurface == .solid {
         fieldShape
           .fill(LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isFocused))
       }
@@ -349,8 +384,10 @@ struct LearningSearchField: View {
     .overlay(
       fieldShape
         .strokeBorder(
-          LearningTheme.controlSurfaceBorder(for: visualStyle, isFocused: isFocused),
-          lineWidth: isFocused ? 1 : 0.75
+          isPopover
+            ? LearningTheme.primaryText(for: visualStyle).opacity(isFocused ? 0.16 : 0.08)
+            : LearningTheme.controlSurfaceBorder(for: visualStyle, isFocused: isFocused),
+          lineWidth: isPopover ? (isFocused ? 0.75 : 0.5) : (isFocused ? 1 : 0.75)
         )
     )
     .animation(LearningMotion.resolve(LearningMotion.focus, reduceMotion: reduceMotion), value: isFocused)
@@ -397,6 +434,7 @@ struct LearningBanner: View {
   var onDismiss: (() -> Void)? = nil
 
   @Environment(\.learningVisualStyle) private var visualStyle
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
@@ -424,7 +462,7 @@ struct LearningBanner: View {
     .overlay(
       shape.strokeBorder(kind.tint.opacity(0.24), lineWidth: LearningTheme.thinBorderWidth)
     )
-    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+    .transition(LearningMotion.scaleFadeTransition(scale: 0.98, reduceMotion: reduceMotion))
   }
 }
 

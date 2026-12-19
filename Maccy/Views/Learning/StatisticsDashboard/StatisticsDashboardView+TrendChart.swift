@@ -6,19 +6,21 @@ extension StatisticsDashboardView {
   // MARK: - 3. 第 2 行并排：学习趋势（堆叠柱状图） + 来源与词库
 
   var primaryChartsRow: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(alignment: .top, spacing: 14) {
-        fiveDayTrendCard
-          .frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        sourceInsightsCard
-          .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      }
-      .fixedSize(horizontal: false, vertical: true)
+    GeometryReader { geo in
+      let spacing: CGFloat = 12
+      let available = max(0, geo.size.width - spacing)
+      let trendWidth = available * 0.52
+      let sourceWidth = available - trendWidth
 
-      VStack(spacing: 14) {
+      HStack(alignment: .top, spacing: spacing) {
         fiveDayTrendCard
+          .frame(width: trendWidth, alignment: .topLeading)
+          .frame(maxHeight: .infinity, alignment: .topLeading)
         sourceInsightsCard
+          .frame(width: sourceWidth, alignment: .topLeading)
+          .frame(maxHeight: .infinity, alignment: .topLeading)
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
 
@@ -167,41 +169,48 @@ extension StatisticsDashboardView {
       )
     }()
 
-    return elevatedCard(padding: 16) {
-      VStack(alignment: .leading, spacing: 12) {
-        HStack(alignment: .top, spacing: 8) {
-          VStack(alignment: .leading, spacing: 4) {
-            Text(titleText)
-              .font(.headline)
-              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
-              .lineLimit(1)
+    return elevatedCard(padding: 12) {
+      GeometryReader { geo in
+        let headerReserve: CGFloat = 40
+        let plotHeight = max(72, geo.size.height - headerReserve)
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(titleText)
+                .font(LearningFont.sectionTitle)
+                .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+                .lineLimit(1)
 
-            HStack(spacing: 12) {
-              trendLegendPill(label: NSLocalizedString("New Words", comment: ""), color: trendNewWordsColor)
-              trendLegendPill(label: NSLocalizedString("Review", comment: ""), color: trendReviewsColor)
-              trendLegendPill(label: NSLocalizedString("Capture", comment: ""), color: trendCapturesColor)
+              HStack(spacing: 10) {
+                trendLegendPill(label: NSLocalizedString("New Words", comment: ""), color: trendNewWordsColor)
+                trendLegendPill(label: NSLocalizedString("Review", comment: ""), color: trendReviewsColor)
+                trendLegendPill(label: NSLocalizedString("Capture", comment: ""), color: trendCapturesColor)
+              }
             }
+            .frame(height: headerReserve - 6, alignment: .topLeading)
+
+            Spacer(minLength: 4)
           }
 
-          Spacer(minLength: 4)
+          TrendChartPlot(
+            items: series,
+            visibleDays: visibleDays,
+            hasData: hasData,
+            defaultFocusDate: defaultFocusDate,
+            pinnedTrendDate: pinnedTrendDate,
+            selectionResetToken: trendSelectionResetToken,
+            plotHeight: plotHeight,
+            onSelectDate: { date, pin in
+              selectStatisticsDate(date, pinInTrend: pin)
+            },
+            onUnpin: {
+              pinnedTrendDate = nil
+            }
+          )
+          .frame(height: plotHeight)
         }
-
-        TrendChartPlot(
-          items: series,
-          visibleDays: visibleDays,
-          hasData: hasData,
-          defaultFocusDate: defaultFocusDate,
-          pinnedTrendDate: pinnedTrendDate,
-          selectionResetToken: trendSelectionResetToken,
-          onSelectDate: { date, pin in
-            selectStatisticsDate(date, pinInTrend: pin)
-          },
-          onUnpin: {
-            pinnedTrendDate = nil
-          }
-        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
   }
 
@@ -228,6 +237,7 @@ private struct TrendChartPlot: View {
   let defaultFocusDate: Date?
   let pinnedTrendDate: Date?
   let selectionResetToken: Int
+  let plotHeight: CGFloat
   let onSelectDate: (Date, Bool) -> Void
   let onUnpin: () -> Void
 
@@ -425,7 +435,7 @@ private struct TrendChartPlot: View {
       LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion),
       value: visibleDays
     )
-    .frame(height: 196)
+    .frame(height: plotHeight)
     .overlay {
       if !hasData {
         Text(NSLocalizedString("No study records for this period", comment: ""))
@@ -449,7 +459,7 @@ private struct TrendChartPlot: View {
               Image(systemName: "pin.fill")
                 .font(LearningFont.pt8p5Semibold)
                 .foregroundStyle(newWordsColor)
-                .transition(.scale.combined(with: .opacity))
+                .transition(LearningMotion.scaleFadeTransition(reduceMotion: reduceMotion))
             }
             Text(
               String(
@@ -480,7 +490,7 @@ private struct TrendChartPlot: View {
               onUnpin()
             }
           }
-          .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .topLeading)))
+          .transition(LearningMotion.scaleFadeTransition(scale: 0.94, anchor: .topLeading, reduceMotion: reduceMotion))
         }
       }
     }

@@ -98,15 +98,32 @@ struct ReviewSessionView: View {
       return queueLoadingLabel
     }
     if currentItem != nil {
-      parts.append(String(format: "Word %@ / %@", String(describing: min(currentIndex + 1, queue.count)), String(describing: queue.count)))
+      parts.append(
+        String(
+          format: NSLocalizedString("Word %@ / %@", comment: ""),
+          String(describing: min(currentIndex + 1, queue.count)),
+          String(describing: queue.count)
+        )
+      )
     } else {
       parts.append(NSLocalizedString("End of Queue", comment: ""))
     }
     if let wb = wordbookState, wb.plannedTotal > 0 {
       let done = min(wb.plannedTotal, wb.completedToday + wordbookCompletedInSession)
-      parts.append(String(format: "Wordbook %@/%@", String(describing: done), String(describing: wb.plannedTotal)))
+      parts.append(
+        String(
+          format: NSLocalizedString("Wordbook %@/%@", comment: ""),
+          String(describing: done),
+          String(describing: wb.plannedTotal)
+        )
+      )
     }
-    parts.append(String(format: "%@ completed this session", String(describing: sessionReviewedCount)))
+    parts.append(
+      String(
+        format: NSLocalizedString("%@ completed this session", comment: ""),
+        String(describing: sessionReviewedCount)
+      )
+    )
     return parts.joined(separator: " · ")
   }
 
@@ -117,7 +134,8 @@ struct ReviewSessionView: View {
   var wordbookCompactProgressLabel: String {
     var parts: [String] = []
     if let progress = activeProgress {
-      parts.append(String(format: "%@ / %@ collected", String(describing: progress.learned.formatted()), String(describing: progress.total.formatted())))
+      // 本地化文件中不存在 "%@ / %@ collected" 键；直接以数字比例展示，避免新增本地化条目。
+      parts.append("\(progress.learned.formatted()) / \(progress.total.formatted())")
     }
     if let wb = wordbookState, wb.plannedTotal > 0 {
       let done = min(wb.plannedTotal, wb.completedToday + wordbookCompletedInSession)
@@ -165,11 +183,7 @@ struct ReviewSessionView: View {
       } else {
         completionStage
           .id("review-completion")
-          .transition(
-            reduceMotion
-              ? AnyTransition.opacity
-              : AnyTransition.opacity.combined(with: .scale(scale: 0.985))
-          )
+          .transition(LearningMotion.scaleFadeTransition(scale: 0.985, reduceMotion: reduceMotion))
       }
     }
     .overlay(alignment: .bottom) {
@@ -240,22 +254,14 @@ struct ReviewSessionView: View {
     VStack(spacing: 8) {
       if scope == .wordbook, let book = activeBook {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-          Label("Daily Wordbook", systemImage: "book.closed.fill")
+          Label(NSLocalizedString("Daily Wordbook", comment: ""), systemImage: "book.closed.fill")
             .font(.caption.weight(.semibold))
             .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
           Text(book.name)
             .font(.headline)
+            .lineLimit(1)
+            .truncationMode(.tail)
           Spacer(minLength: 0)
-          Button {
-            customLimitText = "\(dailyWordbookWordLimit)"
-            showWordbookSettings = true
-          } label: {
-            Label(NSLocalizedString("Wordbook Settings", comment: ""), systemImage: "gearshape")
-          }
-          .buttonStyle(LearningGlassPillButtonStyle())
-          .popover(isPresented: $showWordbookSettings, arrowEdge: .bottom) {
-            wordbookSettingsPanel
-          }
         }
       }
       HStack(spacing: 10) {
@@ -264,11 +270,13 @@ struct ReviewSessionView: View {
             .font(.caption.monospacedDigit())
             .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .lineLimit(1)
+            .truncationMode(.tail)
         } else if scope == .wordbook && activeBook != nil {
           Text(wordbookCompactProgressLabel)
             .font(.caption.monospacedDigit())
             .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .lineLimit(1)
+            .truncationMode(.tail)
         }
 
         Spacer(minLength: 8)
@@ -284,6 +292,7 @@ struct ReviewSessionView: View {
           }
           .padding(.horizontal, 2)
           .padding(.vertical, 1)
+          .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(LearningGlassPillButtonStyle())
         .keyboardShortcut(areReviewShortcutsEnabled ? KeyboardShortcut("z", modifiers: .command) : nil)
@@ -292,13 +301,27 @@ struct ReviewSessionView: View {
         .accessibilityLabel(NSLocalizedString("Undo Last Rating", comment: ""))
         .opacity(undoStack.isEmpty ? 0.45 : 1)
 
+        if scope == .wordbook, activeBook != nil {
+          Button {
+            customLimitText = "\(dailyWordbookWordLimit)"
+            showWordbookSettings = true
+          } label: {
+            Label(NSLocalizedString("Wordbook Settings", comment: ""), systemImage: "gearshape")
+              .fixedSize(horizontal: true, vertical: false)
+          }
+          .buttonStyle(LearningGlassPillButtonStyle())
+          .popover(isPresented: $showWordbookSettings, arrowEdge: .bottom) {
+            wordbookSettingsPanel
+          }
+        }
+
         if scope == .dailyCapture {
           HStack(spacing: 8) {
             HStack(spacing: 6) {
-              Text("Auto-Speak")
+              Text(NSLocalizedString("Auto-Speak", comment: ""))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-              Toggle("Auto-Speak", isOn: $autoSpeakOnCard)
+              Toggle(NSLocalizedString("Auto-Speak", comment: ""), isOn: $autoSpeakOnCard)
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.mini)
@@ -316,11 +339,13 @@ struct ReviewSessionView: View {
                   lineWidth: LearningTheme.thinBorderWidth
                 )
             )
+            .fixedSize(horizontal: true, vertical: false)
 
             Button {
               loadQueue()
             } label: {
-              Label("Refresh Queue", systemImage: "arrow.clockwise")
+              Label(NSLocalizedString("Refresh Queue", comment: ""), systemImage: "arrow.clockwise")
+                .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(LearningGlassPillButtonStyle())
           }
@@ -344,7 +369,12 @@ struct ReviewSessionView: View {
           Image(systemName: "sparkles")
             .font(.caption2.weight(.semibold))
             .foregroundStyle(LearningTheme.indigo)
-          Text(String(format: "Yesterday's copy topic: %@", String(describing: topicSummary)))
+          Text(
+            String(
+              format: NSLocalizedString("Yesterday's copy topic: %@", comment: ""),
+              String(describing: topicSummary)
+            )
+          )
             .font(.caption)
             .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .lineLimit(1)
@@ -449,18 +479,33 @@ struct ReviewSessionView: View {
     }
 
     return HStack(spacing: 10) {
-      Text(String(format: "%@ words due for review", String(describing: dueCount)))
+      Text(String(format: NSLocalizedString("%@ words due for review", comment: ""), String(describing: dueCount)))
       Text("·")
         .foregroundStyle(.tertiary)
-      Text(String(format: "%@ words in first review", String(describing: firstReviewCount)))
+      Text(
+        String(
+          format: NSLocalizedString("%@ words in first review", comment: ""),
+          String(describing: firstReviewCount)
+        )
+      )
       if retryCount > 0 {
         Text("·")
           .foregroundStyle(.tertiary)
-        Text(String(format: "%@ words to practice again", String(describing: retryCount)))
+        Text(
+          String(
+            format: NSLocalizedString("%@ words to practice again", comment: ""),
+            String(describing: retryCount)
+          )
+        )
       }
       Spacer(minLength: 0)
       if dailyLimitDeferredCount > 0 && !remaining.isEmpty {
-        Text(String(format: "%@ more words are deferred by today’s limit", String(describing: dailyLimitDeferredCount)))
+        Text(
+          String(
+            format: NSLocalizedString("%@ more words are deferred by today’s limit", comment: ""),
+            String(describing: dailyLimitDeferredCount)
+          )
+        )
           .foregroundStyle(.tertiary)
       }
     }
@@ -531,19 +576,21 @@ struct ReviewSessionView: View {
       sentenceText: sentenceText,
       hasSentence: hasSentence
     )
-    // 单一滚动容器：短内容按自然高度收缩（不可滚动、无回弹），超长内容自动封顶到可视高度并可滚动。
-    // 不再依赖首帧测高后切换 ScrollView 分支，避免测高回传触发二次重排与整卡跳变。
-    return ScrollView(.vertical) {
-      content
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(minHeight: min(196, maxInnerHeight), alignment: .topLeading)
+    // 短内容走自然高度的 body；超长内容回退到 ScrollView，在 maxInnerHeight 内滚动。
+    // 用 ViewThatFits 避免 ScrollView 在竖向 flex 布局里总是吃满可用高度，也避免外层 fixedSize 与 maxHeight 相互抵消。
+    let body = content
+      .frame(maxWidth: .infinity, alignment: .topLeading)
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(minHeight: min(196, maxInnerHeight), alignment: .topLeading)
+    return ViewThatFits(in: .vertical) {
+      body
+      ScrollView(.vertical) {
+        body
+      }
+      .scrollIndicators(.never)
+      .scrollBounceBehavior(.basedOnSize)
     }
-    .scrollIndicators(.never)
-    .scrollBounceBehavior(.basedOnSize)
-    .frame(maxWidth: maxInnerHeight, alignment: .topLeading)
-    .fixedSize(horizontal: false, vertical: true)
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, maxHeight: maxInnerHeight, alignment: .topLeading)
     .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: innerPadding)
   }
 
@@ -560,17 +607,27 @@ struct ReviewSessionView: View {
     return VStack(alignment: .leading, spacing: 14) {
       // 卡片顶栏：来源徽章 + 朗读胶囊 + 词汇库跳转
       HStack(spacing: 8) {
-        switch item {
-        case .vocabulary(let vocab):
-          SubtleTagPill(reviewCardStatus(vocab), tint: LearningTheme.amber)
-          if let app = vocab.primaryCapture?.sourceAppName, !app.isEmpty {
-            SubtleTagPill(app, tint: LearningTheme.softBlue, systemImage: "app.badge")
+        HStack(spacing: 8) {
+          switch item {
+          case .vocabulary(let vocab):
+            SubtleTagPill(reviewCardStatus(vocab), tint: LearningTheme.amber)
+            if let app = vocab.primaryCapture?.sourceAppName, !app.isEmpty {
+              SubtleTagPill(app, tint: LearningTheme.softBlue, systemImage: "app.badge")
+            }
+          case .wordbook(let planned):
+            SubtleTagPill(
+              String(
+                format: NSLocalizedString("Words from %@", comment: ""),
+                String(describing: planned.sourceName)
+              ),
+              tint: LearningTheme.accent,
+              systemImage: "book.pages"
+            )
           }
-        case .wordbook(let planned):
-          SubtleTagPill(String(format: "Words from %@", String(describing: planned.sourceName)), tint: LearningTheme.accent, systemImage: "book.pages")
         }
-
-        Spacer(minLength: 8)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .clipped()
+        .layoutPriority(0)
 
         Button {
           speech.toggleSpeak(
@@ -584,12 +641,15 @@ struct ReviewSessionView: View {
             Image(systemName: isPlayingWord ? "stop.fill" : "speaker.wave.2")
               .font(.caption)
               .symbolEffect(.variableColor.iterative, isActive: isPlayingWord)
+              .symbolEffectsRemoved(reduceMotion)
             Text(isPlayingWord ? "Stop" : "Speak Word")
           }
+          .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(LearningGlassPillButtonStyle(tint: isPlayingWord ? LearningTheme.accent : nil))
         .keyboardShortcut("r", modifiers: .command)
         .accessibilityLabel(isPlayingWord ? "Stop Speaking Word" : "Speak Word")
+        .layoutPriority(1)
 
         if hasSentence, let sentenceText {
           Button {
@@ -604,12 +664,22 @@ struct ReviewSessionView: View {
               Image(systemName: isPlayingSentence ? "stop.fill" : "text.bubble")
                 .font(.caption)
                 .symbolEffect(.variableColor.iterative, isActive: isPlayingSentence)
-            Text(isPlayingSentence ? "Stop" : "Read Sentence")
+                .symbolEffectsRemoved(reduceMotion)
+              Text(isPlayingSentence ? "Stop" : "Read Sentence")
             }
+            .fixedSize(horizontal: true, vertical: false)
           }
           .buttonStyle(LearningGlassPillButtonStyle(tint: isPlayingSentence ? LearningTheme.accent : nil))
           .keyboardShortcut("r", modifiers: [.command, .shift])
-          .accessibilityLabel(isPlayingSentence ? "Stop Speaking Sentence" : String(format: "Speak %@", String(describing: item.sentenceLabel)))
+          .accessibilityLabel(
+            isPlayingSentence
+              ? "Stop Speaking Sentence"
+              : String(
+                format: NSLocalizedString("Speak %@", comment: ""),
+                String(describing: item.sentenceLabel)
+              )
+          )
+          .layoutPriority(1)
         }
 
         if case .vocabulary(let vocab) = item, let onNavigateToVocabulary {
@@ -623,9 +693,11 @@ struct ReviewSessionView: View {
               Image(systemName: "arrow.up.right")
                 .font(LearningFont.pt9p5Semibold)
             }
+            .fixedSize(horizontal: true, vertical: false)
           }
           .buttonStyle(LearningGlassPillButtonStyle())
           .accessibilityLabel("View Entry in Vocabulary")
+          .layoutPriority(1)
         }
       }
 
@@ -651,13 +723,26 @@ struct ReviewSessionView: View {
         let collected = reviewDateLabel(vocab.createdAt)
         let isRetry = retriedVocabularyIDs.contains(vocab.id)
         HStack(spacing: 12) {
-          Text(String(format: "Collected in %@", String(describing: collected)))
+          Text(String(format: NSLocalizedString("Collected in %@", comment: ""), String(describing: collected)))
+            .lineLimit(1)
+          Spacer(minLength: 8)
           if isRetry {
             Text("You just chose “Again”")
+              .lineLimit(1)
+              .truncationMode(.tail)
           } else if vocab.resolvedFSRSState == .new {
             Text("Not reviewed yet")
+              .lineLimit(1)
+              .truncationMode(.tail)
           } else {
-            Text(String(format: "Originally due %@", String(describing: reviewDateLabel(vocab.dueAt))))
+            Text(
+              String(
+                format: NSLocalizedString("Originally due %@", comment: ""),
+                String(describing: reviewDateLabel(vocab.dueAt))
+              )
+            )
+              .lineLimit(1)
+              .truncationMode(.tail)
           }
         }
         .font(.caption)
@@ -668,7 +753,12 @@ struct ReviewSessionView: View {
         Text(anchor)
           .font(.callout.weight(.semibold))
           .foregroundStyle(LearningTheme.indigo)
-          .accessibilityLabel(String(format: "Yesterday's Related Word %@", String(describing: anchor)))
+          .accessibilityLabel(
+            String(
+              format: NSLocalizedString("Yesterday's Related Word %@", comment: ""),
+              String(describing: anchor)
+            )
+          )
       }
 
       if !isDuplicateSentence, hasSentence, let sentenceText {
@@ -805,9 +895,15 @@ struct ReviewSessionView: View {
 
   func reviewDateLabel(_ date: Date, calendar: Calendar = .current) -> String {
     let time = date.formatted(date: .omitted, time: .shortened)
-    if calendar.isDateInToday(date) { return String(format: "Today %@", String(describing: time)) }
-    if calendar.isDateInYesterday(date) { return String(format: "Yesterday %@", String(describing: time)) }
-    if calendar.isDateInTomorrow(date) { return String(format: "Tomorrow %@", String(describing: time)) }
+    if calendar.isDateInToday(date) {
+      return String(format: NSLocalizedString("Today %@", comment: ""), String(describing: time))
+    }
+    if calendar.isDateInYesterday(date) {
+      return String(format: NSLocalizedString("Yesterday %@", comment: ""), String(describing: time))
+    }
+    if calendar.isDateInTomorrow(date) {
+      return String(format: NSLocalizedString("Tomorrow %@", comment: ""), String(describing: time))
+    }
     return date.formatted(date: .abbreviated, time: .shortened)
   }
 
@@ -904,7 +1000,7 @@ struct ReviewSessionView: View {
           .onChange(of: noteDraft) { _, _ in
             scheduleNoteDebouncedSave(for: item)
           }
-          .transition(.opacity.combined(with: .offset(y: -3)))
+          .transition(LearningMotion.offsetFadeTransition(offsetY: -3, reduceMotion: reduceMotion))
       }
     }
     .padding(10)

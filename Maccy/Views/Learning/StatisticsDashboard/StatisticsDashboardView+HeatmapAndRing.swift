@@ -120,42 +120,50 @@ private struct StatisticsActivityHeatmapCard: View {
     let includesLiveStudyTime = range.end >= todayStart
     let cardShape = RoundedRectangle(cornerRadius: LearningTheme.cardCornerRadius, style: .continuous)
 
-    return HStack(alignment: .top, spacing: 0) {
-      VStack(alignment: .leading, spacing: 12) {
-        githubHeatmapHeader(weeks: visibleWeeks)
-        if displayMode == .heatmap {
-          githubContributionMatrix(weeks: visibleWeeks, periodRange: range)
-        } else {
-          activityLineChart(weeks: visibleWeeks)
+    return GeometryReader { geo in
+      let leftHeight = max(0, geo.size.height - 24)
+      let matrixBudget = max(48, leftHeight - 88)
+      let ringDiameter = min(136, max(84, geo.size.height - 132))
+
+      HStack(alignment: .top, spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
+          githubHeatmapHeader(weeks: visibleWeeks)
+          if displayMode == .heatmap {
+            githubContributionMatrix(
+              weeks: visibleWeeks,
+              periodRange: range,
+              availableHeight: matrixBudget
+            )
+          } else {
+            activityLineChart(weeks: visibleWeeks)
+          }
+          if displayMode == .heatmap {
+            githubHeatmapFooter
+          }
         }
-        if displayMode == .heatmap {
-          githubHeatmapFooter
-        } else {
-          Spacer(minLength: 0)
-        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+        Rectangle()
+          .fill(LearningTheme.hairline(for: visualStyle))
+          .frame(width: 1)
+
+        StatisticsRingSidebar(
+          period: .constant(ringPeriod),
+          data: StatisticsRingData(slices: buildActivityRingSlices(summary), diameter: ringDiameter),
+          studySeconds: summary.totalStudySeconds,
+          periodStart: range.start,
+          showsPeriodControl: false,
+          periodTitle: periodTitle,
+          includesLiveStudyTime: includesLiveStudyTime
+        )
+        .frame(width: 212, alignment: .topLeading)
       }
-      .padding(.horizontal, 18)
-      .padding(.vertical, 16)
-      .frame(maxWidth: .infinity, alignment: .topLeading)
-
-      Rectangle()
-        .fill(LearningTheme.hairline(for: visualStyle))
-        .frame(width: 1)
-
-      StatisticsRingSidebar(
-        period: .constant(ringPeriod),
-        data: StatisticsRingData(slices: buildActivityRingSlices(summary)),
-        studySeconds: summary.totalStudySeconds,
-        periodStart: range.start,
-        showsPeriodControl: false,
-        periodTitle: periodTitle,
-        includesLiveStudyTime: includesLiveStudyTime
-      )
-      .frame(width: 224, alignment: .topLeading)
+      .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+      .clipShape(cardShape)
+      .arcGlassCard(cornerRadius: LearningTheme.cardCornerRadius, padding: 0)
     }
-    .fixedSize(horizontal: false, vertical: true)
-    .clipShape(cardShape)
-    .arcGlassCard(cornerRadius: LearningTheme.cardCornerRadius, padding: 0)
     .onChange(of: periodAnchorDate) { _, _ in
       pinnedDate = nil
     }
@@ -165,10 +173,10 @@ private struct StatisticsActivityHeatmapCard: View {
   }
 
   private func githubHeatmapHeader(weeks: [HeatmapWeekColumn]) -> some View {
-    return HStack(alignment: .center, spacing: 10) {
-      VStack(alignment: .leading, spacing: 4) {
+    return HStack(alignment: .center, spacing: 8) {
+      VStack(alignment: .leading, spacing: 2) {
         Text(NSLocalizedString("Study Activity", comment: ""))
-          .font(.headline)
+          .font(LearningFont.sectionTitle)
         if let startDate = weeks.first?.days.compactMap({ $0?.date }).first,
            let endDate = weeks.last?.days.compactMap({ $0?.date }).last {
           let formatter = calendar.isDate(startDate, equalTo: endDate, toGranularity: .year)
@@ -203,11 +211,12 @@ private struct StatisticsActivityHeatmapCard: View {
 
   private func githubContributionMatrix(
     weeks: [HeatmapWeekColumn],
-    periodRange: (start: Date, end: Date)
+    periodRange: (start: Date, end: Date),
+    availableHeight: CGFloat
   ) -> some View {
     let todayStart = calendar.startOfDay(for: .now)
 
-    return ActivityCalendarLayout(weekCount: weeks.count) {
+    return ActivityCalendarLayout(weekCount: weeks.count, maxHeight: availableHeight) {
       ForEach(Array(orderedWeekdaySymbols.enumerated()), id: \.offset) { row, symbol in
         Text(symbol)
           .font(.caption2.weight(.medium))
@@ -237,6 +246,7 @@ private struct StatisticsActivityHeatmapCard: View {
         }
       }
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 
   private func heatmapTile(_ metric: HeatmapDayMetric, isToday: Bool, isInPeriod: Bool) -> some View {
@@ -348,7 +358,7 @@ private struct StatisticsActivityHeatmapCard: View {
         }
       }
     }
-    .frame(height: 146)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .overlay {
       if !hasData {
         Text(NSLocalizedString("No study records for this period", comment: ""))

@@ -439,6 +439,7 @@ struct VocabularyLibraryView: View {
           calendarActiveDays: calendarActiveDays,
           displayedVocabularyId: selectedVocab?.id,
           scopedUnmatchedPhraseCount: scopedUnmatchedPhrases.count,
+          allUnmatchedPhraseCount: allUnmatchedPhrases.count,
           scopedMissingMeaningVocabs: scopedMissingMeaningVocabs,
           hasConfiguredAI: hasConfiguredAI
         )
@@ -523,57 +524,6 @@ struct VocabularyLibraryView: View {
           String(describing: vocab.displayWord)
         )
       )
-    }
-    .toolbar {
-      if isBatchEnrichingAI {
-        ToolbarItem(placement: .automatic) {
-          Button {
-            batchAITask?.cancel()
-            batchAITask = nil
-            isBatchEnrichingAI = false
-          } label: {
-            HStack(spacing: 5) {
-              ProgressView()
-                .controlSize(.small)
-              Text("Stop AI Fill-In")
-            }
-          }
-        }
-      } else if hasConfiguredAI && !scopedMissingMeaningVocabs.isEmpty {
-        ToolbarItem(placement: .automatic) {
-          Button {
-            startBatchAIEnrichment(for: scopedMissingMeaningVocabs)
-          } label: {
-            Label(String(format: "AI Fill-In (%@)", String(describing: scopedMissingMeaningVocabs.count)), systemImage: "sparkles")
-          }
-        }
-      }
-      if autoExtractWordsFromPhrases && !allUnmatchedPhrases.isEmpty {
-        ToolbarItem(placement: .automatic) {
-          Button {
-            showBatchExtractSheet = true
-          } label: {
-            Label("Sort Phrases", systemImage: "wand.and.stars")
-          }
-        }
-      }
-      ToolbarItem(placement: .automatic) {
-        Button {
-          dialogueExtractorInitialText = ""
-          showDialogueExtractorSheet = true
-        } label: {
-          Label("Dialogue Word Extraction", systemImage: "text.word.spacing")
-        }
-      }
-      ToolbarItem(placement: .primaryAction) {
-        Button {
-          showQuickCaptureSheet = true
-        } label: {
-          Image(systemName: "plus")
-        }
-        .keyboardShortcut("n", modifiers: .command)
-        .accessibilityLabel("Collect Word")
-      }
     }
     .sheet(isPresented: $showQuickCaptureSheet) {
       QuickCaptureWordSheet(

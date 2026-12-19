@@ -211,34 +211,73 @@ struct StatisticsDashboardView: View {
 
   // MARK: - Body
 
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      LearningPageHeader(
-        title: NSLocalizedString("Study Statistics", comment: ""),
-        subtitle: NSLocalizedString("Your recent learning at a glance", comment: "")
-      ) {
-        UnifiedStudyTimeControlView()
-      }
+  /// 低于该安全阈值时启用轻量滚动保底，避免极小窗口裁切。
+  static let minimumSingleScreenHeight: CGFloat = 540
+  static let scrollFallbackContentHeight: CGFloat = 600
+  static let dashboardOuterHorizontalPadding: CGFloat = 14
+  static let dashboardOuterVerticalPadding: CGFloat = 12
+  static let dashboardVerticalSpacing: CGFloat = 8
+  static let dashboardTopBarHeight: CGFloat = 34
+  static let dashboardErrorBannerReserve: CGFloat = 34
 
-      ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
-          periodControlBar
-          if let analyticsError {
-            LearningBanner(kind: .warning, message: analyticsError)
+  struct DashboardHeightBudget {
+    let topBar: CGFloat
+    let hero: CGFloat
+    let charts: CGFloat
+    let heatmap: CGFloat
+  }
+
+  /// 基于内容区可用高度弹性分配三行预算；第 3 行吃掉剩余高度。
+  func dashboardHeightBudget(for availableHeight: CGFloat, hasError: Bool) -> DashboardHeightBudget {
+    let usable = max(0, availableHeight - Self.dashboardOuterVerticalPadding * 2)
+    let gapCount: CGFloat = hasError ? 4 : 3
+    let errorReserve = hasError ? (Self.dashboardErrorBannerReserve + Self.dashboardVerticalSpacing) : 0
+    let body = max(
+      0,
+      usable - Self.dashboardTopBarHeight - errorReserve - Self.dashboardVerticalSpacing * gapCount
+    )
+
+    let minHero: CGFloat = 72
+    let maxHero: CGFloat = 76
+    let minCharts: CGFloat = 168
+    let maxCharts: CGFloat = 260
+
+    let hero = min(maxHero, max(minHero, body * 0.12))
+    let charts = min(maxCharts, max(minCharts, body * 0.40))
+    let heatmap = max(0, body - hero - charts)
+    return DashboardHeightBudget(
+      topBar: Self.dashboardTopBarHeight,
+      hero: hero,
+      charts: charts,
+      heatmap: heatmap
+    )
+  }
+
+  var body: some View {
+    GeometryReader { proxy in
+      let errorReserve = analyticsError == nil
+        ? 0
+        : Self.dashboardErrorBannerReserve + Self.dashboardVerticalSpacing
+      let usesScrollFallback = proxy.size.height < (Self.minimumSingleScreenHeight + errorReserve)
+      let budgetHeight = usesScrollFallback ? Self.scrollFallbackContentHeight : proxy.size.height
+      let budget = dashboardHeightBudget(for: budgetHeight, hasError: analyticsError != nil)
+
+      Group {
+        if usesScrollFallback {
+          ScrollView {
+            dashboardContent(budget: budget)
+              .padding(.horizontal, Self.dashboardOuterHorizontalPadding)
+              .padding(.vertical, Self.dashboardOuterVerticalPadding)
+              .frame(height: Self.scrollFallbackContentHeight, alignment: .topLeading)
           }
-          if cachedSnapshot == nil && analyticsError == nil {
-            ProgressView(NSLocalizedString("Loading Study Statistics", comment: ""))
-              .frame(maxWidth: .infinity, minHeight: 180)
-          } else if cachedSnapshot != nil {
-            metricsHeroCard
-            primaryChartsRow
-            activityHeatmapCard
-          }
+          .scrollIndicators(.never)
+        } else {
+          dashboardContent(budget: budget)
+            .padding(.horizontal, Self.dashboardOuterHorizontalPadding)
+            .padding(.vertical, Self.dashboardOuterVerticalPadding)
         }
-        .padding(22)
-        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .scrollIndicators(.hidden)
+      .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
     }
     .onAppear {
       analyticsDay = calendar.startOfDay(for: .now)
@@ -286,21 +325,56 @@ struct StatisticsDashboardView: View {
     }
   }
 
+  @ViewBuilder
+  func dashboardContent(budget: DashboardHeightBudget) -> some View {
+    VStack(alignment: .leading, spacing: Self.dashboardVerticalSpacing) {
+      periodControlBar
+        .frame(height: budget.topBar)
+
+      if let analyticsError {
+        LearningBanner(kind: .warning, message: analyticsError)
+      }
+
+      if cachedSnapshot == nil && analyticsError == nil {
+        ProgressView(NSLocalizedString("Loading Study Statistics", comment: ""))
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .frame(minHeight: 160)
+      } else if cachedSnapshot != nil {
+        metricsHeroCard
+          .frame(height: budget.hero)
+        primaryChartsRow
+          .frame(height: budget.charts)
+        activityHeatmapCard
+          .frame(height: max(0, budget.heatmap))
+      } else {
+        VStack(spacing: 10) {
+          Image(systemName: "chart.bar.xaxis")
+            .font(LearningFont.metricLarge)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          Text(NSLocalizedString("Study statistics are temporarily unavailable.", comment: ""))
+            .font(LearningFont.callout)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+            .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+
   // MARK: - Period Control Bar
 
   var periodControlBar: some View {
     let primaryText = LearningTheme.primaryText(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
 
-    return HStack(spacing: 10) {
+    return HStack(spacing: 8) {
       LearningSegmentedControl(
         options: StatisticsDashboardPeriod.allCases,
         selection: periodBinding,
         title: \.localizedTitle
       )
       .accessibilityLabel(NSLocalizedString("Statistics Period", comment: ""))
-
-      Spacer(minLength: 8)
 
       HStack(spacing: 4) {
         DayChevronButton(
@@ -315,8 +389,12 @@ struct StatisticsDashboardView: View {
           .font(.caption.weight(.semibold).monospacedDigit())
           .foregroundStyle(primaryText)
           .lineLimit(1)
-          .frame(minWidth: 112, alignment: .center)
+          .frame(minWidth: 96, alignment: .center)
           .contentTransition(.numericText())
+          .animation(
+            LearningMotion.resolve(LearningMotion.digitFlip, reduceMotion: reduceMotion),
+            value: periodRangeLabel
+          )
           .accessibilityLabel(String(format: NSLocalizedString("Period: %@", comment: ""), String(describing: periodRangeLabel)))
 
         DayChevronButton(
@@ -335,7 +413,7 @@ struct StatisticsDashboardView: View {
           .font(.caption.weight(.semibold))
           .foregroundStyle(isViewingCurrentPeriod ? secondaryText : LearningTheme.sectionAccent(for: visualStyle))
           .padding(.horizontal, 10)
-          .padding(.vertical, 5)
+          .padding(.vertical, 4.5)
           .background(
             isViewingCurrentPeriod
               ? LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.03)
@@ -355,7 +433,12 @@ struct StatisticsDashboardView: View {
       .buttonStyle(MarginPressButtonStyle(scale: 0.96, opacity: 0.88))
       .disabled(isViewingCurrentPeriod)
       .accessibilityLabel(NSLocalizedString("Back to Today", comment: ""))
+
+      Spacer(minLength: 8)
+
+      UnifiedStudyTimeControlView()
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   func setDashboardPeriod(_ newPeriod: StatisticsDashboardPeriod) {
@@ -449,78 +532,85 @@ struct StatisticsDashboardView: View {
     let reviewsValue = summary.totalReviews
     let capturesValue = summary.totalCaptures
 
-    return elevatedCard(padding: 16) {
-      HStack(alignment: .center, spacing: 0) {
-        // 主指标：学习时长
-        VStack(alignment: .leading, spacing: 5) {
+    return HStack(alignment: .center, spacing: 0) {
+      // 主指标：学习时长
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 8) {
           StatisticsMetricLabel(
             text: NSLocalizedString("Study Duration", comment: ""),
             tint: Self.activityAccent
           )
-          Text(Self.formatDurationText(seconds: periodLiveStudySeconds))
-            .font(LearningFont.heroMetric.monospacedDigit())
-            .foregroundStyle(primaryText)
-            .lineLimit(1)
-            .minimumScaleFactor(0.72)
-
-          HStack(spacing: 8) {
-            Text(periodRangeLabel)
-              .font(.caption)
-              .foregroundStyle(secondaryText)
-            if snapshot.dueCount > 0 {
-              HStack(spacing: 4) {
-                Circle()
-                  .fill(LearningTheme.warningOrange)
-                  .frame(width: 5, height: 5)
-                Text(String(format: NSLocalizedString("%@ due today", comment: ""), String(describing: snapshot.dueCount)))
-                  .font(.caption.monospacedDigit())
-                  .foregroundStyle(LearningTheme.warningOrange)
-              }
+          Text(periodRangeLabel)
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(secondaryText)
+          if snapshot.dueCount > 0 {
+            HStack(spacing: 4) {
+              Circle()
+                .fill(LearningTheme.warningOrange)
+                .frame(width: 5, height: 5)
+              Text(
+                String(
+                  format: NSLocalizedString("%@ due today", comment: ""),
+                  String(describing: snapshot.dueCount)
+                )
+              )
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(LearningTheme.warningOrange)
             }
           }
-          .lineLimit(1)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.trailing, 16)
+        .lineLimit(1)
 
+        Text(Self.formatDurationText(seconds: periodLiveStudySeconds))
+          .font(LearningFont.heroMetric.monospacedDigit())
+          .foregroundStyle(primaryText)
+          .lineLimit(1)
+          .minimumScaleFactor(0.72)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.trailing, 12)
+
+      Rectangle()
+        .fill(hairline)
+        .frame(width: 1)
+        .padding(.vertical, 2)
+
+      // 次级指标：新词 / 复习 / 捕获，细线分隔
+      HStack(spacing: 0) {
+        heroSecondaryMetric(
+          label: NSLocalizedString("New Words", comment: ""),
+          value: newWordsValue,
+          tint: LearningTheme.softBlue
+        )
         Rectangle()
           .fill(hairline)
           .frame(width: 1)
-          .padding(.vertical, 4)
-
-        // 次级指标：新词 / 复习 / 捕获，细线分隔
-        HStack(spacing: 0) {
-          heroSecondaryMetric(
-            label: NSLocalizedString("New Words", comment: ""),
-            value: newWordsValue,
-            tint: LearningTheme.softBlue
-          )
-          Rectangle()
-            .fill(hairline)
-            .frame(width: 1)
-            .padding(.vertical, 10)
-          heroSecondaryMetric(
-            label: NSLocalizedString("Review", comment: ""),
-            value: reviewsValue,
-            tint: LearningTheme.pomodoroGreen
-          )
-          Rectangle()
-            .fill(hairline)
-            .frame(width: 1)
-            .padding(.vertical, 10)
-          heroSecondaryMetric(
-            label: NSLocalizedString("Capture", comment: ""),
-            value: capturesValue,
-            tint: LearningTheme.amber
-          )
-        }
-        .frame(maxWidth: 300)
+          .padding(.vertical, 6)
+        heroSecondaryMetric(
+          label: NSLocalizedString("Review", comment: ""),
+          value: reviewsValue,
+          tint: LearningTheme.pomodoroGreen
+        )
+        Rectangle()
+          .fill(hairline)
+          .frame(width: 1)
+          .padding(.vertical, 6)
+        heroSecondaryMetric(
+          label: NSLocalizedString("Capture", comment: ""),
+          value: capturesValue,
+          tint: LearningTheme.amber
+        )
       }
+      .frame(maxWidth: 280)
     }
+    .padding(.horizontal, 14)
+    .padding(.vertical, 10)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .arcGlassCard(padding: 0)
   }
 
   func heroSecondaryMetric(label: String, value: Int, tint: Color) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
+    VStack(alignment: .leading, spacing: 3) {
       StatisticsMetricLabel(text: label, tint: tint)
       MarginNumericText(
         value: value,
@@ -530,7 +620,7 @@ struct StatisticsDashboardView: View {
       .lineLimit(1)
       .minimumScaleFactor(0.8)
     }
-    .padding(.horizontal, 14)
+    .padding(.horizontal, 12)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 

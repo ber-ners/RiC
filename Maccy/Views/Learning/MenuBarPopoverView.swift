@@ -3,8 +3,13 @@ import SwiftUI
 
 /// 菜单栏的查词、捕获概览和学习入口。
 struct MenuBarPopoverView: View {
-  private static let panelWidth: CGFloat = 392
-  private static let horizontalInset: CGFloat = 14
+  private static let panelWidth: CGFloat = 332
+  private static let horizontalInset: CGFloat = 12
+  private static let footerButtonHeight: CGFloat = 30
+  /// 列表视口高度区间：内容少时按实际高度贴合，只有超过上限才滚动。
+  /// 视口约露出 5 条最近捕获；加载更多历史记录后可继续滚动浏览。
+  private static let scrollViewportMaxHeight: CGFloat = 266
+  private static let scrollSpaceName = "menuBarPopoverScroll"
 
   let onOpenMainWindow: () -> Void
   let onOpenReview: () -> Void
@@ -19,8 +24,11 @@ struct MenuBarPopoverView: View {
   @State private var repository = LearningRepository.shared
   @Default(.ignoreEvents) private var capturePaused
   @Default(.learningVisualStyle) private var visualStyle
-  @Default(.learningWindowSurface) private var windowSurface
-  @Default(.learningGlassUsesLightAppearance) private var glassUsesLightAppearance
+  @Default(.dailyNewWordLimit) private var dailyNewLimit
+  @Default(.dailyReviewLimit) private var dailyReviewLimit
+  @Default(.learningSourceCapturedEnabled) private var learningSourceCapturedEnabled
+  @Default(.learningSourceWordbookEnabled) private var learningSourceWordbookEnabled
+  @Default(.learningSourceManualEnabled) private var learningSourceManualEnabled
 
   @State private var lookupQuery: String = ""
   @State private var lookupResults: [(entry: LexiconEntry, sourceName: String)] = []
@@ -49,8 +57,15 @@ struct MenuBarPopoverView: View {
   }
 
   @State private var stats = StatisticsService.MenuCounts(captures: 0, due: 0, vocabulary: 0)
+  /// 今日待复习卡片/按钮口径：与主窗口侧栏角标共用 `DailyReviewPlan`（受每日额度限制）。
+  @State private var reviewPlan: DailyReviewPlan?
+  /// 是否已加载过概览快照；避免首次渲染时短暂显示 0。
+  @State private var hasLoadedOverview = false
   @State private var recentCaptures: [Capture] = []
   @State private var hasEnabledLexicons: Bool = true
+  @State private var scrollContentHeight: CGFloat = 0
+  @State private var scrollViewportHeight: CGFloat = 0
+  @State private var scrollContentOffset: CGFloat = 0
 
   /// 合并短窗口内的多次失效通知，避免连续提交时重复执行有界读取。
   private func schedulePopoverReload() {
@@ -59,10 +74,26 @@ struct MenuBarPopoverView: View {
       try? await Task.sleep(for: .milliseconds(50))
       guard !Task.isCancelled else { return }
       stats = repository.statisticsService.menuCounts()
-      recentCaptures = repository.vocabularyRepository.fetchRecentCaptures(limit: 8)
+      reviewPlan = repository.reviewService.dailyReviewPlan(
+        dailyNewLimit: dailyNewLimit,
+        dailyReviewLimit: dailyReviewLimit
+      )
+      recentCaptures = repository.vocabularyRepository.fetchRecentCaptures(limit: 25)
       hasEnabledLexicons = repository.lexiconSourceRepository.fetchLexiconSources().contains(where: \.isEnabled)
+      hasLoadedOverview = true
       reloadTask = nil
     }
+  }
+
+  /// 弹窗展示的今日待复习数（与主窗口侧栏角标同一口径）；概览尚未加载时返回 nil。
+  private var todayDueCount: Int? {
+    guard hasLoadedOverview else { return nil }
+    return reviewPlan?.cards.count ?? 0
+  }
+
+  /// 只有启用中的学习来源产生的到期词才计入今日待复习；全库到期数仅供提示。
+  private var libraryDueCount: Int {
+    stats.due
   }
 
   private var hasLookupQuery: Bool {
@@ -71,59 +102,83 @@ struct MenuBarPopoverView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      lookupField
+      // 1. 固定 Header：不参与滚动，避免捕获状态/统计数字在列表滚动时被裁剪。
+      header
         .padding(.horizontal, Self.horizontalInset)
-        .padding(.vertical, 12)
-        .background {
-          windowChromeFill(alpha: 0.025)
-        }
+        .padding(.top, 11)
+        .padding(.bottom, 9)
 
+      Rectangle()
+        .fill(LearningTheme.hairline(for: visualStyle).opacity(0.7))
+        .frame(height: 0.5)
+
+      // 2. 中间滚动区：仅列表滚动，内容少时按实际高度贴合，超过上限才滚动。
       ScrollView {
-        VStack(alignment: .leading, spacing: 10) {
-          Group {
-            if let error = repository.persistenceError ?? StudyTimeTracker.shared.persistenceError {
-              LearningBanner(kind: .warning, message: error)
-            }
-            if let warning = Storage.shared.databaseRecoveryWarning {
-              LearningBanner(kind: .warning, message: warning)
-            }
-
-            if let feedback = statusMessage ?? (coordinator.isShowingTransientFeedback ? coordinator.lastCaptureBanner : nil) {
-              LearningBanner(kind: .success, message: feedback)
-                .transition(.opacity)
-            }
-          }
-          .animation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion), value: statusMessage)
-          .animation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion), value: coordinator.isShowingTransientFeedback)
-
-          captureStatusSection
+        Group {
           if hasLookupQuery {
             lookupSection
           } else {
-            overview
-            if !hasEnabledLexicons {
-              lexiconLink
-            }
             recentSection
           }
         }
         .frame(width: Self.panelWidth - Self.horizontalInset * 2, alignment: .leading)
         .padding(.horizontal, Self.horizontalInset)
-        .padding(.vertical, 12)
+        .padding(.top, 6)
+        .padding(.bottom, 9)
+        .background {
+          GeometryReader { proxy in
+            Color.clear.preference(
+              key: PopoverScrollContentMetricsKey.self,
+              value: PopoverScrollContentMetrics(
+                height: proxy.size.height,
+                offset: proxy.frame(in: .named(Self.scrollSpaceName)).minY
+              )
+            )
+          }
+        }
+      }
+      .coordinateSpace(name: Self.scrollSpaceName)
+      .background {
+        GeometryReader { proxy in
+          Color.clear.preference(key: PopoverScrollViewportHeightKey.self, value: proxy.size.height)
+        }
+      }
+      .onPreferenceChange(PopoverScrollContentMetricsKey.self) { metrics in
+        scrollContentHeight = metrics.height
+        scrollContentOffset = metrics.offset
+      }
+      .onPreferenceChange(PopoverScrollViewportHeightKey.self) { height in
+        scrollViewportHeight = height
       }
       .scrollIndicators(.hidden)
       .frame(width: Self.panelWidth, alignment: .leading)
+      .frame(maxHeight: Self.scrollViewportMaxHeight)
+      // 竖向固定后 ScrollView 按内容天然高度贴合，只有超过上限才固定视口高度并滚动。
+      .fixedSize(horizontal: false, vertical: true)
       .clipped()
+      // 列表可滚动时在上下边缘轻淡出，避免滚动内容硬切；默认态内容完整时无遮罩。
+      .overlay(alignment: .top) {
+        if showsScrollFade(edge: .top) {
+          scrollEdgeFade(edge: .top)
+        }
+      }
+      .overlay(alignment: .bottom) {
+        if showsScrollFade(edge: .bottom) {
+          scrollEdgeFade(edge: .bottom)
+        }
+      }
+
+      // 3. 固定 Footer：顶部极淡分隔线 + 打开学习窗口/设置/退出透明图标按钮。
+      Rectangle()
+        .fill(LearningTheme.hairline(for: visualStyle).opacity(0.7))
+        .frame(height: 0.5)
 
       footer
         .padding(.horizontal, Self.horizontalInset)
-        .padding(.top, 6)
+        .padding(.top, 7)
         .padding(.bottom, 10)
-        .background {
-          windowChromeFill(alpha: 0.02)
-        }
     }
-    .frame(width: Self.panelWidth, height: 430)
+    .frame(width: Self.panelWidth)
     .background {
       MarginLayeredGlassBackground(layer: .popover)
     }
@@ -140,6 +195,24 @@ struct MenuBarPopoverView: View {
     .onChange(of: repository.vocabularyVersion) {
       schedulePopoverReload()
     }
+    .onChange(of: repository.reviewVersion) {
+      schedulePopoverReload()
+    }
+    .onChange(of: dailyNewLimit) { _, _ in
+      schedulePopoverReload()
+    }
+    .onChange(of: dailyReviewLimit) { _, _ in
+      schedulePopoverReload()
+    }
+    .onChange(of: learningSourceCapturedEnabled) { _, _ in
+      schedulePopoverReload()
+    }
+    .onChange(of: learningSourceWordbookEnabled) { _, _ in
+      schedulePopoverReload()
+    }
+    .onChange(of: learningSourceManualEnabled) { _, _ in
+      schedulePopoverReload()
+    }
     .onDisappear {
       lookupTask?.cancel()
       lookupTask = nil
@@ -151,6 +224,8 @@ struct MenuBarPopoverView: View {
       lookupResults = []
       recentCaptures = []
       stats = StatisticsService.MenuCounts(captures: 0, due: 0, vocabulary: 0)
+      reviewPlan = nil
+      hasLoadedOverview = false
       statusMessage = nil
       optionalSentence = ""
       showSentenceField = false
@@ -161,14 +236,71 @@ struct MenuBarPopoverView: View {
     }
   }
 
-  @ViewBuilder
-  private func windowChromeFill(alpha: CGFloat) -> some View {
-    if LearningTheme.hasOpaqueSurface(windowSurface) {
-      LearningTheme.nestedOverlay(for: visualStyle, alpha: alpha)
+  /// 仅在内容确实超出视口且未滚动到对应边缘时显示淡出。
+  private func showsScrollFade(edge: VerticalEdge) -> Bool {
+    let overflow = scrollContentHeight - scrollViewportHeight
+    guard overflow > 0.5 else { return false }
+    switch edge {
+    case .top:
+      return scrollContentOffset < -0.5
+    case .bottom:
+      return scrollContentOffset > -overflow + 0.5
     }
   }
 
-  private var captureStatusSection: some View {
+  /// 滚动容器边缘的极轻遮罩淡出：仅覆盖 ScrollView 自身的窄边，不遮挡内容卡片。
+  private func scrollEdgeFade(edge: VerticalEdge) -> some View {
+    let fill = LearningTheme.prefersLightBackdropText(for: visualStyle)
+      ? Color(red: 24.0 / 255, green: 28.0 / 255, blue: 36.0 / 255)
+      : Color.black
+    return LinearGradient(
+      colors: [fill.opacity(0.14), fill.opacity(0)],
+      startPoint: edge == .top ? .top : .bottom,
+      endPoint: edge == .top ? .bottom : .top
+    )
+    .frame(height: 12)
+    .allowsHitTesting(false)
+  }
+
+  /// 固定 Header：搜索框 + 警告/瞬态反馈横幅 + 状态与概览（以及未启用词库入口），不随列表滚动。
+  private var header: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      lookupField
+
+      VStack(alignment: .leading, spacing: 6) {
+        if let error = repository.persistenceError ?? StudyTimeTracker.shared.persistenceError {
+          LearningBanner(kind: .warning, message: error)
+        }
+        if let warning = Storage.shared.databaseRecoveryWarning {
+          LearningBanner(kind: .warning, message: warning)
+        }
+        if let feedback = statusMessage
+          ?? (coordinator.isShowingTransientFeedback ? coordinator.lastCaptureBanner : nil) {
+          LearningBanner(kind: .success, message: feedback)
+            .transition(.opacity)
+        }
+      }
+      .animation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion), value: statusMessage)
+      .animation(
+        LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion),
+        value: coordinator.isShowingTransientFeedback
+      )
+
+      statusAndOverviewSection
+
+      if !hasEnabledLexicons {
+        lexiconLink
+      }
+    }
+  }
+
+  /// 合并的顶部信息条：左侧捕获状态点 + 开关，右侧三栏紧凑概览（无卡片外框）。
+  private var statusAndOverviewSection: some View {
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+    let accent = LearningTheme.primaryAccent(for: visualStyle)
+    let dueCount = todayDueCount
+    let dueValue = dueCount ?? 0
+    let dueHelp = dueCount.map { dueTodayHelp(todayDue: $0) } ?? ""
     let statusTint = capturePaused ? LearningTheme.amber : LearningTheme.pomodoroGreen
     let statusText = capturePaused
       ? NSLocalizedString("Paused", comment: "")
@@ -179,53 +311,119 @@ struct MenuBarPopoverView: View {
     let switchLabel = capturePaused
       ? NSLocalizedString("Resume Quiet Capture", comment: "")
       : NSLocalizedString("Pause Quiet Capture", comment: "")
-    let shape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
 
-    return HStack(spacing: 10) {
-      ZStack {
-        if !capturePaused {
-          Circle()
-            .stroke(statusTint.opacity(0.32), lineWidth: 1.25)
-            .frame(width: 16, height: 16)
-        }
+    return HStack(alignment: .center, spacing: 5) {
+      HStack(alignment: .center, spacing: 5) {
         Circle()
-          .fill(statusTint)
-          .frame(width: 7, height: 7)
-      }
-      .frame(width: 16, height: 16)
+          .fill(statusTint.opacity(capturePaused ? 0.85 : 0.8))
+          .frame(width: 6, height: 6)
 
-      VStack(alignment: .leading, spacing: 1) {
         Text(statusText)
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
-        Text(statusDetail)
-          .font(.caption2)
-          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          .font(LearningFont.pt10p5Medium)
+          .foregroundStyle(primaryText.opacity(0.85))
           .lineLimit(1)
+          .fixedSize(horizontal: true, vertical: false)
+
+        Toggle("", isOn: Binding(
+          get: { !capturePaused },
+          set: { capturePaused = !$0 }
+        ))
+        .labelsHidden()
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .tint(statusTint.opacity(0.78))
+        .accessibilityLabel(switchLabel)
+        .accessibilityValue(statusText)
+        .accessibilityHint(statusDetail)
+        .accessibilityIdentifier("capture-pause-switch")
       }
+      .help(statusDetail)
 
-      Spacer(minLength: 6)
+      Spacer(minLength: 2)
 
-      Toggle("", isOn: Binding(
-        get: { !capturePaused },
-        set: { capturePaused = !$0 }
-      ))
-      .labelsHidden()
-      .toggleStyle(.switch)
-      .controlSize(.mini)
-      .tint(statusTint)
-      .accessibilityLabel(switchLabel)
-      .accessibilityValue(statusText)
-      .accessibilityIdentifier("capture-pause-switch")
+      HStack(alignment: .center, spacing: 0) {
+        overviewMetric(
+          title: NSLocalizedString("Captured", comment: ""),
+          value: stats.captures,
+          tint: primaryText,
+          isPlaceholder: false
+        )
+        .accessibilityLabel(NSLocalizedString("Captured Today", comment: ""))
+        .accessibilityValue(String(describing: stats.captures))
+        overviewDivider
+        if dueValue > 0 {
+          Button {
+            onOpenReview()
+          } label: {
+            overviewMetric(
+              title: NSLocalizedString("Due", comment: ""),
+              value: dueValue,
+              tint: accent,
+              isPlaceholder: false
+            )
+          }
+          .buttonStyle(MarginPressButtonStyle(scale: 0.97, opacity: 0.85))
+          .help(dueHelp)
+          .accessibilityLabel(NSLocalizedString("Due for Review Today", comment: ""))
+          .accessibilityValue(String(describing: dueValue))
+          .accessibilityHint(dueHelp)
+        } else {
+          overviewMetric(
+            title: NSLocalizedString("Due", comment: ""),
+            value: dueValue,
+            tint: primaryText,
+            isPlaceholder: dueCount == nil
+          )
+          .help(dueHelp)
+          .accessibilityLabel(NSLocalizedString("Due for Review Today", comment: ""))
+          .accessibilityValue(dueCount == nil ? "—" : String(describing: dueValue))
+          .accessibilityHint(dueHelp)
+        }
+        overviewDivider
+        overviewMetric(
+          title: NSLocalizedString("Words", comment: ""),
+          value: stats.vocabulary,
+          tint: primaryText,
+          isPlaceholder: false
+        )
+        .accessibilityLabel(NSLocalizedString("Total Words", comment: ""))
+        .accessibilityValue(String(describing: stats.vocabulary))
+      }
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 8)
-    .background(shape.fill(LearningTheme.nestedSurfaceFill(for: visualStyle)))
-    .overlay(
-      shape.strokeBorder(
-        LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07),
-        lineWidth: LearningTheme.thinBorderWidth
-      )
+    .frame(minHeight: 34)
+  }
+
+  private var overviewDivider: some View {
+    Rectangle()
+      .fill(LearningTheme.hairline(for: visualStyle))
+      .frame(width: 0.5, height: 18)
+      .padding(.horizontal, 1)
+  }
+
+  private func overviewMetric(
+    title: String,
+    value: Int,
+    tint: Color,
+    isPlaceholder: Bool
+  ) -> some View {
+    VStack(spacing: 1) {
+      Text(verbatim: isPlaceholder ? "—" : "\(value)")
+        .font(LearningFont.pt12p5Medium.monospacedDigit())
+        .foregroundStyle(isPlaceholder ? LearningTheme.secondaryText(for: visualStyle) : tint)
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+        .contentTransition(.numericText())
+      Text(title)
+        .font(LearningFont.pt9)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.85))
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+    .padding(.horizontal, 1)
+    .padding(.vertical, 2)
+    .animation(
+      LearningMotion.resolve(LearningMotion.digitFlip, reduceMotion: reduceMotion),
+      value: MiniStatValue(value: value, isPlaceholder: isPlaceholder)
     )
   }
 
@@ -236,7 +434,8 @@ struct MenuBarPopoverView: View {
           placeholder: NSLocalizedString("Look up or collect an English word…", comment: ""),
           text: $lookupQuery,
           onSubmit: { quickAddCurrentQuery() },
-          accessibilityIdentifier: "quick-add-word-field"
+          accessibilityIdentifier: "quick-add-word-field",
+          appearance: .popover
         )
 
         if hasLookupQuery {
@@ -269,21 +468,19 @@ struct MenuBarPopoverView: View {
       }
 
       if showSentenceField && hasLookupQuery {
-        let sentenceShape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
+        let sentenceShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         TextField("Add a sentence…", text: $optionalSentence)
           .textFieldStyle(.plain)
           .font(.caption)
           .padding(.horizontal, 10)
           .padding(.vertical, 6)
           .background {
-            if windowSurface == .solid {
-              sentenceShape.fill(LearningTheme.controlSurfaceFill(for: visualStyle))
-            }
+            sentenceShape.fill(LearningTheme.controlSurfaceFill(for: visualStyle))
           }
           .overlay(
             sentenceShape.strokeBorder(
-              LearningTheme.controlSurfaceBorder(for: visualStyle),
-              lineWidth: LearningTheme.thinBorderWidth
+              LearningTheme.primaryText(for: visualStyle).opacity(0.08),
+              lineWidth: 0.5
             )
           )
           .transition(.opacity)
@@ -292,45 +489,33 @@ struct MenuBarPopoverView: View {
     .animation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion), value: showSentenceField)
   }
 
-  private var overview: some View {
-    HStack(spacing: 8) {
-      miniStatCard(title: NSLocalizedString("Captured Today", comment: ""), value: stats.captures, tint: LearningTheme.softBlue)
-      miniStatCard(title: NSLocalizedString("Due", comment: ""), value: stats.due, tint: stats.due > 0 ? LearningTheme.warningOrange : LearningTheme.pomodoroGreen)
-      miniStatCard(title: NSLocalizedString("Total Words", comment: ""), value: stats.vocabulary, tint: LearningTheme.primaryText(for: visualStyle))
-    }
-  }
-
   private var lexiconLink: some View {
     Button {
       onOpenLexicons()
     } label: {
       HStack(spacing: 6) {
-        Image(systemName: "books.vertical.fill")
+        Image(systemName: "books.vertical")
           .font(.caption)
-          .foregroundStyle(LearningTheme.softBlue)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         Text(NSLocalizedString("Enable Local Lexicon", comment: ""))
           .font(.caption)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         Spacer()
         Image(systemName: "chevron.right")
-          .font(.caption2)
-          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          .font(LearningFont.pt9Semibold)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.8))
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 7)
-      .background(
-        LearningTheme.softBlue.opacity(0.10),
-        in: RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-          .strokeBorder(LearningTheme.softBlue.opacity(0.16), lineWidth: LearningTheme.thinBorderWidth)
-      )
+      .contentShape(RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous))
     }
     .buttonStyle(MarginPressButtonStyle(scale: 0.985, opacity: 0.92))
+    .marginHoverHighlight(hoverOpacity: 0.055)
+    .accessibilityLabel(NSLocalizedString("Enable Local Lexicon", comment: ""))
   }
 
   private var lookupSection: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 4) {
       sectionTitle(NSLocalizedString("Lexicon Match", comment: ""))
 
       if isLookingUp {
@@ -341,9 +526,6 @@ struct MenuBarPopoverView: View {
         Text(NSLocalizedString("No match — collect directly", comment: ""))
           .font(.caption)
           .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-        if !hasEnabledLexicons {
-          lexiconLink
-        }
       } else {
         ForEach(lookupResults.prefix(5), id: \.entry.id) { item in
           LookupResultPopoverRow(
@@ -358,9 +540,7 @@ struct MenuBarPopoverView: View {
   }
 
   private var recentSection: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      sectionTitle(NSLocalizedString("Recent Captures", comment: ""))
-
+    VStack(alignment: .leading, spacing: 4) {
       if recentCaptures.isEmpty {
         Text(verbatim: capturePaused
           ? NSLocalizedString("Capture paused", comment: "")
@@ -370,7 +550,7 @@ struct MenuBarPopoverView: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.vertical, 10)
       } else {
-        ForEach(recentCaptures, id: \.id) { capture in
+        ForEach(Array(recentCaptures.enumerated()), id: \.element.id) { index, capture in
           RecentCapturePopoverRow(capture: capture) {
             if let vocabId = capture.vocabulary?.id {
               onSelectVocabulary(vocabId)
@@ -378,92 +558,91 @@ struct MenuBarPopoverView: View {
               onOpenMainWindow()
             }
           }
+          if index < recentCaptures.count - 1 {
+            Rectangle()
+              .fill(LearningTheme.hairline(for: visualStyle).opacity(0.7))
+              .frame(height: 0.5)
+              .padding(.horizontal, 9)
+          }
         }
       }
     }
   }
 
   private var footer: some View {
-    HStack(spacing: 8) {
+    let buttonHeight = Self.footerButtonHeight
+    let iconShape = AnyShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+
+    return HStack(spacing: 3) {
       Button {
         onOpenMainWindow()
       } label: {
-        Label(NSLocalizedString("Open Learning Window", comment: ""), systemImage: "book")
-          .font(.caption.weight(.semibold))
+        Image(systemName: "book")
+          .font(.caption)
+          .frame(width: 28, height: buttonHeight)
+          .contentShape(iconShape)
       }
-      .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: 8))
+      .buttonStyle(MarginPressButtonStyle(scale: 0.94, opacity: 0.85))
+      .marginHoverHighlight(shape: iconShape, hoverOpacity: 0.07)
+      .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       .accessibilityIdentifier("open-learning-window")
+      .accessibilityLabel(NSLocalizedString("Open Learning Window", comment: ""))
+      .help(NSLocalizedString("Open Learning Window", comment: ""))
 
-      if stats.due > 0 {
-        Button {
-          onOpenReview()
-        } label: {
-          HStack(spacing: 5) {
-            Text(NSLocalizedString("Start Review", comment: ""))
-            Text(verbatim: "\(stats.due)")
-              .font(.caption2.weight(.semibold).monospacedDigit())
-              .padding(.horizontal, 5)
-              .padding(.vertical, 1)
-              .background(
-                Capsule().fill(LearningTheme.accent.opacity(0.16))
-              )
-          }
-        }
-        .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.accent))
-        .accessibilityLabel(String(format: NSLocalizedString("Start Review — %@ words due", comment: ""), String(describing: stats.due)))
-      }
-
-      Spacer(minLength: 0)
+      Spacer(minLength: 2)
 
       Button {
         onOpenPreferences()
       } label: {
         Image(systemName: "gearshape")
+          .font(.caption)
+          .frame(width: 28, height: buttonHeight)
+          .contentShape(iconShape)
       }
-      .buttonStyle(LearningGlassPillButtonStyle())
+      .buttonStyle(MarginPressButtonStyle(scale: 0.94, opacity: 0.85))
+      .marginHoverHighlight(shape: iconShape, hoverOpacity: 0.07)
+      .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       .accessibilityLabel(NSLocalizedString("Preferences", comment: ""))
 
       Button {
         onQuit()
       } label: {
         Image(systemName: "power")
+          .font(.caption)
+          .frame(width: 28, height: buttonHeight)
+          .contentShape(iconShape)
       }
-      .buttonStyle(LearningGlassPillButtonStyle())
+      .buttonStyle(MarginPressButtonStyle(scale: 0.94, opacity: 0.85))
+      .marginHoverHighlight(shape: iconShape, hoverOpacity: 0.07)
+      .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       .accessibilityLabel(NSLocalizedString("Quit RiC", comment: ""))
     }
   }
 
+  /// 今日待复习提示：明确今日额度口径，并补充全库到期总数（不参与按钮/卡片计数）。
+  private func dueTodayHelp(todayDue: Int) -> String {
+    let base = String(
+      format: NSLocalizedString("Today's review plan: %@ due today", comment: ""),
+      String(describing: todayDue)
+    )
+    guard libraryDueCount > todayDue else { return base }
+    let total = String(
+      format: NSLocalizedString("Library total: %@ due", comment: ""),
+      String(describing: libraryDueCount)
+    )
+    return base + " · " + total
+  }
+
   private func sectionTitle(_ title: String) -> some View {
     Text(title)
-      .font(.caption.weight(.semibold))
-      .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+      .font(LearningFont.pt10p5Semibold)
+      .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.9))
       .accessibilityAddTraits(.isHeader)
   }
 
-  private func miniStatCard(title: String, value: Int, tint: Color) -> some View {
-    let shape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-    return VStack(spacing: 2) {
-      MarginNumericText(
-        value: value,
-        font: .system(size: 16, weight: .bold, design: .rounded).monospacedDigit(),
-        color: tint
-      )
-      Text(title)
-        .font(.caption2)
-        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-    }
-    .frame(maxWidth: .infinity)
-    .padding(.vertical, 8)
-    .padding(.horizontal, 6)
-    .background(
-      shape.fill(LearningTheme.nestedSurfaceFill(for: visualStyle))
-    )
-    .overlay(
-      shape.strokeBorder(
-        LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07),
-        lineWidth: LearningTheme.thinBorderWidth
-      )
-    )
+  private struct MiniStatValue: Hashable {
+    let value: Int
+    let isPlaceholder: Bool
   }
 
   private func showTransientStatus(_ message: String) {
@@ -601,6 +780,146 @@ struct MenuBarPopoverView: View {
 
 }
 
+private struct PopoverScrollContentMetrics: Equatable {
+  let height: CGFloat
+  let offset: CGFloat
+}
+
+private struct PopoverScrollContentMetricsKey: PreferenceKey {
+  static let defaultValue = PopoverScrollContentMetrics(height: 0, offset: 0)
+  static func reduce(value: inout PopoverScrollContentMetrics, nextValue: () -> PopoverScrollContentMetrics) {
+    value = nextValue()
+  }
+}
+
+private struct PopoverScrollViewportHeightKey: PreferenceKey {
+  static let defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    value = nextValue()
+  }
+}
+
+/// 最近捕获行的可测试展示模型：来源去重、副标题优先级与徽章文案。
+nonisolated struct RecentCapturePresentation: Equatable, Sendable {
+  let word: String
+  /// 词库徽章：命中词库时显示；与应用来源同名（忽略大小写/首尾空白）时去重只显示这一处。
+  let lexiconName: String?
+  /// 来源应用名：仅在与词库徽章不同名、且没有其它可替代徽章时单独显示。
+  let sourceAppName: String?
+  /// 副标题：优先释义（清理换行）；其次原句；都没有时为占位文案。
+  let subtitle: String
+  let isPlaceholderSubtitle: Bool
+
+  init(
+    word: String,
+    sourceAppName: String?,
+    matchedLexiconName: String?,
+    meaning: String?,
+    contextSentence: String?,
+    noDefinitionPlaceholder: String = NSLocalizedString("No definition yet", comment: "")
+  ) {
+    self.word = word
+    let sources = Self.deduplicatedSources(
+      sourceAppName: sourceAppName,
+      matchedLexiconName: matchedLexiconName
+    )
+    self.lexiconName = sources.lexiconName
+    self.sourceAppName = sources.sourceAppName
+    let normalizedMeaning = Self.singleLine(meaning)
+    let normalizedSentence = Self.singleLine(contextSentence)
+    if let normalizedMeaning {
+      self.subtitle = normalizedMeaning
+      self.isPlaceholderSubtitle = false
+    } else if let normalizedSentence {
+      self.subtitle = normalizedSentence
+      self.isPlaceholderSubtitle = false
+    } else {
+      self.subtitle = noDefinitionPlaceholder
+      self.isPlaceholderSubtitle = true
+    }
+  }
+
+  /// 来源应用与命中词库同名（忽略大小写与首尾空白）时只保留词库规范写法一处徽章，避免重复。
+  static func deduplicatedSources(
+    sourceAppName: String?,
+    matchedLexiconName: String?
+  ) -> (lexiconName: String?, sourceAppName: String?) {
+    let app = cleaned(sourceAppName)
+    let lexicon = cleaned(matchedLexiconName)
+    switch (app, lexicon) {
+    case let (app?, lexicon?):
+      if lexicon.caseInsensitiveCompare(app) == .orderedSame {
+        return (lexicon, nil)
+      }
+      return (lexicon, app)
+    case let (_, lexicon?):
+      return (lexicon, nil)
+    case let (app?, nil):
+      return (nil, app)
+    case (nil, nil):
+      return (nil, nil)
+    }
+  }
+
+  /// 展示层短词库徽章：内置词库映射为 `shortBadge`（如 `CET-6`），其余保留清理后的名称。
+  /// 仅用于展示，不改变 `lexiconName` 的既有语义。
+  var lexiconBadge: String? {
+    guard let lexiconName else { return nil }
+    return Self.shortLexiconBadge(for: lexiconName)
+  }
+
+  /// 将词库全名（如本地化的「大学英语六级 (CET-6)」或英文全名）折叠为短徽章；无法匹配时原样返回。
+  nonisolated static func shortLexiconBadge(for lexiconName: String) -> String {
+    let trimmed = lexiconName.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return lexiconName }
+    let prefixBeforeParen: String? = {
+      guard let open = trimmed.firstIndex(of: "(") else { return nil }
+      let prefix = trimmed[..<open].trimmingCharacters(in: .whitespacesAndNewlines)
+      return prefix.isEmpty ? nil : prefix
+    }()
+    if let builtin = BuiltinLexiconCatalog.all.first(where: { info in
+      let candidates = [info.name, info.shortBadge, info.tag]
+      if candidates.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+        return true
+      }
+      if let prefixBeforeParen,
+         [info.shortBadge, info.tag].contains(where: { $0.caseInsensitiveCompare(prefixBeforeParen) == .orderedSame }) {
+        return true
+      }
+      return false
+    }) {
+      return builtin.shortBadge
+    }
+    if let open = trimmed.firstIndex(of: "("),
+       let close = trimmed.lastIndex(of: ")"),
+       open < close {
+      let inner = trimmed[trimmed.index(after: open)..<close]
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      if !inner.isEmpty, inner.count <= 16 {
+        return inner
+      }
+    }
+    return trimmed
+  }
+
+  private static func cleaned(_ value: String?) -> String? {
+    guard let value else { return nil }
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
+  private static func singleLine(_ value: String?) -> String? {
+    guard let value else { return nil }
+    let normalized = value
+      .replacingOccurrences(of: "\r\n", with: " ")
+      .replacingOccurrences(of: "\n", with: " ")
+      .replacingOccurrences(of: "\r", with: " ")
+      .split(whereSeparator: \.isWhitespace)
+      .joined(separator: " ")
+    return normalized.isEmpty ? nil : normalized
+  }
+}
+
 private struct RecentCapturePopoverRow: View {
   let capture: Capture
   let onTap: () -> Void
@@ -610,56 +929,61 @@ private struct RecentCapturePopoverRow: View {
   @State private var isHovered = false
 
   var body: some View {
+    let presentation = RecentCapturePresentation(
+      word: capture.vocabulary?.displayWord ?? capture.surfaceForm,
+      sourceAppName: capture.sourceAppName,
+      matchedLexiconName: capture.vocabulary?.matchedLexiconName,
+      meaning: capture.vocabulary?.meaning,
+      contextSentence: capture.contextSentence
+    )
     let shape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
+
     Button(action: onTap) {
-      VStack(alignment: .leading, spacing: 3) {
+      VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 6) {
-          Text(capture.vocabulary?.displayWord ?? capture.surfaceForm)
+          Text(presentation.word)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
             .lineLimit(1)
             .layoutPriority(1)
-          if let lexicon = capture.vocabulary?.matchedLexiconName {
-            Text(lexicon)
-              .font(.caption2)
-              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-              .lineLimit(1)
-          }
           Spacer(minLength: 4)
-          if let app = capture.sourceAppName {
-            Text(app)
-              .font(.caption2)
-              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          if let lexicon = presentation.lexiconBadge {
+            Text(lexicon)
+              .font(LearningFont.pt9)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.75))
               .lineLimit(1)
-              .frame(maxWidth: 96, alignment: .trailing)
+              .truncationMode(.tail)
+              .frame(maxWidth: 84, alignment: .trailing)
+              .layoutPriority(-1)
+          }
+          if let sourceApp = presentation.sourceAppName {
+            Text(sourceApp)
+              .font(LearningFont.pt9)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.6))
+              .lineLimit(1)
+              .truncationMode(.tail)
+              .frame(maxWidth: 76, alignment: .trailing)
+              .layoutPriority(-1)
           }
           Image(systemName: "chevron.right")
             .font(LearningFont.pt9Semibold)
-            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(isHovered ? 0.9 : 0.55))
-        }
-        if let sentence = capture.contextSentence, !sentence.isEmpty {
-          Text(sentence)
-            .font(.caption)
             .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-            .lineLimit(1)
-        } else if let meaning = capture.vocabulary?.meaning {
-          Text(meaning.replacingOccurrences(of: "\n", with: " "))
-            .font(.caption)
-            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-            .lineLimit(1)
+            .opacity(isHovered ? 0.85 : 0)
+            .layoutPriority(0)
         }
+        Text(presentation.subtitle)
+          .font(.caption)
+          .foregroundStyle(
+            LearningTheme.secondaryText(for: visualStyle)
+              .opacity(presentation.isPlaceholderSubtitle ? 0.6 : 0.95)
+          )
+          .lineLimit(1)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.vertical, 7)
+      .padding(.vertical, 5)
       .padding(.horizontal, 9)
       .background(
-        shape.fill(LearningTheme.nestedSurfaceFill(for: visualStyle, isHovered: isHovered))
-      )
-      .overlay(
-        shape.strokeBorder(
-          LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.09 : 0.06),
-          lineWidth: LearningTheme.thinBorderWidth
-        )
+        shape.fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.065 : 0))
       )
       .contentShape(shape)
     }
@@ -684,7 +1008,7 @@ private struct LookupResultPopoverRow: View {
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
     HStack(alignment: .top, spacing: 6) {
-      VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 5) {
           Text(entry.word)
             .font(.subheadline.weight(.semibold))
@@ -694,27 +1018,33 @@ private struct LookupResultPopoverRow: View {
           if let phonetic = entry.phonetic, !phonetic.isEmpty {
             Text(verbatim: "/\(phonetic)/")
               .font(.caption2)
-              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.8))
               .lineLimit(1)
           }
-          Text(sourceName)
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          let shortSource = RecentCapturePresentation.shortLexiconBadge(for: sourceName)
+          Text(shortSource)
+            .font(LearningFont.pt9)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.68))
             .lineLimit(1)
+            .layoutPriority(-1)
         }
         if let meaning = entry.meaning {
           Text(meaning.replacingOccurrences(of: "\n", with: " "))
             .font(.caption)
-            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.92))
             .lineLimit(2)
         }
       }
       Spacer(minLength: 4)
       Button(action: onCollect) {
-        Image(systemName: "plus.circle.fill")
+        Image(systemName: "plus.circle")
           .font(.body)
-          .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
-          .frame(width: 24, height: 24)
+          .foregroundStyle(
+            isHovered
+              ? LearningTheme.primaryText(for: visualStyle).opacity(0.9)
+              : LearningTheme.secondaryText(for: visualStyle)
+          )
+          .frame(width: 22, height: 22)
           .contentShape(Rectangle())
       }
       .buttonStyle(MarginPressButtonStyle(scale: 0.9, opacity: 0.85))
@@ -723,13 +1053,7 @@ private struct LookupResultPopoverRow: View {
     .padding(.vertical, 6)
     .padding(.horizontal, 8)
     .background(
-      shape.fill(LearningTheme.nestedSurfaceFill(for: visualStyle, isHovered: isHovered))
-    )
-    .overlay(
-      shape.strokeBorder(
-        LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.09 : 0.06),
-        lineWidth: LearningTheme.thinBorderWidth
-      )
+      shape.fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.065 : 0))
     )
     .contentShape(shape)
     .onHover { hovering in

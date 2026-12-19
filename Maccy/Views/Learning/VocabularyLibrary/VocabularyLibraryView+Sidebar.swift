@@ -17,6 +17,7 @@ extension VocabularyLibraryView {
     calendarActiveDays: [ActiveVocabularyDay],
     displayedVocabularyId: UUID?,
     scopedUnmatchedPhraseCount: Int,
+    allUnmatchedPhraseCount: Int,
     scopedMissingMeaningVocabs: [Vocabulary],
     hasConfiguredAI: Bool
   ) -> some View {
@@ -30,6 +31,7 @@ extension VocabularyLibraryView {
         activeDays: activeDays,
         calendarActiveDays: calendarActiveDays,
         scopedUnmatchedPhraseCount: scopedUnmatchedPhraseCount,
+        allUnmatchedPhraseCount: allUnmatchedPhraseCount,
         scopedMissingMeaningVocabs: scopedMissingMeaningVocabs,
         hasConfiguredAI: hasConfiguredAI
       )
@@ -151,7 +153,7 @@ extension VocabularyLibraryView {
               }
               .frame(minHeight: proxy.size.height, alignment: .top)
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
             .onPreferenceChange(LowCountRowsHeightKey.self) { height in
               if abs(height - lowCountRowsHeight) > 0.5 { lowCountRowsHeight = height }
             }
@@ -196,7 +198,7 @@ extension VocabularyLibraryView {
               }
               .frame(minHeight: proxy.size.height, alignment: .top)
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
             .onPreferenceChange(LowCountRowsHeightKey.self) { height in
               if abs(height - lowCountRowsHeight) > 0.5 { lowCountRowsHeight = height }
             }
@@ -220,6 +222,7 @@ extension VocabularyLibraryView {
     activeDays: [ActiveVocabularyDay],
     calendarActiveDays: [ActiveVocabularyDay],
     scopedUnmatchedPhraseCount: Int,
+    allUnmatchedPhraseCount: Int,
     scopedMissingMeaningVocabs: [Vocabulary],
     hasConfiguredAI: Bool
   ) -> some View {
@@ -227,6 +230,7 @@ extension VocabularyLibraryView {
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
     let primaryText = LearningTheme.primaryText(for: visualStyle)
     let showBatchExtractBanner = autoExtractWordsFromPhrases && scopedUnmatchedPhraseCount > 0
+    let showSortPhrases = autoExtractWordsFromPhrases && allUnmatchedPhraseCount > 0
     let modeBinding = Binding<VocabularyDateMode>(
       get: { dateScope.isAll ? .all : .byDay },
       set: { newMode in
@@ -331,6 +335,7 @@ extension VocabularyLibraryView {
           accessibilityIdentifier: "vocabulary-search-field",
           focusRequestToken: searchFocusRequestToken
         )
+        .frame(minWidth: 120, maxWidth: .infinity)
 
         Menu {
           Section(NSLocalizedString("Filter", comment: "")) {
@@ -361,17 +366,55 @@ extension VocabularyLibraryView {
             }
           }
           Divider()
-          Button("AI Fill-In") {
+          if isBatchEnrichingAI {
+            Button {
+              batchAITask?.cancel()
+              batchAITask = nil
+              isBatchEnrichingAI = false
+            } label: {
+              Label(NSLocalizedString("Stop AI Fill-In", comment: ""), systemImage: "stop.circle")
+            }
+          }
+          let missingMeaningCount = scopedMissingMeaningVocabs.count
+          Button {
             guard !scopedMissingMeaningVocabs.isEmpty else { return }
             startBatchAIEnrichment(for: scopedMissingMeaningVocabs)
+          } label: {
+            Label(
+              missingMeaningCount > 0
+                ? String(
+                  format: NSLocalizedString("AI Fill-In (%@)", comment: ""),
+                  String(describing: missingMeaningCount)
+                )
+                : NSLocalizedString("AI Fill-In", comment: ""),
+              systemImage: "sparkles"
+            )
           }
           .disabled(!hasConfiguredAI || scopedMissingMeaningVocabs.isEmpty)
-          Button("Extract Words") {
+          if showSortPhrases {
+            Button {
+              showBatchExtractSheet = true
+            } label: {
+              Label(NSLocalizedString("Sort Phrases", comment: ""), systemImage: "wand.and.stars")
+            }
+          }
+          Button {
             showBatchExtractSheet = true
+          } label: {
+            Label(NSLocalizedString("Extract Words", comment: ""), systemImage: "text.badge.plus")
           }
           .disabled(!showBatchExtractBanner)
-          Button("+ Add Word") {
+          Divider()
+          Button {
+            dialogueExtractorInitialText = ""
+            showDialogueExtractorSheet = true
+          } label: {
+            Label(NSLocalizedString("Dialogue Word Extraction", comment: ""), systemImage: "text.word.spacing")
+          }
+          Button {
             showQuickCaptureSheet = true
+          } label: {
+            Label(NSLocalizedString("+ Add Word", comment: ""), systemImage: "plus")
           }
         } label: {
           ZStack(alignment: .topTrailing) {
@@ -385,7 +428,12 @@ extension VocabularyLibraryView {
               )
               .overlay(
                 RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
-                  .strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+                  .strokeBorder(
+                    hasActiveFilter
+                      ? LearningTheme.controlSurfaceBorder(for: visualStyle)
+                      : LearningTheme.hairline(for: visualStyle),
+                    lineWidth: LearningTheme.thinBorderWidth
+                  )
               )
             if hasActiveFilter {
               Circle()
@@ -401,6 +449,29 @@ extension VocabularyLibraryView {
         .fixedSize()
         .help(NSLocalizedString("Filter, Sort and Batch Actions", comment: ""))
         .accessibilityLabel(NSLocalizedString("Filter and Sort", comment: ""))
+
+        Button {
+          showQuickCaptureSheet = true
+        } label: {
+          Image(systemName: "plus")
+            .font(LearningFont.pt14)
+            .foregroundStyle(secondaryText)
+            .frame(width: 28, height: 28)
+            .background(
+              LearningTheme.controlSurfaceFill(for: visualStyle),
+              in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+                .strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MarginPressButtonStyle())
+        .keyboardShortcut("n", modifiers: .command)
+        .fixedSize()
+        .help(NSLocalizedString("Collect Word", comment: ""))
+        .accessibilityLabel(NSLocalizedString("Collect Word", comment: ""))
       }
     }
   }

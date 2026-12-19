@@ -95,8 +95,9 @@ struct MainLearningWindowView: View {
   @Default(.learningSourceCapturedEnabled) private var learningSourceCapturedEnabled
   @Default(.learningSourceWordbookEnabled) private var learningSourceWordbookEnabled
   @Default(.learningSourceManualEnabled) private var learningSourceManualEnabled
-  @Default(.activeWordbookId) private var activeWordbookId
   @Default(.isMainSidebarVisible) private var isSidebarVisible
+  @Default(.sidebarBottomWidgets) private var sidebarBottomWidgets
+  @Default(.activeWordbookId) private var activeWordbookId
   @Default(.learningVisualStyle) private var visualStyle
   @Default(.learningWindowSurface) private var windowSurface
   @Default(.learningBackgroundBlur) private var backgroundBlur
@@ -106,7 +107,6 @@ struct MainLearningWindowView: View {
   @Namespace private var sidebarSelectionNamespace
   @State private var quickCaptureQuery = ""
   @State private var quickCaptureStatus: String?
-  @State private var lexiconSources: [LexiconSource] = []
   @State private var vocabularySearchFocusRequest = 0
 
   private let sidebarWidth: CGFloat = 204
@@ -139,7 +139,6 @@ struct MainLearningWindowView: View {
               .frame(maxHeight: .infinity)
               .background {
                 resolvedSidebarBackground
-                  .ignoresSafeArea()
               }
           }
           .clipped()
@@ -171,11 +170,10 @@ struct MainLearningWindowView: View {
     .tint(LearningTheme.primaryAccent(for: visualStyle))
     .accentColor(LearningTheme.primaryAccent(for: visualStyle))
     .preferredColorScheme(LearningTheme.prefersLightBackdropText(for: visualStyle) ? .light : .dark)
-    .scrollIndicators(.hidden)
+    .scrollIndicators(.never)
     .frame(minWidth: 980, minHeight: 640)
     .onAppear {
       refreshDueCount()
-      lexiconSources = repository.lexiconSourceRepository.fetchLexiconSources()
       StudyTimeTracker.shared.setMainWindowActiveSection(selectedSection.studyTrackingIdentifier)
     }
     .onDisappear {
@@ -185,7 +183,6 @@ struct MainLearningWindowView: View {
     }
     .onChange(of: repository.dataVersion) { _, _ in
       scheduleDeferredDueCountRefresh()
-      lexiconSources = repository.lexiconSourceRepository.fetchLexiconSources()
     }
     .onChange(of: dailyNewLimit) { _, _ in refreshDueCount() }
     .onChange(of: dailyReviewLimit) { _, _ in refreshDueCount() }
@@ -352,13 +349,7 @@ struct MainLearningWindowView: View {
     }
     .padding(.horizontal, 12)
     .frame(height: 42)
-    .background {
-      if visualStyle == .integratedReading {
-        LearningTheme.sidebarBackground(for: visualStyle).opacity(0.92)
-      } else {
-        LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035)
-      }
-    }
+    .background(Color.clear)
     .overlay(alignment: .bottom) {
       Rectangle()
         .fill(LearningTheme.columnSeparatorColor(for: visualStyle))
@@ -448,9 +439,11 @@ struct MainLearningWindowView: View {
 
       Spacer(minLength: 16)
 
-      sidebarCurrentWordbook
-        .padding(.horizontal, 10)
-        .padding(.bottom, 8)
+      if !SidebarBottomWidget.normalized(sidebarBottomWidgets).isEmpty {
+        sidebarBottomWidgetSlot
+          .padding(.horizontal, 10)
+          .padding(.bottom, 8)
+      }
 
       sidebarFooter
         .padding(.horizontal, 10)
@@ -483,89 +476,66 @@ struct MainLearningWindowView: View {
           .transition(.opacity)
       }
     }
+    .animation(
+      LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion),
+      value: quickCaptureStatus
+    )
   }
 
-  private var sidebarCurrentWordbook: some View {
-    let activeBook = activeWordbookSource
-    let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-    let title = activeBook?.name ?? NSLocalizedString("Choose a Wordbook", comment: "")
-    let helpText = "\(title) · \(NSLocalizedString("Go to Lexicon Management", comment: ""))"
-
-    return VStack(alignment: .leading, spacing: 3) {
-      Text(NSLocalizedString("Current Wordbook", comment: ""))
-        .font(LearningFont.pt10Semibold)
-        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.8))
-        .tracking(0.4)
-        .padding(.leading, 8)
-        .padding(.bottom, 2)
-        .accessibilityAddTraits(.isHeader)
-
-      Button {
-        if let activeBook {
-          focusLexiconSource(activeBook.id)
-        } else {
-          openLexiconManagement()
+  @ViewBuilder
+  private var sidebarBottomWidgetSlot: some View {
+    let widgets = SidebarBottomWidget.normalized(sidebarBottomWidgets)
+    Group {
+      if widgets.count > 1 {
+        ScrollView(.vertical) {
+          VStack(alignment: .leading, spacing: 10) {
+            ForEach(widgets) { widget in
+              sidebarBottomWidgetCard(for: widget)
+                .transition(LearningMotion.offsetFadeTransition(offsetY: 6, reduceMotion: reduceMotion))
+            }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
-      } label: {
-        HStack(spacing: 7) {
-          Image(systemName: activeBook == nil ? "book" : "book.closed.fill")
-            .font(LearningFont.pt10p5Semibold)
-            .foregroundStyle(
-              activeBook == nil
-                ? LearningTheme.secondaryText(for: visualStyle).opacity(0.8)
-                : LearningTheme.sidebarSelectedForeground(for: visualStyle)
-            )
-            .frame(width: 14, alignment: .center)
-          Text(title)
-            .font(LearningFont.calloutMedium)
-            .foregroundStyle(
-              activeBook == nil
-                ? LearningTheme.primaryText(for: visualStyle).opacity(0.64)
-                : LearningTheme.primaryText(for: visualStyle).opacity(0.88)
-            )
-            .lineLimit(1)
-          Spacer(minLength: 4)
-          Image(systemName: "chevron.right")
-            .font(LearningFont.pt9Semibold)
-            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.55))
+        .scrollIndicators(.never)
+        .frame(maxHeight: 320)
+      } else if let widget = widgets.first {
+        sidebarBottomWidgetCard(for: widget)
+          .transition(LearningMotion.offsetFadeTransition(offsetY: 6, reduceMotion: reduceMotion))
+      }
+    }
+    .transition(LearningMotion.offsetFadeTransition(offsetY: 6, reduceMotion: reduceMotion))
+    .animation(
+      LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion),
+      value: widgets
+    )
+  }
+
+  @ViewBuilder
+  private func sidebarBottomWidgetCard(for widget: SidebarBottomWidget) -> some View {
+    switch widget {
+    case .dailyStudyGoal:
+      SidebarDailyStudyGoalCard {
+        selectSection(.statistics)
+      }
+    case .streak:
+      SidebarStreakCard {
+        selectSection(.statistics)
+      }
+    case .reviewSummary:
+      SidebarReviewSummaryCard(plan: reviewPlan, dailyNewLimit: dailyNewLimit) {
+        selectSection(.review)
+      }
+    case .currentWordbook:
+      SidebarCurrentWordbookCard(activeWordbookId: activeWordbookId) {
+        let targetId = activeWordbookId.flatMap(UUID.init(uuidString:))
+        commitSectionChange(to: .lexicons) {
+          if let targetId {
+            focusedLexiconSourceId = targetId
+            lexiconFocusRequest &+= 1
+          }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6.5)
-        .contentShape(shape)
       }
-      .buttonStyle(.plain)
-      .background {
-        shape.fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035))
-      }
-      .overlay {
-        shape.strokeBorder(
-          LearningTheme.hairline(for: visualStyle),
-          lineWidth: 0.5
-        )
-      }
-      .help(helpText)
-      .accessibilityLabel("\(NSLocalizedString("Current Wordbook", comment: "")), \(title)")
-      .accessibilityHint(NSLocalizedString("Go to Lexicon Management", comment: ""))
     }
-  }
-
-  private var activeWordbookSource: LexiconSource? {
-    guard let idString = activeWordbookId, let uuid = UUID(uuidString: idString) else {
-      return nil
-    }
-    return lexiconSources.first { $0.id == uuid }
-  }
-
-  private func focusLexiconSource(_ sourceId: UUID) {
-    commitSectionChange(to: .lexicons) {
-      focusedLexiconSourceId = sourceId
-    }
-    lexiconFocusRequest &+= 1
-  }
-
-  private func openLexiconManagement() {
-    guard selectedSection != .lexicons else { return }
-    commitSectionChange(to: .lexicons)
   }
 
   private func collectQuickCapture() {
@@ -728,13 +698,433 @@ struct MainLearningWindowView: View {
 
   private var resolvedOpaqueSidebarBackground: Color {
     LearningTheme.prefersLightBackdropText(for: visualStyle)
-      ? LearningTheme.solidSidebarBackground(isDark: false)
-      : LearningTheme.solidSidebarBackground(isDark: true)
+      ? LearningTheme.solidCanvasBackground(isDark: false)
+      : LearningTheme.solidCanvasBackground(isDark: true)
   }
 
   private var resolvedContentBackground: Color {
     _ = (backgroundBlur, backgroundTintOpacity, glassUsesLightAppearance)
     return LearningTheme.detailCanvasBackground(for: visualStyle)
+  }
+}
+
+/// 侧栏今日学习目标卡片：自有 `StudyTimeTracker` 观察域，每秒计时刷新仅重算此卡片，不牵连主窗口。
+private struct SidebarDailyStudyGoalCard: View {
+  let onOpenStatistics: () -> Void
+
+  @Environment(\.learningVisualStyle) private var visualStyle
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Default(.dailyStudyMinutesGoal) private var dailyStudyMinutesGoal
+  @State private var studyTracker = StudyTimeTracker.shared
+  @State private var isHovered = false
+
+  var body: some View {
+    let todayStart = Calendar.current.startOfDay(for: .now)
+    let totalSeconds = todayStudySeconds(since: todayStart)
+    let goalSeconds = max(60, dailyStudyMinutesGoal * 60)
+    let goalMinutes = goalSeconds / 60
+    let elapsedMinutes = totalSeconds / 60
+    let progress = min(1.0, Double(totalSeconds) / Double(goalSeconds))
+    let goalReached = totalSeconds >= goalSeconds
+    let tint = goalReached ? LearningTheme.pomodoroGreen : LearningTheme.primaryAccent(for: visualStyle)
+    let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+    let valueText = String(
+      format: NSLocalizedString("%@ / %@ min", comment: ""),
+      String(describing: elapsedMinutes),
+      String(describing: goalMinutes)
+    )
+    let helpText = NSLocalizedString("Open Study Statistics", comment: "")
+
+    return VStack(alignment: .leading, spacing: 3) {
+      Text(NSLocalizedString("Today's Goal", comment: ""))
+        .font(LearningFont.pt10Semibold)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.8))
+        .tracking(0.4)
+        .padding(.leading, 8)
+        .padding(.bottom, 2)
+        .accessibilityAddTraits(.isHeader)
+
+      Button(action: onOpenStatistics) {
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(spacing: 5) {
+            Text(NSLocalizedString("Study Time", comment: ""))
+              .font(LearningFont.pt10p5Medium)
+              .foregroundStyle(
+                LearningTheme.secondaryText(for: visualStyle)
+                  .opacity(isHovered ? 0.95 : 0.78)
+              )
+              .lineLimit(1)
+
+            Spacer(minLength: 2)
+
+            Text(valueText)
+              .font(LearningFont.pt10p5Semibold.monospacedDigit())
+              .foregroundStyle(tint)
+              .lineLimit(1)
+              .fixedSize(horizontal: true, vertical: false)
+
+            if goalReached {
+              Image(systemName: "checkmark.circle.fill")
+                .font(LearningFont.pt10Semibold)
+                .foregroundStyle(LearningTheme.pomodoroGreen)
+            } else {
+              Image(systemName: "chevron.right")
+                .font(LearningFont.pt9Semibold)
+                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.45))
+            }
+          }
+
+          HairlineProgressBar(progress: progress, tint: tint, height: 3)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .background {
+          shape.fill(
+            LearningTheme.nestedOverlay(
+              for: visualStyle,
+              alpha: isHovered ? 0.06 : 0.035
+            )
+          )
+        }
+        .overlay {
+          shape.strokeBorder(
+            LearningTheme.hairline(for: visualStyle),
+            lineWidth: 0.5
+          )
+        }
+        .contentShape(shape)
+      }
+      .buttonStyle(.plain)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(NSLocalizedString("Today's Goal", comment: ""))
+      .accessibilityValue(
+        goalReached
+          ? "\(valueText), \(NSLocalizedString("Done", comment: ""))"
+          : valueText
+      )
+      .accessibilityHint(helpText)
+      .onHover { hovering in
+        withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+          isHovered = hovering
+        }
+      }
+    }
+  }
+
+  /// 与 `ReviewDataSettingsPage.todayStudySeconds` 同款轻量算法：只遍历 tracker 缓存的已记录 sessions，
+  /// 不触发 repository 统计重查询；未落盘增量来自 tracker 实时秒数。
+  private func todayStudySeconds(since todayStart: Date) -> Int {
+    let calendar = Calendar.current
+    let savedSeconds = studyTracker.sessions.reduce(0) { total, session in
+      guard calendar.isDate(session.date, inSameDayAs: todayStart) else { return total }
+      return total + max(0, session.durationSeconds)
+    }
+    return savedSeconds + studyTracker.liveUnsavedSeconds(since: todayStart)
+  }
+}
+
+/// 侧栏底部自定义卡片共用外观：克制的嵌套微填充 + 0.5pt hairline 描边 + 悬停态。
+private struct SidebarWidgetCardButton<Content: View>: View {
+  let helpText: String
+  let accessibilityLabel: String
+  let accessibilityValue: String
+  let action: () -> Void
+  @ViewBuilder let content: () -> Content
+
+  @Environment(\.learningVisualStyle) private var visualStyle
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var isHovered = false
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+
+    Button(action: action) {
+      content()
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .background {
+          shape.fill(
+            LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.06 : 0.035)
+          )
+        }
+        .overlay {
+          shape.strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: 0.5)
+        }
+        .contentShape(shape)
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(accessibilityLabel)
+    .accessibilityValue(accessibilityValue)
+    .accessibilityHint(helpText)
+    .onHover { hovering in
+      withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+        isHovered = hovering
+      }
+    }
+  }
+}
+
+/// 侧栏连续学习卡片：异步复用统计服务的分析投影缓存，按词汇 / 复习 / 学习时长 / 自然日失效，
+/// 不在 `body` 中同步查询仓库，也不把 `StudyTimeTracker` 观察散布到父视图。
+private struct SidebarStreakCard: View {
+  let onOpenStatistics: () -> Void
+
+  @Environment(\.learningVisualStyle) private var visualStyle
+  @State private var repository = LearningRepository.shared
+  @State private var studyTracker = StudyTimeTracker.shared
+  @State private var cachedStreak: StreakAndFocusMetrics?
+  @State private var analyticsDay = Calendar.current.startOfDay(for: .now)
+
+  private var cacheKey: String {
+    "\(repository.vocabularyVersion)-\(repository.reviewVersion)-"
+      + "\(studyTracker.studyTimeVersion)-\(analyticsDay.timeIntervalSinceReferenceDate)"
+  }
+
+  var body: some View {
+    let streak = cachedStreak
+    let streakValue = streak.map {
+      String(format: NSLocalizedString("%@-day streak", comment: ""), String(describing: $0.currentStreakDays))
+    } ?? NSLocalizedString("Loading…", comment: "")
+    let statusText: String = {
+      guard let streak else { return "" }
+      return streak.isActiveToday
+        ? NSLocalizedString("Checked in today", comment: "")
+        : NSLocalizedString("Not checked in yet", comment: "")
+    }()
+    let tint = (streak?.isActiveToday ?? false) ? LearningTheme.amber : LearningTheme.secondaryText(for: visualStyle)
+    let helpText = NSLocalizedString("Open Study Statistics", comment: "")
+
+    return VStack(alignment: .leading, spacing: 3) {
+      Text(NSLocalizedString("Study Streak", comment: ""))
+        .font(LearningFont.pt10Semibold)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.8))
+        .tracking(0.4)
+        .padding(.leading, 8)
+        .padding(.bottom, 2)
+        .accessibilityAddTraits(.isHeader)
+
+      SidebarWidgetCardButton(
+        helpText: helpText,
+        accessibilityLabel: NSLocalizedString("Study Streak", comment: ""),
+        accessibilityValue: streak == nil ? streakValue : "\(streakValue), \(statusText)",
+        action: onOpenStatistics
+      ) {
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(spacing: 5) {
+            Image(systemName: "flame.fill")
+              .font(LearningFont.pt10Semibold)
+              .foregroundStyle(tint)
+            Text(streakValue)
+              .font(LearningFont.pt10p5Semibold.monospacedDigit())
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle).opacity(0.9))
+              .lineLimit(1)
+            Spacer(minLength: 2)
+            Image(systemName: "chevron.right")
+              .font(LearningFont.pt9Semibold)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.45))
+          }
+          if streak != nil {
+            HStack(spacing: 4) {
+              if streak?.isActiveToday == true {
+                Image(systemName: "checkmark.circle.fill")
+                  .font(LearningFont.pt9Semibold)
+                  .foregroundStyle(LearningTheme.pomodoroGreen)
+              }
+              Text(statusText)
+                .font(LearningFont.pt9p5Medium)
+                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.78))
+                .lineLimit(1)
+            }
+          }
+        }
+      }
+    }
+    .task(id: cacheKey) {
+      let key = cacheKey
+      do {
+        let updated = try await repository.computeAnalytics(
+          trendDays: 7,
+          heatmapSpan: .fullYear,
+          heatmapMetric: .totalActivity
+        )
+        guard !Task.isCancelled, key == cacheKey else { return }
+        cachedStreak = updated.streakAndFocus
+      } catch {
+        guard !Task.isCancelled, key == cacheKey else { return }
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+      analyticsDay = Calendar.current.startOfDay(for: .now)
+    }
+  }
+}
+
+/// 侧栏今日待办卡片：直接复用父视图已维护的 `reviewPlan`，零额外查询。
+private struct SidebarReviewSummaryCard: View {
+  let plan: DailyReviewPlan?
+  let dailyNewLimit: Int
+  let onOpenReview: () -> Void
+
+  @Environment(\.learningVisualStyle) private var visualStyle
+
+  var body: some View {
+    let dueCount = plan?.cards.count ?? 0
+    let deferredCount = plan?.deferredCount ?? 0
+    let learnedNew = plan?.usage.firstReviews ?? 0
+    let limit = max(1, dailyNewLimit)
+    let newProgress = min(1.0, Double(learnedNew) / Double(limit))
+    let dueTint = dueCount > 0 ? LearningTheme.amber : LearningTheme.pomodoroGreen
+    let accent = LearningTheme.primaryAccent(for: visualStyle)
+    let helpText = NSLocalizedString("Open Daily Review", comment: "")
+    let dueValue = plan.map { String(describing: $0.cards.count) } ?? NSLocalizedString("Loading…", comment: "")
+    let newValue = plan.map { "\($0.usage.firstReviews) / \(limit)" } ?? "—"
+
+    return VStack(alignment: .leading, spacing: 3) {
+      Text(NSLocalizedString("Today's To-Do", comment: ""))
+        .font(LearningFont.pt10Semibold)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.8))
+        .tracking(0.4)
+        .padding(.leading, 8)
+        .padding(.bottom, 2)
+        .accessibilityAddTraits(.isHeader)
+
+      SidebarWidgetCardButton(
+        helpText: helpText,
+        accessibilityLabel: NSLocalizedString("Today's To-Do", comment: ""),
+        accessibilityValue: plan == nil
+          ? NSLocalizedString("Loading…", comment: "")
+          : "\(NSLocalizedString("Due for Review Today", comment: "")): \(dueCount), "
+            + "\(NSLocalizedString("New Words Today", comment: "")): \(learnedNew) / \(limit)",
+        action: onOpenReview
+      ) {
+        VStack(alignment: .leading, spacing: 5) {
+          HStack(spacing: 5) {
+            Text(NSLocalizedString("Due for Review Today", comment: ""))
+              .font(LearningFont.pt10p5Medium)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.82))
+              .lineLimit(1)
+            Spacer(minLength: 2)
+            Text(dueValue)
+              .font(LearningFont.pt10p5Semibold.monospacedDigit())
+              .foregroundStyle(plan == nil ? LearningTheme.secondaryText(for: visualStyle) : dueTint)
+              .lineLimit(1)
+              .fixedSize(horizontal: true, vertical: false)
+            Image(systemName: "chevron.right")
+              .font(LearningFont.pt9Semibold)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.45))
+          }
+
+          HStack(spacing: 5) {
+            Text(NSLocalizedString("New Words Today", comment: ""))
+              .font(LearningFont.pt10p5Medium)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.82))
+              .lineLimit(1)
+            Spacer(minLength: 2)
+            Text(newValue)
+              .font(LearningFont.pt10p5Semibold.monospacedDigit())
+              .foregroundStyle(accent)
+              .lineLimit(1)
+              .fixedSize(horizontal: true, vertical: false)
+          }
+
+          HairlineProgressBar(progress: plan == nil ? 0 : newProgress, tint: accent, height: 3)
+
+          if deferredCount > 0 {
+            Text(String(format: NSLocalizedString("%@ deferred", comment: ""), String(describing: deferredCount)))
+              .font(LearningFont.pt9p5Medium)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.75))
+              .lineLimit(1)
+          }
+        }
+      }
+    }
+  }
+}
+
+/// 侧栏当前学习词书卡片：异步按 `lexiconVersion` / `activeWordbookId` 刷新词库来源，显示内置短名或来源名称。
+private struct SidebarCurrentWordbookCard: View {
+  let activeWordbookId: String?
+  let onOpenLexicons: () -> Void
+
+  @State private var repository = LearningRepository.shared
+  @State private var sources: [LexiconSource] = []
+  @State private var hasLoadedSources = false
+
+  @Environment(\.learningVisualStyle) private var visualStyle
+
+  private var cacheKey: String {
+    "\(repository.lexiconVersion)-\(activeWordbookId ?? "none")"
+  }
+
+  private var resolvedTitle: String {
+    guard let activeWordbookId, !activeWordbookId.isEmpty else {
+      return NSLocalizedString("Choose a Wordbook", comment: "")
+    }
+    guard let id = UUID(uuidString: activeWordbookId) else {
+      return NSLocalizedString("No Wordbook Selected", comment: "")
+    }
+    if let source = sources.first(where: { $0.id == id }) {
+      return BuiltinLexiconCatalog.info(for: id)?.shortBadge ?? source.name
+    }
+    if !hasLoadedSources {
+      return NSLocalizedString("Loading…", comment: "")
+    }
+    return NSLocalizedString("No Wordbook Selected", comment: "")
+  }
+
+  var body: some View {
+    let rawTitle = resolvedTitle
+    let isPlaceholder = rawTitle == NSLocalizedString("No Wordbook Selected", comment: "")
+      || rawTitle == NSLocalizedString("Choose a Wordbook", comment: "")
+      || rawTitle == NSLocalizedString("Loading…", comment: "")
+    let helpText = NSLocalizedString("Go to Lexicon Management", comment: "")
+
+    VStack(alignment: .leading, spacing: 3) {
+      Text(NSLocalizedString("Current Wordbook", comment: ""))
+        .font(LearningFont.pt10Semibold)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.8))
+        .tracking(0.4)
+        .padding(.leading, 8)
+        .padding(.bottom, 2)
+        .accessibilityAddTraits(.isHeader)
+
+      SidebarWidgetCardButton(
+        helpText: helpText,
+        accessibilityLabel: NSLocalizedString("Current Wordbook", comment: ""),
+        accessibilityValue: rawTitle,
+        action: onOpenLexicons
+      ) {
+        HStack(spacing: 5) {
+          Image(systemName: "book.closed.fill")
+            .font(LearningFont.pt10Semibold)
+            .foregroundStyle(
+              isPlaceholder
+                ? LearningTheme.secondaryText(for: visualStyle)
+                : LearningTheme.primaryAccent(for: visualStyle)
+            )
+          Text(rawTitle)
+            .font(LearningFont.pt10p5Semibold)
+            .foregroundStyle(
+              isPlaceholder
+                ? LearningTheme.secondaryText(for: visualStyle).opacity(0.82)
+                : LearningTheme.primaryText(for: visualStyle).opacity(0.9)
+            )
+            .lineLimit(1)
+            .truncationMode(.tail)
+          Spacer(minLength: 2)
+          Image(systemName: "chevron.right")
+            .font(LearningFont.pt9Semibold)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.45))
+        }
+      }
+    }
+    .task(id: cacheKey) {
+      let fetched = repository.lexiconSourceRepository.fetchLexiconSources()
+      guard !Task.isCancelled else { return }
+      sources = fetched
+      hasLoadedSources = true
+    }
   }
 }
 
@@ -799,21 +1189,15 @@ private struct SidebarNavigationRow: View {
               .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.055))
           }
           if isSelected {
-            ZStack(alignment: .leading) {
-              rowShape
-                .fill(LearningTheme.sidebarSelectedFill(for: visualStyle))
-                .overlay(
-                  rowShape.strokeBorder(
-                    LearningTheme.sidebarSelectedBorder(for: visualStyle),
-                    lineWidth: LearningTheme.thinBorderWidth
-                  )
+            rowShape
+              .fill(LearningTheme.sidebarSelectedFill(for: visualStyle))
+              .overlay(
+                rowShape.strokeBorder(
+                  LearningTheme.sidebarSelectedBorder(for: visualStyle),
+                  lineWidth: LearningTheme.thinBorderWidth
                 )
-              RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(LearningTheme.sidebarAccentBar(for: visualStyle))
-                .frame(width: 3, height: 18)
-                .padding(.leading, 1)
-            }
-            .matchedGeometryEffect(id: "WorkbenchSidebarSelectionPill", in: selectionNamespace)
+              )
+              .matchedGeometryEffect(id: "WorkbenchSidebarSelectionPill", in: selectionNamespace)
           }
         }
       }

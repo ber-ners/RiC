@@ -100,9 +100,7 @@ struct MarginLayeredGlassBackground: View {
         }
         tintFill
       } else {
-        layer == .sidebar
-          ? LearningTheme.solidSidebarBackground(isDark: isDark)
-          : LearningTheme.solidCanvasBackground(isDark: isDark)
+        LearningTheme.solidCanvasBackground(isDark: isDark)
       }
     }
     .allowsHitTesting(false)

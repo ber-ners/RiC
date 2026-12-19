@@ -26,7 +26,7 @@ struct SettingsPageScrollContainer<Content: View>: View {
         .padding(.top, 12)
         .padding(.bottom, 28)
       }
-      .scrollIndicators(.hidden)
+      .scrollIndicators(.never)
       .tint(LearningTheme.primaryAccent(for: visualStyle))
     }
   }
