@@ -10,6 +10,50 @@ import Testing
 // 并行执行会让词书/优先级用例互相覆盖偏好设置并卡住等待中的 continuation。
 @Suite("LexiContext Full MVP & Analytics Suite", .serialized)
 struct LexiContextTests {
+  @Test("Updater preserves a recoverable application across handoff failures",
+        arguments: ["backup", "install", "launch", "timeout", "restore", "success"])
+  @MainActor
+  func updaterHandoff(scenario: String) throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("RiC test's " + UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let app = root.appendingPathComponent("RiC.app")
+    let stage = root.appendingPathComponent("stage")
+    for name in ["RiC.app/old", "stage/new.app/new"] {
+      try fm.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+    }
+    let stubs = """
+    sleep() { :; }
+    open() {
+      if [ "$#" -gt 2 ]; then
+        [ "$scenario" != launch ] || return 1
+        [ "$scenario" != success ] || touch "$stage/ready"
+      fi
+      return 0
+    }
+    mv() {
+      case "$scenario:$1" in
+        backup:*/RiC.app|install:*/new.app|restore:*/new.app|restore:*/previous.app) return 1 ;;
+      esac
+      /bin/mv "$@"
+    }
+    """
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.environment = ["scenario": scenario, "PATH": "/bin:/usr/bin"]
+    process.arguments = ["-c", stubs + "\n" + AppUpdateInstaller.replacementScript,
+                         "test", "99999999", app.path, stage.path, root.appendingPathComponent("work").path, "token"]
+    try process.run()
+    process.waitUntilExit()
+    #expect(process.terminationStatus == (scenario == "success" ? 0 : 1))
+    let backup = stage.appendingPathComponent("previous.app/old")
+    #expect(fm.fileExists(atPath: backup.path) == ["timeout", "restore"].contains(scenario))
+    if scenario != "restore" {
+      let expected = ["timeout", "success"].contains(scenario) ? "new" : "old"
+      #expect(fm.fileExists(atPath: app.appendingPathComponent(expected).path))
+    }
+  }
+
   @Test("剪贴板恢复保留多项目和大于 8 MiB 的数据")
   @MainActor
   func pasteboardSnapshotRestoresAllTypes() throws {

@@ -6,6 +6,11 @@ RiC 的所有重要变更都记录于此。格式参考 [Keep a Changelog](https
 
 ## [Unreleased]
 
+- Verify the staged app, preserve the previous version until startup confirmation, and retain recovery files on timeout. CLI phrase extraction keeps originals by default and overwriting exports requires `--force`.
+  更新前复核暂存应用，启动确认后才删除旧版，超时保留恢复文件。CLI 提取短语默认保留原文，覆盖导出需 `--force`。
+- Gate releases on the master tip, stable numeric version, arm64 and the v0.2.4 certificate. Manual runs default to a signed rehearsal.
+  发布检查 master 最新提交、数字稳定版本、arm64 和 v0.2.4 证书。手动运行默认只演练签名和打包。
+
 ## [0.3.0] - 2026-12-19
 
 ### Changed / 变更
@@ -50,8 +55,6 @@ RiC 的所有重要变更都记录于此。格式参考 [Keep a Changelog](https
 
 - Renamed `ric-mcp/Sources/RicMCP/main.swift` to `RicMCPEntry.swift` so `@main` builds cleanly on Swift 6.2/6.3 toolchains (`macos-26` CI runner); moved the real `Lexicons` resource directory under `Sources/RiCCLIKit/Resources/Lexicons` with a symlink from `Maccy/Resources/Lexicons` so SwiftPM native builds bundle real CSV files.
   将 `ric-mcp/Sources/RicMCP/main.swift` 重命名为 `RicMCPEntry.swift`，修复 `@main` 在 Swift 6.2/6.3 工具链（`macos-26` CI runner）下的编译冲突；将实际 `Lexicons` 目录迁至 `Sources/RiCCLIKit/Resources/Lexicons` 并由 `Maccy/Resources/Lexicons` 软链接，确保 SwiftPM 原生构建打包真实 CSV 文件。
-- Hardened `AppUpdateInstaller.replaceApp` to copy the verified update into a same-volume `.new` staging path before swapping `.app` / `.bak`, and to clean any partial target before restoring `.bak` on swap failure.
-  加固 `AppUpdateInstaller.replaceApp`：先将已验签的新版本复制到同卷 `.new` 暂存路径后再执行 `.app` / `.bak` 原子交换，并在交换失败时先清理残缺目标再恢复 `.bak`。
 - Hardened `ric` CLI data safety: `ric vocab extract-phrases` now keeps original phrase entries by default and requires explicit `--delete-originals --yes` to delete them; `ric export --output <path>` refuses to overwrite an existing file (`FILE_EXISTS`, exit 5) unless `--force` is passed. Updated `span-site` version/artifact copy and made `release.yml` release notes match `SIGNING_MODE`.
   加固 `ric` CLI 数据安全：`ric vocab extract-phrases` 现默认保留原始短语，删除原短语需显式传入 `--delete-originals --yes`；`ric export --output <path>` 目标文件已存在时默认拒绝覆盖（`FILE_EXISTS`，退出码 5），需显式传入 `--force`。同步修正官网 `span-site` 版本与产物说明，并使 `release.yml` 正文随 `SIGNING_MODE` 动态生成。
 

@@ -121,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     Task { @MainActor in
       await LearningRepository.shared.lexiconSourceRepository.reconcilePendingLexiconOperations()
       AppUpdateCoordinator.shared.scheduleAutomaticCheck()
+      AppUpdateInstaller.acknowledgeLaunch()
     }
   }
 

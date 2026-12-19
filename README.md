@@ -73,11 +73,11 @@ Releases are built by the [`release.yml`](.github/workflows/release.yml) GitHub 
 xattr -d com.apple.quarantine /Applications/RiC.app
 ```
 
-Ad-hoc fallback builds may require you to re-grant Accessibility after an update. See [SECURITY.md](SECURITY.md) for the security boundary and [PRIVACY.md](PRIVACY.md) for data handling.
+Manual runs on master default to a signed rehearsal. Publishing requires the certificate used for v0.2.4. See [SECURITY.md](SECURITY.md) for the security boundary and [PRIVACY.md](PRIVACY.md) for data handling.
 
 ### In-app updates
 
-**Settings → Version & Update** (设置 → 版本与更新) lets you check for new releases manually; optional automatic checking is off by default and can run at launch, daily or weekly with a local cooldown that honours GitHub rate limits. When a newer release is found, RiC offers **Download & Verify** (下载并校验) or **Auto Install** (自动安装): the archive is capped at 256 MB and verified against the SHA-256 digest published on the GitHub Release, then the extracted app must pass macOS code-signature validation before it can replace the running copy (atomic replace with rollback). If the install folder is not writable, RiC falls back to a manual download path and never asks for an administrator password.
+**Settings → Version & Update** (设置 → 版本与更新) lets you check for new releases manually; optional automatic checking is off by default and can run at launch, daily or weekly with a local cooldown that honours GitHub rate limits. When a newer release is found, RiC offers **Download & Verify** (下载并校验) or **Auto Install** (自动安装): the archive is capped at 256 MB and verified against the SHA-256 digest published on the GitHub Release, then the extracted app must pass macOS code-signature validation before it can replace the running copy (staged replacement with rollback). If the install folder is not writable, RiC falls back to a manual download path and never asks for an administrator password.
 
 ### Agent CLI (`ric`)
 
@@ -146,7 +146,7 @@ Switch seamlessly at the bottom of the sidebar between **Frosted Glass** (window
 </table>
 
 ### What's new since v0.2.2
-- **Verified self-update**: manual or optional automatic update checking (off by default), SHA-256 plus code-signature verification, atomic replace with rollback, and no privilege escalation.
+- **Verified self-update**: manual or optional automatic update checking (off by default), SHA-256 plus code-signature verification, staged replacement with rollback, and no privilege escalation.
 - **Vertical settings & UI polish**: a four-tab icon rail with independently scrolling pages, daily wordbook progress on its own tab with a consolidated settings menu, a whole-row-tappable learning profile header, and a monthly chart built from full vocabulary history.
 - **Faster storage & capture**: a bounded, cost-capped icon cache, cheaper backup validation and pruning, plus a bounded regex cache and precomputed sort keys across capture filtering, lexicon matching, daily wordbook selection and analytics.
 - **Smoother UI**: review saves deferred and coalesced until after the card-transition animation, a persistent menu-bar popover host, unified animation signatures with cheaper compositing, and Reduce Motion respected throughout.

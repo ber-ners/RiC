@@ -11,11 +11,11 @@ on:
         required: false
         type: string
         default: ''
-      allow_adhoc:
-        description: '仅在找不到可用签名证书时允许 ad-hoc 构建（默认关闭；tag push 永远要求已签名）'
+      dry_run:
+        description: '仅验证签名和打包，不创建标签或发布'
         required: false
         type: boolean
-        default: false
+        default: true
 
 # 默认最小权限，仅在 release job 内授予 contents: write。
 permissions:
@@ -34,6 +34,7 @@ jobs:
     permissions:
       contents: write
     env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       PROJECT: Maccy.xcodeproj
       SCHEME: Maccy
       DERIVED_DATA: .build/release-derived
@@ -53,6 +54,15 @@ jobs:
         run: |
           set -euo pipefail
 
+          if [[ "$EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/master ]]; then
+            echo "::error::Manual releases must run on master"
+            exit 1
+          fi
+          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse refs/remotes/origin/master)" ]]; then
+            echo "::error::Release commit must match the master tip"
+            exit 1
+          fi
+
           # 以 app target 的 Release 构建设置为准，而非 pbxproj 中第一处文本匹配。
           project_version="$(
             xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
@@ -68,8 +78,9 @@ jobs:
             exit 1
           fi
 
-          # 完整 SemVer 2.0.0：主次版本及 patch 不含前导零，预发布/构建元数据段合法。
-          semver='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9A-Za-z-]+)(\.(0|[1-9][0-9]*|[0-9A-Za-z-]+))*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?'
+          # The in-app updater accepts numeric stable releases only.
+          semver='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          [[ ${#project_version} -le 23 ]] || exit 1
           if [[ ! "$project_version" =~ ^${semver}$ ]]; then
             echo "::error::MARKETING_VERSION '$project_version' 不是合法的 SemVer 版本号"
             exit 1
@@ -159,30 +170,19 @@ jobs:
         env:
           P12_BASE64: ${{ secrets.MACOS_SIGN_P12_BASE64 }}
           P12_PASSWORD: ${{ secrets.MACOS_SIGN_P12_PASSWORD }}
-          ALLOW_ADHOC: ${{ inputs.allow_adhoc }}
         run: |
           set -euo pipefail
           # 固定签名身份（同一证书 / Team ID）对保留 macOS 辅助功能权限至关重要：
           # 签名身份变化会让系统把新版本当作另一个应用，用户已授予的 TCC 授权随之失效。
           # 优先用 Apple Developer ID；没有则用项目自签证书 'RiC Code Signing'。
-          # 两者都拿不到时默认直接失败；只有显式开启 allow_adhoc 才允许 ad-hoc。
           if [[ -n "$P12_BASE64" && -z "$P12_PASSWORD" ]] || [[ -z "$P12_BASE64" && -n "$P12_PASSWORD" ]]; then
             echo "::error::只配置了 MACOS_SIGN_P12_BASE64 / MACOS_SIGN_P12_PASSWORD 之一，拒绝使用不完整的签名凭据"
             exit 1
           fi
 
-          use_adhoc() {
-            if [[ "$ALLOW_ADHOC" != "true" ]]; then
-              echo "::error::未找到可用的代码签名证书，且未显式开启 allow_adhoc；拒绝 ad-hoc 发布"
-              exit 1
-            fi
-            echo "::warning::allow_adhoc 已开启，本次退化为 ad-hoc 签名；更新后可能需要重新授权辅助功能"
-            echo "SIGNING_MODE=adhoc" >> "$GITHUB_ENV"
-          }
-
           if [[ -z "$P12_BASE64" ]]; then
-            use_adhoc
-            exit 0
+            echo "::error::A signing certificate is required, including for rehearsals"
+            exit 1
           fi
 
           keychain="$RUNNER_TEMP/ric-signing.keychain-db"
@@ -221,8 +221,8 @@ jobs:
             signing_mode=self_signed
           fi
           if [[ -z "$identity" ]]; then
-            use_adhoc
-            exit 0
+            echo "::error::No matching signing identity"
+            exit 1
           fi
           echo "SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
           echo "SIGNING_MODE=$signing_mode" >> "$GITHUB_ENV"
@@ -231,22 +231,14 @@ jobs:
       - name: Build RiC.app
         run: |
           set -euo pipefail
-          if [[ "$SIGNING_MODE" == "adhoc" ]]; then
-            xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
-              -destination 'platform=macOS' -derivedDataPath "$DERIVED_DATA" \
-              CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- build
-          else
-            # 显式指定身份并关闭自动签名，避免无 Team ID 的自签证书走自动配置流程。
-            xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
-              -destination 'platform=macOS' -derivedDataPath "$DERIVED_DATA" \
-              CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$SIGNING_IDENTITY" \
-              "OTHER_CODE_SIGN_FLAGS=--keychain $RUNNER_TEMP/ric-signing.keychain-db" \
-              build
-          fi
-
-          products="$(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
+          # 显式指定身份并关闭自动签名，避免无 Team ID 的自签证书走自动配置流程。
+          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
             -destination 'platform=macOS' -derivedDataPath "$DERIVED_DATA" \
-            -showBuildSettings | awk '/^[[:space:]]*BUILT_PRODUCTS_DIR = / {print $3; exit}')"
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$SIGNING_IDENTITY" \
+            "OTHER_CODE_SIGN_FLAGS=--keychain $RUNNER_TEMP/ric-signing.keychain-db" \
+            build
+
+          products="$PWD/$DERIVED_DATA/Build/Products/Release"
           app="$products/RiC.app"
           if [[ ! -d "$app" ]]; then
             echo "::error::未找到构建产物 $app"
@@ -258,6 +250,15 @@ jobs:
             exit 1
           fi
           codesign --verify --deep --strict "$app"
+          # Pin the actual leaf from the published v0.2.4 ZIP. A signer migration requires review.
+          codesign -d --extract-certificates="$RUNNER_TEMP/ric-leaf" "$app"
+          fingerprint="$(shasum -a 256 "$RUNNER_TEMP/ric-leaf0" | awk '{print $1}')"
+          if [[ "$fingerprint" != "84750964bc7009728cf5f043a6a44e368058e3a616f6fd87068d4e665c05705a" ]]; then
+            echo "::error::Signing certificate differs from RiC v0.2.4"
+            exit 1
+          fi
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" == com.lexicontext.app ]]
+          [[ "$(lipo -archs "$app/Contents/MacOS/RiC")" == arm64 ]]
           echo "Signing mode: $SIGNING_MODE"
           echo "Designated requirement:"
           codesign -d -r- "$app" 2>&1 || true
@@ -281,7 +282,7 @@ jobs:
               --keychain "$RUNNER_TEMP/ric-signing.keychain-db" "$STAGE/RiC-${TAG}.dmg"
           fi
 
-      - name: Notarize and staple (optional)
+      - name: Require notarization and stapling for Developer ID
         env:
           STAGE: ${{ runner.temp }}/ric-release
           NOTARY_KEY_B64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
@@ -292,10 +293,6 @@ jobs:
           if [[ "$SIGNING_MODE" != "developer_id" ]]; then
             # 自签 / ad-hoc 包即使配置了 APPLE_NOTARY_* 也不能送 Apple 公证。
             echo "$SIGNING_MODE 构建无法公证，跳过 notarization。"
-            exit 0
-          fi
-          if [[ -z "$NOTARY_KEY_B64" && -z "$NOTARY_KEY_ID" && -z "$NOTARY_ISSUER_ID" ]]; then
-            echo "::warning::SIGNING_MODE=developer_id 但未配置 APPLE_NOTARY_* 公证密钥，本次发布不会公证/装订，Gatekeeper 可能拒绝运行。"
             exit 0
           fi
           if [[ -z "$NOTARY_KEY_B64" || -z "$NOTARY_KEY_ID" || -z "$NOTARY_ISSUER_ID" ]]; then
@@ -334,6 +331,19 @@ jobs:
             cat SHA256SUMS.txt
           )
 
+      - name: Verify packaged installers
+        env:
+          STAGE: ${{ runner.temp }}/ric-release
+        run: |
+          set -euo pipefail
+          cd "$STAGE"
+          shasum -a 256 -c SHA256SUMS.txt
+          codesign --verify --strict "RiC-${TAG}.dmg"
+          ditto -x -k "RiC-${TAG}.zip" "$RUNNER_TEMP/unpacked"
+          requirement="$(codesign -d -r- RiC.app 2>&1 | sed -n 's/^designated => //p')"
+          test -n "$requirement"
+          codesign --verify --deep --strict -R="$requirement" "$RUNNER_TEMP/unpacked/RiC.app"
+
       - name: Prepare Release notes body
         env:
           STAGE: ${{ runner.temp }}/ric-release
@@ -350,13 +360,7 @@ jobs:
             echo
             if [[ "$SIGNING_MODE" == "developer_id" ]]; then
               echo "### 签名说明 / Signing"
-              echo "本次构建使用 Developer ID 签名（公证状态见本工作流日志）。"
-            elif [[ "$SIGNING_MODE" == "adhoc" ]]; then
-              echo "### 首次打开（ad-hoc 构建） / First launch (ad-hoc build)"
-              echo "本次为 ad-hoc 构建，未做 Apple 公证，更新后可能需要重新授予辅助功能权限。首次打开若被 Gatekeeper 拦截，可右键 \`RiC.app\` → **打开**，或在终端执行："
-              echo '```sh'
-              echo 'xattr -d com.apple.quarantine /Applications/RiC.app'
-              echo '```'
+              echo "本次构建已通过 Developer ID 签名和 Apple 公证。"
             else
               echo "### 首次打开（自签未公证） / First launch (self-signed, not notarized)"
               echo "RiC 使用固定的自签证书（\`RiC Code Signing\`）以保持更新后辅助功能权限不丢失，但未做 Apple 公证。首次打开若被 Gatekeeper 拦截，可右键 \`RiC.app\` → **打开**（或在「系统设置 → 隐私与安全性 → 仍要打开」放行），或在终端执行："
@@ -369,6 +373,7 @@ jobs:
           } > "$STAGE/RELEASE_BODY.md"
 
       - name: Publish GitHub Release
+        if: github.event_name == 'push' || !inputs.dry_run
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ env.TAG }}

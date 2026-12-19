@@ -108,38 +108,75 @@ enum AppUpdateInstaller {
   // MARK: - Replacement
 
   private static func replaceApp(at current: URL, with new: URL, workDir: URL) throws {
-    func quote(_ value: String) -> String {
-      "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
-    let pid = ProcessInfo.processInfo.processIdentifier
-    let destination = quote(current.path)
-    let source = quote(new.path)
-    let temporary = quote(workDir.path)
-    let script = """
-    while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
-    rm -rf \(destination).new \(destination).bak
-    if cp -R \(source) \(destination).new; then
-      if mv \(destination) \(destination).bak && mv \(destination).new \(destination); then
-        rm -rf \(destination).bak
-        open -n \(destination)
-      else
-        rm -rf \(destination) \(destination).new 2>/dev/null
-        if [ -d \(destination).bak ]; then
-          mv \(destination).bak \(destination) 2>/dev/null
-        fi
-        open -n \(destination) 2>/dev/null
-      fi
-    else
-      rm -rf \(destination).new 2>/dev/null
-      open -n \(destination) 2>/dev/null
-    fi
-    rm -rf \(temporary)
-    """
+    let token = UUID().uuidString
+    let directory = updateDirectory(for: current, token: token)
+    let manager = FileManager.default
+    try manager.createDirectory(at: directory, withIntermediateDirectories: false,
+                                attributes: [.posixPermissions: 0o700])
+    var handedOff = false
+    defer { if !handedOff { try? manager.removeItem(at: directory) } }
+    let staged = directory.appendingPathComponent("new.app")
+    try manager.copyItem(at: new, to: staged)
+    guard verifyCodeSignature(of: staged) else { throw AppUpdateInstallError.signatureInvalid }
+
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    process.arguments = ["-c", script]
+    process.arguments = ["-c", replacementScript, "RiCUpdate",
+                         String(ProcessInfo.processInfo.processIdentifier), current.path,
+                         directory.path, workDir.path, token]
     try process.run()
+    handedOff = true
   }
+
+  private static func updateDirectory(for app: URL, token: String) -> URL {
+    app.deletingLastPathComponent().appendingPathComponent(".RiC-Update-" + token)
+  }
+
+  static func acknowledgeLaunch() {
+    let args = ProcessInfo.processInfo.arguments
+    guard let index = args.firstIndex(of: "--ric-update-token"),
+          index + 1 < args.count, let id = UUID(uuidString: args[index + 1]) else { return }
+    let directory = updateDirectory(for: Bundle.main.bundleURL, token: id.uuidString)
+    try? Data().write(to: directory.appendingPathComponent("ready"), options: .withoutOverwriting)
+  }
+
+  // Only this invocation owns the UUID directory. Never delete the installed path.
+  static let replacementScript = """
+  set -u
+  pid=$1 app=$2 stage=$3 work=$4 token=$5
+  while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+  rm -rf "$work"
+  if ! mv "$app" "$stage/previous.app"; then
+    rm -rf "$stage/new.app"
+    rmdir "$stage" 2>/dev/null
+    open -n "$app"
+    exit 1
+  fi
+  restore() {
+    if [ ! -e "$app" ] && mv "$stage/previous.app" "$app"; then
+      rm -rf "$stage/new.app"
+      rmdir "$stage" 2>/dev/null
+      open -n "$app"
+    fi
+    exit 1
+  }
+  mv "$stage/new.app" "$app" || restore
+  if ! open -n "$app" --args --ric-update-token "$token"; then
+    mv "$app" "$stage/new.app" || exit 1
+    restore
+  fi
+  # A slow or blocked launch may still be running. Keep both copies on timeout.
+  attempts=0
+  while [ "$attempts" -lt 120 ]; do
+    attempts=$((attempts + 1))
+    if [ -f "$stage/ready" ]; then
+      rm -rf "$stage"
+      exit $?
+    fi
+    sleep 0.5
+  done
+  exit 1
+  """
 }
 
 enum AppUpdateInstallError: LocalizedError {

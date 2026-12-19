@@ -23,6 +23,8 @@ jobs:
     # 依赖有界面的登录会话与辅助功能授权，GitHub 托管的无头 runner 无法稳定运行，
     # 因此仅运行 SwiftPM 与 MaccyTests；UI 覆盖需在本地有界面会话中执行。
     runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
     steps:
       - name: Checkout repository
