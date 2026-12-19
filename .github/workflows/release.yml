@@ -258,6 +258,9 @@ jobs:
             exit 1
           fi
           codesign --verify --deep --strict "$app"
+          echo "Signing mode: $SIGNING_MODE"
+          echo "Designated requirement:"
+          codesign -d -r- "$app" 2>&1 || true
           echo "APP_PATH=$app" >> "$GITHUB_ENV"
 
       - name: Package RiC-${{ env.TAG }} DMG
@@ -341,9 +344,20 @@ jobs:
           generate_release_notes: true
           overwrite_files: false
           body: |
-            RiC ${{ env.TAG }} 自动构建产物。
+            RiC ${{ env.TAG }} 自动构建产物（签名模式：`${{ env.SIGNING_MODE }}`）。
 
-            校验方法：下载后与 `SHA256SUMS.txt` 放在同一目录，运行 `shasum -a 256 -c SHA256SUMS.txt`。
+            ### 校验 / Verify
+            下载后与 `SHA256SUMS.txt` 放在同一目录，运行：
+            ```sh
+            shasum -a 256 -c SHA256SUMS.txt
+            ```
+
+            ### 首次打开（自签未公证） / First launch (self-signed, not notarized)
+            RiC 使用固定的自签证书（`RiC Code Signing`）以保持更新后辅助功能权限不丢失，但未做 Apple 公证。首次打开若被 Gatekeeper 拦截，可右键 `RiC.app` → **打开**（或在「系统设置 → 隐私与安全性 → 仍要打开」放行），或在终端执行：
+            ```sh
+            xattr -d com.apple.quarantine /Applications/RiC.app
+            ```
+
             完整宣传视频见项目官网与 GitHub Releases，仓库仅保留轻量截图。
           files: |
             ${{ runner.temp }}/ric-release/RiC-${{ env.TAG }}.zip

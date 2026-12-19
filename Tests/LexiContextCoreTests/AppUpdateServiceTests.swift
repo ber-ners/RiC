@@ -30,7 +30,7 @@ struct AppUpdateServiceTests {
     {
       "tag_name": "v0.3.0",
       "body": "## 新增\\n- 应用内更新检查",
-      "html_url": "https://github.com/ber-ners/LexiContext/releases/tag/v0.3.0",
+      "html_url": "https://github.com/ber-ners/RiC/releases/tag/v0.3.0",
       "published_at": "2026-11-20T08:00:00Z",
       "assets": [
         {
@@ -176,8 +176,8 @@ struct AppUpdateServiceTests {
     #expect(trust.canAutoInstall)
     #expect(trust.sha256 == "0dce29d2b7b8145e3cef456d70a8539f500b4a50dfd7a7389e2b6a4532e0e8be")
     #expect(trust.assetName == "RiC-v0.3.0.zip")
-    #expect(trust.downloadURL?.absoluteString == "https://github.com/ber-ners/LexiContext/releases/download/v0.3.0/RiC-v0.3.0.zip")
-    #expect(trust.pageURL.absoluteString == "https://github.com/ber-ners/LexiContext/releases/tag/v0.3.0")
+    #expect(trust.downloadURL?.absoluteString == "https://github.com/ber-ners/RiC/releases/download/v0.3.0/RiC-v0.3.0.zip")
+    #expect(trust.pageURL.absoluteString == "https://github.com/ber-ners/RiC/releases/tag/v0.3.0")
   }
 
   /// 使用线上真实发布的 tag / 资产名 / digest 作为回归夹具，防止发布命名漂移。
@@ -196,7 +196,7 @@ struct AppUpdateServiceTests {
     let trust = try #require(UpdateTrustResolver.resolve(release: release))
     #expect(trust.canAutoInstall)
     #expect(trust.assetName == "RiC-v0.2.2.zip")
-    #expect(trust.downloadURL?.absoluteString == "https://github.com/ber-ners/LexiContext/releases/download/v0.2.2/RiC-v0.2.2.zip")
+    #expect(trust.downloadURL?.absoluteString == "https://github.com/ber-ners/RiC/releases/download/v0.2.2/RiC-v0.2.2.zip")
   }
 
   @Test func missingDigestIsNotifyOnly() throws {
@@ -242,7 +242,7 @@ struct AppUpdateServiceTests {
 
     校验方法：下载后与 `SHA256SUMS.txt` 放在同一目录，运行 `shasum -a 256 -c SHA256SUMS.txt`。
 
-    **Full Changelog**: https://github.com/ber-ners/LexiContext/commits/v0.2.2
+    **Full Changelog**: https://github.com/ber-ners/RiC/commits/v0.2.2
     """
     let notes = ReleaseNotesFormatter.plainText(from: raw)
     #expect(notes == "RiC v0.2.2 自动构建产物。\n\n校验方法：下载后与 SHA256SUMS.txt 放在同一目录，运行 shasum -a 256 -c SHA256SUMS.txt。")

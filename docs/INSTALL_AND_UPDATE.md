@@ -21,7 +21,7 @@ Those identifiers are compatibility boundaries and are not changed by CLI instal
 
 Requirements: macOS 14 or later (release builds are produced on macOS 26 per CI). Minimal path:
 
-1. Download the latest `.zip` or `.dmg` from [GitHub Releases](https://github.com/ber-ners/LexiContext/releases/latest).
+1. Download the latest `.zip` or `.dmg` from [GitHub Releases](https://github.com/ber-ners/RiC/releases/latest).
 2. Verify the download against the release's `SHA256SUMS.txt`:
    ```sh
    shasum -a 256 -c SHA256SUMS.txt

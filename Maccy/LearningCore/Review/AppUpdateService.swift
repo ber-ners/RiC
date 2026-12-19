@@ -401,9 +401,9 @@ nonisolated public struct UpdateTrust: Sendable, Equatable {
 
 /// 信任规则与 KuroCat 一致：GitHub Release 是唯一权威，下载地址由常量 + 校验过的 tag 重建。
 nonisolated public enum UpdateTrustResolver {
-  public static let repository = "ber-ners/LexiContext"
-  public static let apiURL = URL(string: "https://api.github.com/repos/ber-ners/LexiContext/releases/latest")!
-  public static let releasesPageURL = URL(string: "https://github.com/ber-ners/LexiContext/releases/latest")!
+  public static let repository = "ber-ners/RiC"
+  public static let apiURL = URL(string: "https://api.github.com/repos/ber-ners/RiC/releases/latest")!
+  public static let releasesPageURL = URL(string: "https://github.com/ber-ners/RiC/releases/latest")!
 
   private static let safeVersionTagRegex = RegexCache.shared.regex(for: #"^[vV]?[0-9]+(\.[0-9]+){1,3}$"#)
 

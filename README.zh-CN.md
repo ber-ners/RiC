@@ -6,6 +6,8 @@
 
 [English](README.md) · **简体中文**
 
+[![CI](https://github.com/ber-ners/RiC/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/ber-ners/RiC/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/ber-ners/RiC?style=flat-square&color=6366F1)](https://github.com/ber-ners/RiC/releases/latest)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111827?style=flat-square&logo=apple&logoColor=white)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white)
 ![FSRS](https://img.shields.io/badge/间隔重复-FSRS-EC4899?style=flat-square)
@@ -19,7 +21,7 @@
 <br/><sub><i>划词收录 → 本地查词 → FSRS 原句复习</i></sub>
 
 <p align="center">
-  <a href="https://github.com/ber-ners/LexiContext/releases/latest">在 GitHub Releases / 项目官网观看完整演示视频</a>
+  <a href="https://github.com/ber-ners/RiC/releases/latest">在 GitHub Releases / 项目官网观看完整演示视频</a>
   · 仓库仅保留轻量截图，避免克隆体积膨胀
 </p>
 
@@ -48,12 +50,12 @@ RiC 是一款本地优先的 macOS 菜单栏英语学习工具。阅读时遇到
 <tr>
 <td width="58%" valign="top">
 
-1. **下载安装或源码构建**：从 [GitHub Releases](https://github.com/ber-ners/LexiContext/releases/latest) 下载最新 `.dmg` / `.zip` 安装包，或在 Xcode 中自行构建运行（参见[从源码构建](#从源码构建)）。Release 附带 `SHA256SUMS.txt`，可在下载目录运行 `shasum -a 256 -c SHA256SUMS.txt` 校验。
+1. **下载安装或源码构建**：从 [GitHub Releases](https://github.com/ber-ners/RiC/releases/latest) 下载最新 `.dmg` / `.zip` 安装包，或在 Xcode 中自行构建运行（参见[从源码构建](#从源码构建)）。Release 附带 `SHA256SUMS.txt`，可在下载目录运行 `shasum -a 256 -c SHA256SUMS.txt` 校验。
 2. **安装词库**：点击菜单栏图标或按 `⌘⇧E` 打开学习窗口，进入「词库管理」启用内置 ECDICT 词库或导入自定义词库。
 3. **阅读中捕获**：在其他应用中选中英文并按 `⌘⇧L` 划词收录（需在「系统设置 → 隐私与安全性 → 辅助功能」中授权 RiC）；开启「剪贴板监听」后，也可直接按 `⌘C` 复制，符合过滤规则的文本会自动收录。
 4. **查词与复习**：从菜单栏弹窗随时快速查词，在「词汇库」查看释义与原句，或进入「原句复习」练习到期词条。按住 `⌥` 点击菜单栏图标可一键暂停或恢复捕获。
 
-收录短语和句子时默认保留整段文本。偏好设置改为左侧固定垂直居中的图标导航，包含「设置 / 捕获 / 词库 / 复习计划」四页，各页独立滚动。可在「设置」修改快捷键、外观与检查更新；在「捕获」开启自动拆词、调整收录规则、配置应用黑白名单、自定义正则表达式、内置内容过滤与敏感剪贴板类型（UTI）豁免。
+收录短语和句子时默认保留整段文本。设置现为独立双栏浮动窗口（`⌘,`），左侧图标导航包含「外观 / 快捷键 / 捕获 / 词库 / 复习计划 / 集成 / 关于」七个分组（并保留主窗口内嵌回退）。可在「外观」定制明暗基调、玻璃/纯色与强调色；在「捕获」开启自动拆词、调整收录规则、配置应用黑白名单、自定义正则表达式、内置内容过滤与敏感剪贴板类型（UTI）豁免；在「集成」查看本地 `ric` CLI 状态与诊断；在「关于」检查更新。
 
 </td>
 <td width="42%" align="center" valign="middle">
@@ -65,7 +67,13 @@ RiC 是一款本地优先的 macOS 菜单栏英语学习工具。阅读时遇到
 
 ### 发布完整性与签名
 
-Release 由 [`release.yml`](.github/workflows/release.yml) 在 `macos-26` 上自动构建：先校验 tag 与工程 `MARKETING_VERSION` 一致、跑完测试，再发布 `.zip`、`.dmg` 与 `SHA256SUMS.txt`。配置稳定签名密钥后，各版本复用同一 Developer ID 签名，macOS 会保留已授予的「辅助功能」权限；若回退到 ad-hoc 签名，更新后可能需要重新授权。安全边界见 [SECURITY.md](SECURITY.md)，数据处理见 [PRIVACY.md](PRIVACY.md)。
+Release 由 [`release.yml`](.github/workflows/release.yml) 在 `macos-26` 上自动构建：先校验 tag 与工程 `MARKETING_VERSION` 一致、跑完测试与本地化校验、打印应用签名 `designated requirement`，再发布 `.zip`、`.dmg` 与 `SHA256SUMS.txt`。本项目有意采用**稳定的自签证书（`RiC Code Signing`）**而非付费 Apple Developer ID / 公证，既保持开源零门槛，又保证跨版本签名身份不变，使 macOS 保留已授予的「辅助功能」权限并支持应用内更新签名校验。首次打开时因未公证可能触发 Gatekeeper 提示——请右键 `RiC.app` → **打开**（或在「系统设置 → 隐私与安全性 → 仍要打开」放行），或在终端执行：
+
+```sh
+xattr -d com.apple.quarantine /Applications/RiC.app
+```
+
+若回退到 ad-hoc 签名，更新后可能需要重新授权辅助功能。安全边界见 [SECURITY.md](SECURITY.md)，数据处理见 [PRIVACY.md](PRIVACY.md)。
 
 ### 应用内更新
 
