@@ -331,13 +331,22 @@ struct GeneralSettingsPage: View {
     }
   }
 
+  private func revealWindows(changes: () -> Void) {
+    let keyWindow = NSApp.keyWindow ?? NSApp.mainWindow
+    let extraWindows = [NSApp.mainWindow].compactMap { $0 }
+    LearningCircularReveal.perform(
+      in: keyWindow,
+      fallbackIsLight: isLightTone,
+      alsoAnimate: extraWindows,
+      reduceMotion: reduceMotion,
+      changes: changes
+    )
+  }
+
   private func applyTone(isLight: Bool) {
     // 仅在明暗基调实际变化时使用圆形扩散揭示，避免重复点击已选项闪烁。
     guard isLight != isLightTone else { return }
-    LearningCircularReveal.perform(
-      in: NSApp.keyWindow ?? NSApp.mainWindow,
-      reduceMotion: reduceMotion
-    ) {
+    revealWindows {
       glassUsesLightAppearance = isLight
       visualStyle = isLight ? .integratedReading : .darkPink
     }
@@ -377,10 +386,7 @@ struct GeneralSettingsPage: View {
   private func applySurface(_ surface: LearningWindowSurface) {
     guard surface != windowSurface else { return }
     let lightTone = isLightTone
-    LearningCircularReveal.perform(
-      in: NSApp.keyWindow ?? NSApp.mainWindow,
-      reduceMotion: reduceMotion
-    ) {
+    revealWindows {
       windowSurface = surface
       if surface == .glass {
         // 遗留玻璃皮肤归一化为对应的纯色皮肤，保留当前明暗基调。
@@ -568,10 +574,19 @@ struct GeneralSettingsPage: View {
   }
 
   private func resetAllAppearanceDefaults() {
-    LearningCircularReveal.perform(
-      in: NSApp.keyWindow ?? NSApp.mainWindow,
-      reduceMotion: reduceMotion
-    ) {
+    let alreadyDefault =
+      visualStyle == .darkPink &&
+      !glassUsesLightAppearance &&
+      windowSurface == .glass &&
+      backgroundBlur == LearningTheme.defaultBackgroundBlur &&
+      backgroundTintOpacity == LearningTheme.defaultBackgroundTintOpacity &&
+      tintHex == LearningTheme.defaultBackgroundTintHex &&
+      !customTintEnabled &&
+      accentHex == LearningTheme.defaultAccentHex &&
+      !customAccentEnabled &&
+      sidebarBottomWidgets == [.dailyStudyGoal]
+    guard !alreadyDefault else { return }
+    revealWindows {
       visualStyle = .darkPink
       glassUsesLightAppearance = false
       windowSurface = .glass

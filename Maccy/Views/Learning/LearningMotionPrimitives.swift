@@ -128,88 +128,116 @@ enum LearningCircularReveal {
 
   static func perform(
     in window: NSWindow?,
+    fallbackIsLight: Bool? = nil,
+    alsoAnimate otherWindows: [NSWindow] = [],
     reduceMotion: Bool = false,
     changes: () -> Void
   ) {
-    guard let window,
-          !reduceMotion,
+    guard !reduceMotion,
           !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
       changes()
       return
     }
 
-    let key = ObjectIdentifier(window)
-    // 连续快速切换时立刻结束上一轮覆盖层，重新截取当前界面快照。
-    activeOverlays[key]?.finish()
-    guard let contentView = window.contentView,
-          contentView.bounds.width > 1,
-          contentView.bounds.height > 1 else {
-      changes()
-      return
+    var targets: [(window: NSWindow, useEventOrigin: Bool)] = []
+    if let window, window.isVisible, !window.isMiniaturized {
+      targets.append((window, true))
     }
-    if contentView.layer == nil {
-      contentView.wantsLayer = true
+    for other in otherWindows where other.isVisible && !other.isMiniaturized {
+      if !targets.contains(where: { $0.window === other }) {
+        targets.append((other, false))
+      }
     }
-    guard let hostLayer = contentView.layer,
-          let snapshot = makeSnapshot(of: contentView) else {
+    guard !targets.isEmpty else {
       changes()
       return
     }
 
-    // SwiftUI 的 NSHostingView 会自行管理子视图层级，直接加子视图不会挂到其 backing layer；
-    // 这里以 CALayer 覆盖在宿主 layer 之上，天然不参与命中测试（点击穿透）。
-    let bounds = hostLayer.bounds
-    let overlayLayer = CALayer()
-    overlayLayer.frame = bounds
-    overlayLayer.contents = snapshot
-    overlayLayer.contentsGravity = .resize
-    overlayLayer.contentsScale = window.backingScaleFactor
-    overlayLayer.backgroundColor = NSColor.clear.cgColor
-    overlayLayer.zPosition = 10_000
+    var prepared: [CircularRevealOverlay] = []
+    for (targetWindow, useEventOrigin) in targets {
+      let key = ObjectIdentifier(targetWindow)
+      // 连续快速切换时立刻结束上一轮覆盖层，重新截取当前界面快照。
+      activeOverlays[key]?.finish()
+      guard let contentView = targetWindow.contentView,
+            contentView.bounds.width > 1,
+            contentView.bounds.height > 1 else {
+        continue
+      }
+      if contentView.layer == nil {
+        contentView.wantsLayer = true
+      }
+      guard let hostLayer = contentView.layer,
+            let snapshot = makeSnapshot(of: contentView, fallbackIsLight: fallbackIsLight) else {
+        continue
+      }
 
-    let mask = CAShapeLayer()
-    mask.frame = bounds
-    mask.fillColor = NSColor.black.cgColor
-    mask.fillRule = .evenOdd
+      // SwiftUI 的 NSHostingView 会自行管理子视图层级，直接加子视图不会挂到其 backing layer；
+      // 这里以 CALayer 覆盖在宿主 layer 之上，天然不参与命中测试（点击穿透）。
+      let bounds = hostLayer.bounds
+      let overlayLayer = CALayer()
+      overlayLayer.frame = bounds
+      overlayLayer.contents = snapshot
+      overlayLayer.contentsGravity = .resize
+      overlayLayer.contentsScale = targetWindow.backingScaleFactor
+      overlayLayer.backgroundColor = NSColor.clear.cgColor
+      overlayLayer.zPosition = 10_000
 
-    let originInOverlay: CGPoint
-    if let event = NSApp.currentEvent,
-       event.type == .leftMouseDown || event.type == .leftMouseUp ||
-       event.type == .rightMouseDown || event.type == .rightMouseUp {
-      let point = contentView.convert(event.locationInWindow, from: nil)
-      originInOverlay = hostLayer.isGeometryFlipped
-        ? CGPoint(x: point.x, y: point.y)
-        : CGPoint(x: point.x, y: bounds.height - point.y)
-    } else {
-      originInOverlay = CGPoint(x: bounds.midX, y: bounds.midY)
+      let mask = CAShapeLayer()
+      mask.frame = bounds
+      mask.fillColor = NSColor.black.cgColor
+      mask.fillRule = .evenOdd
+
+      let originInOverlay: CGPoint
+      if useEventOrigin,
+         let event = NSApp.currentEvent,
+         event.type == .leftMouseDown || event.type == .leftMouseUp ||
+         event.type == .rightMouseDown || event.type == .rightMouseUp {
+        let point = contentView.convert(event.locationInWindow, from: nil)
+        originInOverlay = contentView.isFlipped == hostLayer.isGeometryFlipped
+          ? point
+          : CGPoint(x: point.x, y: bounds.height - point.y)
+      } else {
+        originInOverlay = CGPoint(x: bounds.midX, y: bounds.midY)
+      }
+      let radius = farthestCornerDistance(from: originInOverlay, in: bounds)
+
+      let startPath = inverseCirclePath(bounds: bounds, center: originInOverlay, radius: 0)
+      let endPath = inverseCirclePath(bounds: bounds, center: originInOverlay, radius: radius)
+      mask.path = endPath
+      overlayLayer.mask = mask
+      hostLayer.addSublayer(overlayLayer)
+
+      let overlay = CircularRevealOverlay(
+        window: targetWindow,
+        overlayLayer: overlayLayer,
+        maskLayer: mask,
+        startPath: startPath,
+        endPath: endPath
+      )
+      activeOverlays[key] = overlay
+      prepared.append(overlay)
     }
-    let radius = farthestCornerDistance(from: originInOverlay, in: bounds)
-
-    let startPath = inverseCirclePath(bounds: bounds, center: originInOverlay, radius: 0)
-    let endPath = inverseCirclePath(bounds: bounds, center: originInOverlay, radius: radius)
-    mask.path = endPath
-    overlayLayer.mask = mask
-    hostLayer.addSublayer(overlayLayer)
-
-    let overlay = CircularRevealOverlay(window: window, overlayLayer: overlayLayer, maskLayer: mask)
-    activeOverlays[key] = overlay
 
     // 旧界面快照已覆盖在窗口之上，再应用新外观，确保圆形扩散内只露出新界面。
     changes()
 
-    let animation = CABasicAnimation(keyPath: "path")
-    animation.fromValue = startPath
-    animation.toValue = endPath
-    animation.duration = duration
-    animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-    CATransaction.begin()
-    CATransaction.setCompletionBlock {
-      Task { @MainActor in
-        overlay.finish()
+    guard !prepared.isEmpty else { return }
+    let timing = CAMediaTimingFunction(name: .easeInEaseOut)
+    for overlay in prepared {
+      let animation = CABasicAnimation(keyPath: "path")
+      animation.fromValue = overlay.startPath
+      animation.toValue = overlay.endPath
+      animation.duration = duration
+      animation.timingFunction = timing
+      CATransaction.begin()
+      CATransaction.setCompletionBlock {
+        Task { @MainActor in
+          overlay.finish()
+        }
       }
+      overlay.maskLayer.add(animation, forKey: "learningCircularReveal")
+      CATransaction.commit()
     }
-    mask.add(animation, forKey: "learningCircularReveal")
-    CATransaction.commit()
   }
 
   fileprivate static func finish(_ overlay: CircularRevealOverlay) {
@@ -226,7 +254,7 @@ enum LearningCircularReveal {
     activeOverlays[key]?.finish()
   }
 
-  private static func makeSnapshot(of view: NSView) -> CGImage? {
+  private static func makeSnapshot(of view: NSView, fallbackIsLight: Bool?) -> CGImage? {
     let bounds = view.bounds
     // 系统毛玻璃视图无法被 cacheDisplay 真实采样（会渲染成不透明白底），
     // 快照期间临时隐藏并改由窗口外观对应的底色垫底，避免揭示瞬间白闪。
@@ -242,7 +270,7 @@ enum LearningCircularReveal {
     if let rep = view.bitmapImageRepForCachingDisplay(in: bounds) {
       view.cacheDisplay(in: bounds, to: rep)
       if let image = rep.cgImage,
-         let composited = compositedSnapshot(image, window: view.window) {
+         let composited = compositedSnapshot(image, window: view.window, fallbackIsLight: fallbackIsLight) {
         return composited
       }
       if let image = rep.cgImage { return image }
@@ -277,7 +305,11 @@ enum LearningCircularReveal {
     return result
   }
 
-  private static func compositedSnapshot(_ image: CGImage, window: NSWindow?) -> CGImage? {
+  private static func compositedSnapshot(
+    _ image: CGImage,
+    window: NSWindow?,
+    fallbackIsLight: Bool?
+  ) -> CGImage? {
     let width = image.width
     let height = image.height
     guard let context = CGContext(
@@ -290,19 +322,22 @@ enum LearningCircularReveal {
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
     ) else { return nil }
     let rect = CGRect(x: 0, y: 0, width: width, height: height)
-    let fallback = snapshotBackgroundColor(window: window)
+    let fallback = snapshotBackgroundColor(window: window, fallbackIsLight: fallbackIsLight)
     context.setFillColor(fallback.cgColor)
     context.fill(rect)
     context.draw(image, in: rect)
     return context.makeImage()
   }
 
-  private static func snapshotBackgroundColor(window: NSWindow?) -> NSColor {
+  private static func snapshotBackgroundColor(window: NSWindow?, fallbackIsLight: Bool?) -> NSColor {
     if let window, window.isOpaque {
       let backgroundColor = window.backgroundColor.usingColorSpace(.deviceRGB)
       if let backgroundColor, backgroundColor.alphaComponent > 0.5 {
         return backgroundColor
       }
+    }
+    if let fallbackIsLight {
+      return LearningTheme.solidCanvasNSColor(isDark: !fallbackIsLight)
     }
     let appearance = window?.effectiveAppearance ?? NSApp.effectiveAppearance
     var resolved: NSColor?
@@ -342,13 +377,23 @@ enum LearningCircularReveal {
 fileprivate final class CircularRevealOverlay: NSObject {
   private weak var hostWindow: NSWindow?
   private let overlayLayer: CALayer
-  private let maskLayer: CAShapeLayer
+  let maskLayer: CAShapeLayer
+  let startPath: CGPath
+  let endPath: CGPath
   private var isCleanedUp = false
 
-  init(window: NSWindow, overlayLayer: CALayer, maskLayer: CAShapeLayer) {
+  init(
+    window: NSWindow,
+    overlayLayer: CALayer,
+    maskLayer: CAShapeLayer,
+    startPath: CGPath,
+    endPath: CGPath
+  ) {
     self.hostWindow = window
     self.overlayLayer = overlayLayer
     self.maskLayer = maskLayer
+    self.startPath = startPath
+    self.endPath = endPath
     super.init()
     NotificationCenter.default.addObserver(
       self,
@@ -402,7 +447,8 @@ struct HoverTiltLightModifier: ViewModifier {
   @Environment(\.learningVisualStyle) private var visualStyle
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isHovered = false
-  @State private var normalizedOffset = CGPoint.zero
+  @State private var tiltAngle: Double = 0
+  @State private var tiltAxis: (x: CGFloat, y: CGFloat, z: CGFloat) = (1, 0, 0)
   @State private var spotlightPoint = CGPoint(x: 0.5, y: 0.5)
   @State private var cardSize = CGSize(width: 1, height: 1)
 
@@ -410,28 +456,13 @@ struct HoverTiltLightModifier: ViewModifier {
     isHovered && !reduceMotion
   }
 
-  private var tilt: (x: CGFloat, y: CGFloat, z: CGFloat, angle: Double) {
-    guard isActive else { return (1, 0, 0, 0) }
-    let dx = Double(normalizedOffset.x)
-    let dy = Double(normalizedOffset.y)
-    let magnitude = min(1.0, hypot(dx, dy))
-    guard magnitude > 0.0001 else { return (1, 0, 0, 0) }
-    return (
-      CGFloat(-dy / magnitude),
-      CGFloat(dx / magnitude),
-      0,
-      maxTiltDegrees * magnitude
-    )
-  }
-
   private var spotlightColor: Color {
     LearningTheme.prefersLightBackdropText(for: visualStyle)
       ? Color.white.opacity(0.06)
-      : Color.white.opacity(0.12)
+      : Color.white.opacity(0.09)
   }
 
   func body(content: Content) -> some View {
-    let resolvedTilt = tilt
     let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     content
       .background {
@@ -473,8 +504,12 @@ struct HoverTiltLightModifier: ViewModifier {
       }
       .onChange(of: reduceMotion) { _, enabled in
         if enabled {
-          isHovered = false
-          normalizedOffset = .zero
+          var transaction = Transaction()
+          transaction.animation = nil
+          withTransaction(transaction) {
+            isHovered = false
+            tiltAngle = 0
+          }
         }
       }
       .onContinuousHover(coordinateSpace: .local) { phase in
@@ -485,27 +520,34 @@ struct HoverTiltLightModifier: ViewModifier {
           let height = max(cardSize.height, 1)
           let nx = min(max(point.x / width, 0), 1)
           let ny = min(max(point.y / height, 0), 1)
+          let dx = Double((nx - 0.5) * 2)
+          let dy = Double((ny - 0.5) * 2)
+          let magnitude = min(1.0, hypot(dx, dy))
           spotlightPoint = CGPoint(x: nx, y: ny)
-          normalizedOffset = CGPoint(x: (nx - 0.5) * 2, y: (ny - 0.5) * 2)
-          if !isHovered { isHovered = true }
+          if !isHovered {
+            withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+              isHovered = true
+            }
+          }
+          // 仅对倾斜参数发起显式动画，避免鼠标每移动 1px 就给整棵 content 子树套动画事务。
+          withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+            if magnitude > 0.0001 {
+              tiltAxis = (CGFloat(-dy / magnitude), CGFloat(dx / magnitude), 0)
+            }
+            tiltAngle = maxTiltDegrees * magnitude
+          }
         case .ended:
-          isHovered = false
-          normalizedOffset = .zero
-          spotlightPoint = CGPoint(x: 0.5, y: 0.5)
+          // 保留上一次 tiltAxis，只让角度弹性归零，避免回正时旋转轴突变。
+          withAnimation(LearningMotion.resolve(LearningMotion.softSpring, reduceMotion: reduceMotion)) {
+            isHovered = false
+            tiltAngle = 0
+          }
         }
       }
       .rotation3DEffect(
-        .degrees(resolvedTilt.angle),
-        axis: (x: resolvedTilt.x, y: resolvedTilt.y, z: resolvedTilt.z),
+        .degrees(reduceMotion ? 0 : tiltAngle),
+        axis: tiltAxis,
         perspective: perspective
-      )
-      .animation(
-        LearningMotion.resolve(isActive ? LearningMotion.hover : LearningMotion.softSpring, reduceMotion: reduceMotion),
-        value: isActive
-      )
-      .animation(
-        LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion),
-        value: normalizedOffset
       )
   }
 }

@@ -393,11 +393,13 @@ struct ReviewCardTransition: Transition {
 struct ReviewStaggeredReveal<Content: View>: View {
   var delay: Double = 0
   var animation: Animation = ReviewSessionMotion.answerReveal
-  var offsetY: CGFloat = 7
+  var offsetY: CGFloat = 6
   var identity: String? = nil
   let reduceMotion: Bool
   @ViewBuilder var content: () -> Content
   @State private var isVisible = false
+  @State private var revealToken = 0
+  @State private var revealTask: Task<Void, Never>?
 
   private var clampedDelay: Double {
     min(max(delay, 0), 0.12)
@@ -414,11 +416,19 @@ struct ReviewStaggeredReveal<Content: View>: View {
       .onAppear {
         startReveal()
       }
+      .onDisappear {
+        revealTask?.cancel()
+        revealTask = nil
+        revealToken &+= 1
+      }
       .onChange(of: identity) { _, _ in
         restartReveal()
       }
       .onChange(of: reduceMotion) { _, newValue in
         if newValue {
+          revealTask?.cancel()
+          revealTask = nil
+          revealToken &+= 1
           var transaction = Transaction()
           transaction.animation = nil
           withTransaction(transaction) {
@@ -443,12 +453,26 @@ struct ReviewStaggeredReveal<Content: View>: View {
   }
 
   private func restartReveal() {
+    revealTask?.cancel()
+    revealTask = nil
+    revealToken &+= 1
+    let token = revealToken
     var transaction = Transaction()
     transaction.animation = nil
     withTransaction(transaction) {
       isVisible = false
     }
-    startReveal()
+    guard !reduceMotion else {
+      startReveal()
+      return
+    }
+    // 延后一个主线程调度片再启动入场动画，避免同帧 false -> true 被 SwiftUI 合并跳过错峰。
+    revealTask = Task { @MainActor in
+      await Task.yield()
+      guard !Task.isCancelled, token == revealToken else { return }
+      revealTask = nil
+      startReveal()
+    }
   }
 }
 
