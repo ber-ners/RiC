@@ -427,9 +427,21 @@ enum CLICommandHandlers {
       return try CLIJSON.object(await db.rematchUnmatched(dryRun: parsed.bool("dry-run")))
 
     case "vocab.extract-phrases":
+      let deleteOriginals = parsed.bool("delete-originals")
+      let keepOriginals = parsed.bool("keep-originals")
+      if deleteOriginals && keepOriginals {
+        throw RiCCLIError.invalidArgument(
+          "Cannot combine `--delete-originals` and `--keep-originals`.",
+          hint: "Omit both to keep originals by default, or pass `--delete-originals --yes` to remove originals."
+        )
+      }
+      let dryRun = parsed.bool("dry-run")
+      if deleteOriginals, !dryRun, !parsed.bool("yes") {
+        throw RiCCLIError.confirmationRequired(command: "vocab extract-phrases --delete-originals")
+      }
       return try CLIJSON.object(await db.extractUnmatchedPhrases(
-        deleteOriginals: !parsed.bool("keep-originals"),
-        dryRun: parsed.bool("dry-run")
+        deleteOriginals: deleteOriginals,
+        dryRun: dryRun
       ))
 
     // Review
@@ -542,11 +554,21 @@ enum CLICommandHandlers {
             hint: "Create the parent directory first; RiC CLI does not create arbitrary directories."
           )
         }
-        if FileManager.default.fileExists(atPath: outputURL.path, isDirectory: &isDirectory), isDirectory.boolValue {
-          throw RiCCLIError.invalidArgument(
-            "Output path is a directory: \(outputURL.path)",
-            hint: "Provide a file path, not a directory."
-          )
+        if FileManager.default.fileExists(atPath: outputURL.path, isDirectory: &isDirectory) {
+          if isDirectory.boolValue {
+            throw RiCCLIError.invalidArgument(
+              "Output path is a directory: \(outputURL.path)",
+              hint: "Provide a file path, not a directory."
+            )
+          }
+          if !parsed.bool("force") {
+            throw RiCCLIError(
+              code: "FILE_EXISTS",
+              message: "Output file already exists: \(outputURL.path)",
+              hint: "Pass --force to overwrite the existing file, or choose a different --output path.",
+              exitCode: CLIExitCode.conflict
+            )
+          }
         }
         guard let content = String(data: payload.content, encoding: .utf8) else {
           throw RiCCLIError(code: "INTERNAL_ERROR", message: "Export content was not valid UTF-8.", exitCode: CLIExitCode.internalError)

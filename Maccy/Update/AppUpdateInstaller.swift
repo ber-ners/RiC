@@ -117,12 +117,20 @@ enum AppUpdateInstaller {
     let temporary = quote(workDir.path)
     let script = """
     while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
-    rm -rf \(destination).bak
-    if mv \(destination) \(destination).bak && cp -R \(source) \(destination); then
-      rm -rf \(destination).bak
-      open -n \(destination)
+    rm -rf \(destination).new \(destination).bak
+    if cp -R \(source) \(destination).new; then
+      if mv \(destination) \(destination).bak && mv \(destination).new \(destination); then
+        rm -rf \(destination).bak
+        open -n \(destination)
+      else
+        rm -rf \(destination) \(destination).new 2>/dev/null
+        if [ -d \(destination).bak ]; then
+          mv \(destination).bak \(destination) 2>/dev/null
+        fi
+        open -n \(destination) 2>/dev/null
+      fi
     else
-      mv \(destination).bak \(destination) 2>/dev/null
+      rm -rf \(destination).new 2>/dev/null
       open -n \(destination) 2>/dev/null
     fi
     rm -rf \(temporary)

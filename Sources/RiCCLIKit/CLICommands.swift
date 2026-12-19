@@ -353,15 +353,17 @@ enum CLICommandRegistry {
       name: "vocab.extract-phrases",
       aliases: [["vocab", "extractPhrases"]],
       summary: "Extract individual word entries from unmatched multi-word captures.",
-      description: "Runs the app's phrase extraction pipeline over unmatched phrases, optionally deleting originals after words are recorded. Supports --dry-run.",
-      usage: "ric vocab extract-phrases [--keep-originals] [--dry-run]",
+      description: "Runs the app's phrase extraction pipeline over unmatched phrases. Originals are kept by default; pass --delete-originals --yes to delete originals after words are recorded. Supports --dry-run.",
+      usage: "ric vocab extract-phrases [--delete-originals --yes] [--keep-originals] [--dry-run]",
       mutating: true,
       supportsDryRun: true,
       options: [
-        CLIOptionSpec("keep-originals", kind: .boolean, help: "Keep the original phrase entries after extraction."),
+        CLIOptionSpec("delete-originals", kind: .boolean, help: "Delete original phrase entries after extraction (requires --yes unless --dry-run)."),
+        CLIOptionSpec("keep-originals", kind: .boolean, help: "Keep the original phrase entries after extraction (default)."),
+        CLIOptionSpec("yes", kind: .boolean, help: "Confirm deletion when --delete-originals is set."),
         CLIOptionSpec("dry-run", kind: .boolean, help: "Preview without writing.")
       ],
-      examples: ["ric vocab extract-phrases --dry-run", "ric vocab extract-phrases --keep-originals"]
+      examples: ["ric vocab extract-phrases --dry-run", "ric vocab extract-phrases", "ric vocab extract-phrases --delete-originals --yes"]
     ),
 
     // MARK: Review
@@ -441,12 +443,13 @@ enum CLICommandRegistry {
     CLICommandSpec(
       name: "export",
       summary: "Export vocabulary and study data as JSON, CSV, Anki TSV, or Markdown.",
-      description: "Serializes learning data using the app's exporters (Anki TSV and Markdown) plus JSON and CSV. Writes to --output when supplied; otherwise returns the content string in data.content. Supports --dry-run to validate and preview without writing.",
-      usage: "ric export [--format json|csv|anki|markdown] [--output <path>] [--dry-run]",
+      description: "Serializes learning data using the app's exporters (Anki TSV and Markdown) plus JSON and CSV. Writes to --output when supplied (refusing to overwrite an existing file unless --force is passed); otherwise returns the content string in data.content. Supports --dry-run to validate and preview without writing.",
+      usage: "ric export [--format json|csv|anki|markdown] [--output <path>] [--force] [--dry-run]",
       supportsDryRun: true,
       options: [
         CLIOptionSpec("format", kind: .enumeration(["json", "csv", "anki", "markdown"]), help: "Export format (default json).", valueName: "format", defaultValue: "json"),
         CLIOptionSpec("output", kind: .string, help: "Write exported content atomically to this file path instead of embedding it.", valueName: "path"),
+        CLIOptionSpec("force", kind: .boolean, help: "Overwrite an existing file at --output."),
         CLIOptionSpec("dry-run", kind: .boolean, help: "Validate options and preview metadata without writing --output.")
       ],
       examples: ["ric export --format markdown --output ./vocab.md", "ric export --format anki --fields content"],

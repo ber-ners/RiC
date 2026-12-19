@@ -173,7 +173,7 @@ Run `ric schema <command>` for exact current metadata; this section summarizes b
 | `ric vocab update <ref>` | Set `--word`, `--meaning`, `--note`, `--phonetic`, `--pos`, `--tags` (comma list; empty clears), `--append-context`; clear with `--clear-meaning`, `--clear-note`, `--clear-phonetic`, `--clear-pos`. Conflicts (set + clear same field) rejected. `--dry-run`. |
 | `ric vocab delete <ref>... [--yes] [--dry-run]` | Batch delete by reference, deduplicating repeated inputs. Unknown refs reported per item as `notFound`/skipped. `--yes` required for real writes. |
 | `ric vocab rematch [--dry-run]` | Rerun matcher over unmatched vocabulary; dry-run previews matches without writes. |
-| `ric vocab extract-phrases [--keep-originals] [--dry-run]` | Run phrase extraction pipeline over unmatched multi-word entries; dry-run previews counts without writes. |
+| `ric vocab extract-phrases [--delete-originals --yes] [--keep-originals] [--dry-run]` | Run phrase extraction pipeline over unmatched multi-word entries. Originals are kept by default; deleting originals requires `--delete-originals --yes` (unless `--dry-run`). |
 
 ### Review and mastery
 

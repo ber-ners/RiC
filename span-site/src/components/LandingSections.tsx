@@ -22,8 +22,8 @@ const FAQ_ITEMS = [
   {
     qZh: '如何获取 RiC.app？',
     qEn: 'How do I get RiC.app?',
-    aZh: '两条路径：从 GitHub Releases 下载最新 .dmg / .zip 安装包（内含 RiC.app），或按 README 说明用 Xcode 从源码构建。当前 v0.2.2 的产物名为 RiC.app；旧版本（v0.1.0 及更早）安装包仍以旧名 LexiContext 发布。',
-    aEn: 'Download the latest .dmg / .zip installer from GitHub Releases (it contains RiC.app), or build from source with Xcode following the README. The current v0.2.2 build is RiC.app; older installers (v0.1.0 and earlier) still use the former name LexiContext.',
+    aZh: '两条路径：从 GitHub Releases 下载最新 .dmg / .zip 安装包（内含 RiC.app，Apple Silicon / arm64），或按 README 说明用 Xcode 从源码构建。当前 v0.3.0 的产物名为 RiC.app；旧版本（v0.1.0 及更早）安装包仍以旧名 LexiContext 发布。',
+    aEn: 'Download the latest .dmg / .zip installer from GitHub Releases (it contains RiC.app for Apple Silicon / arm64), or build from source with Xcode following the README. The current v0.3.0 build is RiC.app; older installers (v0.1.0 and earlier) still use the former name LexiContext.',
   },
   {
     qZh: '支持哪些 macOS 版本？',
@@ -46,8 +46,8 @@ const FAQ_ITEMS = [
   {
     qZh: 'RiC 和 Maccy 是什么关系？',
     qEn: 'What is the relationship with Maccy?',
-    aZh: 'RiC（Recall in Context，原名 LexiContext）是当前 v0.2.2 的品牌名称，构建产物为 RiC.app。仓库包含两个独立的 macOS 菜单栏应用：RiC 用于情境词汇学习；原版 Maccy 用于剪贴板历史管理。两者可分别启动，数据和设置独立。Maccy 是独立上游项目，本网站不是 Maccy 官方网站。',
-    aEn: 'RiC (Recall in Context, formerly LexiContext) is the brand for the current v0.2.2 release, which builds as RiC.app. The repository contains two independent macOS menu bar apps: RiC for contextual vocabulary learning, and original Maccy for clipboard history. Maccy is an independent upstream project; this is not its official website.',
+    aZh: 'RiC（Recall in Context，原名 LexiContext）是当前 v0.3.0 的品牌名称，构建产物为 RiC.app。仓库包含两个独立的 macOS 菜单栏应用源码：RiC 用于情境词汇学习；原版 Maccy 用于剪贴板历史管理。两者可分别构建启动，数据和设置独立。Maccy 是独立上游项目，本网站不是 Maccy 官方网站。',
+    aEn: 'RiC (Recall in Context, formerly LexiContext) is the brand for the current v0.3.0 release, which builds as RiC.app. The repository contains source for two independent macOS menu bar apps: RiC for contextual vocabulary learning, and original Maccy for clipboard history. Maccy is an independent upstream project; this is not its official website.',
   },
   {
     qZh: '当前下载包是否已经通过 Apple 公证？',
@@ -156,7 +156,7 @@ export const DownloadAndFooter: React.FC = () => {
                 <span className="detail-icon"><Monitor size={17} aria-hidden="true" /></span>
                 <div>
                   <h3>{t('系统要求', 'System requirements')}</h3>
-                  <p>{t('macOS 14（Sonoma）及以上。从源码构建需要 Xcode 与 macOS 26 SDK 或更新版本。', 'macOS 14 (Sonoma) or later. Building from source needs Xcode and the macOS 26 SDK or newer.')}</p>
+                  <p>{t('macOS 14（Sonoma）及以上（预构建安装包面向 Apple Silicon / arm64；Intel Mac 请按 README 从源码构建）。从源码构建需要 Xcode 与 macOS 26 SDK 或更新版本。', 'macOS 14 (Sonoma) or later (prebuilt releases target Apple Silicon / arm64; Intel Macs can build from source following the README). Building from source needs Xcode and the macOS 26 SDK or newer.')}</p>
                 </div>
               </div>
               <div className="detail-item">
@@ -164,7 +164,7 @@ export const DownloadAndFooter: React.FC = () => {
                 <div>
                   <h3>{t('安装与校验', 'Install & verify')}</h3>
                   <p>
-                    {t('当前 v0.2.2 产物名为 RiC.app，ZIP 同时包含独立的上游 Maccy。Release 附带 SHA256SUMS.txt，可在下载目录运行 shasum -a 256 -c SHA256SUMS.txt 校验；签名与公证状态以对应 Release 说明为准。', 'The v0.2.2 build is RiC.app; the ZIP also contains the independent upstream Maccy. Releases include SHA256SUMS.txt — run shasum -a 256 -c SHA256SUMS.txt in the download folder. Check release notes for signing and notarization status.')}
+                    {t('当前 v0.3.0 预构建产物为 RiC.app（DMG / ZIP 仅包含 RiC.app）。Release 附带 SHA256SUMS.txt，可在下载目录运行 shasum -a 256 -c SHA256SUMS.txt 校验；安装包使用固定自签证书（非 Apple 公证），首次打开指引见 Release 说明。', 'The v0.3.0 prebuilt release packages RiC.app (both DMG and ZIP contain RiC.app only). Releases include SHA256SUMS.txt — run shasum -a 256 -c SHA256SUMS.txt in the download folder. Builds use a stable self-signed certificate (not Apple notarized); see release notes for first-launch steps.')}
                   </p>
                 </div>
               </div>

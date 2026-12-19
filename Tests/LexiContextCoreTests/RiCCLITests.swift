@@ -487,6 +487,24 @@ struct RiCCLITests {
     #expect(dataObject(fileExport.json)["outputPath"] as? String == outputURL.path)
     #expect(FileManager.default.fileExists(atPath: outputURL.path))
 
+    let overwriteBlocked = await runCLI(["export", "--format", "markdown", "--output", outputURL.path], dataDirectory: dataDirectory)
+    #expect(overwriteBlocked.exitCode == 5)
+    #expect(errorCode(overwriteBlocked.json) == "FILE_EXISTS")
+
+    let overwriteForced = await runCLI(["export", "--format", "markdown", "--output", outputURL.path, "--force"], dataDirectory: dataDirectory)
+    #expect(overwriteForced.exitCode == 0)
+
+    let deleteOriginalsUnconfirmed = await runCLI(["vocab", "extract-phrases", "--delete-originals"], dataDirectory: dataDirectory)
+    #expect(deleteOriginalsUnconfirmed.exitCode == 2)
+    #expect(errorCode(deleteOriginalsUnconfirmed.json) == "CONFIRMATION_REQUIRED")
+
+    let conflictingFlags = await runCLI(["vocab", "extract-phrases", "--delete-originals", "--keep-originals"], dataDirectory: dataDirectory)
+    #expect(conflictingFlags.exitCode == 2)
+    #expect(errorCode(conflictingFlags.json) == "INVALID_ARGUMENT")
+
+    let defaultExtract = await runCLI(["vocab", "extract-phrases"], dataDirectory: dataDirectory)
+    #expect(defaultExtract.exitCode == 0)
+
     let directoryExport = await runCLI(["export", "--format", "markdown", "--output", root.path], dataDirectory: dataDirectory)
     #expect(directoryExport.exitCode == 2)
     #expect(errorCode(directoryExport.json) == "INVALID_ARGUMENT")

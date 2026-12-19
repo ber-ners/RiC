@@ -334,6 +334,40 @@ jobs:
             cat SHA256SUMS.txt
           )
 
+      - name: Prepare Release notes body
+        env:
+          STAGE: ${{ runner.temp }}/ric-release
+        run: |
+          set -euo pipefail
+          {
+            echo "RiC ${TAG} 自动构建产物（签名模式：\`${SIGNING_MODE}\`，架构：\`arm64\`）。"
+            echo
+            echo "### 校验 / Verify"
+            echo "下载后与 \`SHA256SUMS.txt\` 放在同一目录，运行："
+            echo '```sh'
+            echo 'shasum -a 256 -c SHA256SUMS.txt'
+            echo '```'
+            echo
+            if [[ "$SIGNING_MODE" == "developer_id" ]]; then
+              echo "### 签名说明 / Signing"
+              echo "本次构建使用 Developer ID 签名（公证状态见本工作流日志）。"
+            elif [[ "$SIGNING_MODE" == "adhoc" ]]; then
+              echo "### 首次打开（ad-hoc 构建） / First launch (ad-hoc build)"
+              echo "本次为 ad-hoc 构建，未做 Apple 公证，更新后可能需要重新授予辅助功能权限。首次打开若被 Gatekeeper 拦截，可右键 \`RiC.app\` → **打开**，或在终端执行："
+              echo '```sh'
+              echo 'xattr -d com.apple.quarantine /Applications/RiC.app'
+              echo '```'
+            else
+              echo "### 首次打开（自签未公证） / First launch (self-signed, not notarized)"
+              echo "RiC 使用固定的自签证书（\`RiC Code Signing\`）以保持更新后辅助功能权限不丢失，但未做 Apple 公证。首次打开若被 Gatekeeper 拦截，可右键 \`RiC.app\` → **打开**（或在「系统设置 → 隐私与安全性 → 仍要打开」放行），或在终端执行："
+              echo '```sh'
+              echo 'xattr -d com.apple.quarantine /Applications/RiC.app'
+              echo '```'
+            fi
+            echo
+            echo "完整宣传视频见项目官网与 GitHub Releases，仓库仅保留轻量截图。"
+          } > "$STAGE/RELEASE_BODY.md"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
@@ -343,22 +377,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           overwrite_files: false
-          body: |
-            RiC ${{ env.TAG }} 自动构建产物（签名模式：`${{ env.SIGNING_MODE }}`）。
-
-            ### 校验 / Verify
-            下载后与 `SHA256SUMS.txt` 放在同一目录，运行：
-            ```sh
-            shasum -a 256 -c SHA256SUMS.txt
-            ```
-
-            ### 首次打开（自签未公证） / First launch (self-signed, not notarized)
-            RiC 使用固定的自签证书（`RiC Code Signing`）以保持更新后辅助功能权限不丢失，但未做 Apple 公证。首次打开若被 Gatekeeper 拦截，可右键 `RiC.app` → **打开**（或在「系统设置 → 隐私与安全性 → 仍要打开」放行），或在终端执行：
-            ```sh
-            xattr -d com.apple.quarantine /Applications/RiC.app
-            ```
-
-            完整宣传视频见项目官网与 GitHub Releases，仓库仅保留轻量截图。
+          body_path: ${{ runner.temp }}/ric-release/RELEASE_BODY.md
           files: |
             ${{ runner.temp }}/ric-release/RiC-${{ env.TAG }}.zip
             ${{ runner.temp }}/ric-release/RiC-${{ env.TAG }}.dmg

@@ -67,7 +67,7 @@ RiC 是一款本地优先的 macOS 菜单栏英语学习工具。阅读时遇到
 
 ### 发布完整性与签名
 
-Release 由 [`release.yml`](.github/workflows/release.yml) 在 `macos-26` 上自动构建：先校验 tag 与工程 `MARKETING_VERSION` 一致、跑完测试与本地化校验、打印应用签名 `designated requirement`，再发布 `.zip`、`.dmg` 与 `SHA256SUMS.txt`。本项目有意采用**稳定的自签证书（`RiC Code Signing`）**而非付费 Apple Developer ID / 公证，既保持开源零门槛，又保证跨版本签名身份不变，使 macOS 保留已授予的「辅助功能」权限并支持应用内更新签名校验。首次打开时因未公证可能触发 Gatekeeper 提示——请右键 `RiC.app` → **打开**（或在「系统设置 → 隐私与安全性 → 仍要打开」放行），或在终端执行：
+Release 由 [`release.yml`](.github/workflows/release.yml) 在 `macos-26` 上自动构建（预构建产物面向 Apple Silicon / `arm64`，Intel Mac 请从源码构建）：先校验 tag 与工程 `MARKETING_VERSION` 一致、跑完测试与本地化校验、打印应用签名 `designated requirement`，再发布 `.zip`、`.dmg` 与 `SHA256SUMS.txt`。本项目有意采用**稳定的自签证书（`RiC Code Signing`）**而非付费 Apple Developer ID / 公证，既保持开源零门槛，又保证跨版本签名身份不变，使 macOS 保留已授予的「辅助功能」权限并支持应用内更新签名校验。首次打开时因未公证可能触发 Gatekeeper 提示——请右键 `RiC.app` → **打开**（或在「系统设置 → 隐私与安全性 → 仍要打开」放行），或在终端执行：
 
 ```sh
 xattr -d com.apple.quarantine /Applications/RiC.app

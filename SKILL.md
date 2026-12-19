@@ -107,7 +107,8 @@ ric vocab delete ephemeral --yes
 ric vocab rematch --dry-run
 ric vocab rematch
 ric vocab extract-phrases --dry-run
-ric vocab extract-phrases --keep-originals
+ric vocab extract-phrases                          # keeps originals by default
+ric vocab extract-phrases --delete-originals --yes # removes originals after extraction
 ```
 
 Capture behavior comes from the app repository: canonical-key dedupe, lexicon matching and enrichment of meaning/phonetics/tags, `encounterCount` increments, context capture insertion, and source attribution. `--if-absent` returns the existing record without appending context or metadata. `--no-match` skips lexicon matching. Default source app for CLI captures is `RiC CLI`; only set `--source-app`, `--source-bundle-id`, `--source-window`, and `--captured-at` to values you actually know.
