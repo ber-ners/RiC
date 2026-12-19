@@ -17,6 +17,7 @@ concurrency:
 jobs:
   test:
     name: Build & Test (macOS)
+    timeout-minutes: 30
     # README 要求 macOS 26 SDK 或更新版本，固定对应 runner 避免随 latest 漂移。
     # MaccyUITests 通过 XCUIApplication 点击菜单栏 status item 并驱动真实窗口，
     # 依赖有界面的登录会话与辅助功能授权，GitHub 托管的无头 runner 无法稳定运行，
@@ -67,6 +68,7 @@ jobs:
 
   site:
     name: Build site (span-site)
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

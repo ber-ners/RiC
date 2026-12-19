@@ -29,6 +29,7 @@ concurrency:
 jobs:
   release:
     name: Test, build & publish RiC
+    timeout-minutes: 45
     runs-on: macos-26
     permissions:
       contents: write
@@ -138,7 +139,14 @@ jobs:
       - name: Check LearningCore source membership
         run: python3 .github/scripts/check_learningcore_membership.py
 
+      - name: Check localization key parity
+        run: python3 .github/scripts/check_localization_keys.py
+
       - name: Run SwiftPM core tests
+        run: swift test
+
+      - name: Run ric-mcp SwiftPM tests
+        working-directory: ric-mcp
         run: swift test
 
       - name: Run Xcode unit tests

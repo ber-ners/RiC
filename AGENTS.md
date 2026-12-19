@@ -12,7 +12,7 @@ Never edit persisted fields in `Maccy/Models/Learning/Schema/LearningSchemaV1.sw
 
 ## 3. Xcode project membership
 
-Any add / rename / delete under `Maccy/LearningCore/` must be mirrored in `Maccy.xcodeproj/project.pbxproj`. CI checks every `*.swift` basename against the project file; a missing entry fails the build. 在 `Maccy/LearningCore/` 下新增、重命名、删除文件都必须同步到 `project.pbxproj`。
+Any add / rename / delete under `Maccy/LearningCore/` must be mirrored in `Maccy.xcodeproj/project.pbxproj`. CI checks normalized relative paths, `PBXFileReference`, `PBXBuildFile`, and `PBXSourcesBuildPhase` membership (and flags stale references) via `.github/scripts/check_learningcore_membership.py`; a missing or stale entry fails the build. 在 `Maccy/LearningCore/` 下新增、重命名、删除文件都必须同步到 `project.pbxproj`。
 
 ## 4. Upstream snapshot
 
@@ -27,17 +27,12 @@ When changing data flows, permissions, or user-visible behavior, update `PRIVACY
 Run all of these before reporting completion. 完成前必须依次运行：
 
 ```sh
-# LearningCore source membership (mirrors .github/workflows/ci.yml)
-missing=0
-while IFS= read -r file; do
-  if ! grep -qF "$(basename "$file")" Maccy.xcodeproj/project.pbxproj; then
-    echo "Missing from Xcode project: $file"
-    missing=1
-  fi
-done < <(find Maccy/LearningCore -name '*.swift' | sort)
-exit "$missing"
+# LearningCore source membership & localization key parity (mirrors .github/workflows/ci.yml)
+python3 .github/scripts/check_learningcore_membership.py
+python3 .github/scripts/check_localization_keys.py
 
 swift test
+(cd ric-mcp && swift test)
 
 xcodebuild -project Maccy.xcodeproj -scheme Maccy -configuration Debug \
   -destination 'platform=macOS' -derivedDataPath .build/xcode-derived \
