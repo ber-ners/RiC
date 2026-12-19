@@ -146,7 +146,7 @@ Uninstalling the CLI alone never removes app data. Uninstalling the app alone le
 
 | Dimension | Current value | Source of truth | Mismatch behavior |
 | --- | --- | --- | --- |
-| CLI version | `0.2.4` | `CLIVersion.current`, aligned with app `MARKETING_VERSION`; shown by `ric version` and `ric --version` | Informational; no automatic update |
+| CLI version | `0.3.0` | `CLIVersion.current`, aligned with app `MARKETING_VERSION`; shown by `ric version` and `ric --version` | Informational; no automatic update |
 | CLI command schema | `1` | `ric schema` (`commandSchemaVersion`) | Bump when command/option JSON contract changes incompatibly |
 | Learning SwiftData schema | `1.0.0` (`LearningSchemaV1`) | Read-only `Z_METADATA` inspection (`NSStoreModelVersionIdentifiers`, entity hash keys) | CLI rejects with `SCHEMA_INCOMPATIBLE` exit 4; no open/migration/rewrite |
 | Lexicon SQLite schema | `user_version = 1` | `PRAGMA user_version`, `lexicon_entries`/`lexicon_transitions` columns | CLI rejects with `SCHEMA_INCOMPATIBLE` exit 4; no migration |
