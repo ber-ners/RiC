@@ -1,4 +1,4 @@
-export const REPO_BASE = 'https://github.com/ber-ners/LexiContext';
+export const REPO_BASE = 'https://github.com/ber-ners/RiC';
 export const REPO_RELEASES = `${REPO_BASE}/releases`;
 // Direct link to the newest published installer (DMG / ZIP).
 export const REPO_RELEASES_LATEST = `${REPO_RELEASES}/latest`;

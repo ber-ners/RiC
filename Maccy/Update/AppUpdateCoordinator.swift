@@ -5,10 +5,10 @@ import Foundation
 extension AppUpdateCheckFrequency {
   var displayName: String {
     switch self {
-    case .off: return "关闭（仅手动）"
-    case .onLaunch: return "启动时"
-    case .daily: return "每天"
-    case .weekly: return "每周"
+    case .off: return NSLocalizedString("Off (manual only)", comment: "Update check frequency")
+    case .onLaunch: return NSLocalizedString("On launch", comment: "Update check frequency")
+    case .daily: return NSLocalizedString("Daily", comment: "Update check frequency")
+    case .weekly: return NSLocalizedString("Weekly", comment: "Update check frequency")
     }
   }
 }
@@ -56,35 +56,35 @@ final class AppUpdateCoordinator: ObservableObject {
   var statusMessage: String {
     switch state {
     case .idle:
-      return "尚未检查更新。"
+      return NSLocalizedString("No update check yet.", comment: "Update status")
     case .checking:
-      return "正在检查更新…"
+      return NSLocalizedString("Checking for updates…", comment: "Update status")
     case .upToDate:
-      return "当前已是最新版本 \(Self.installedVersion.displayString)。"
+      return String(format: NSLocalizedString("You are up to date (%@).", comment: "Update status"), Self.installedVersion.displayString)
     case .installedNewer:
-      return "当前版本 \(Self.installedVersion.displayString) 高于线上版本。"
+      return String(format: NSLocalizedString("Installed version %@ is newer than the released version.", comment: "Update status"), Self.installedVersion.displayString)
     case .updateAvailable(let trust):
-      return "发现新版本 \(trust.tag)，当前版本 \(Self.installedVersion.displayString)。已获取 GitHub 校验摘要，可自动安装。"
+      return String(format: NSLocalizedString("Version %@ is available (you have %@). A verified GitHub digest is available for automatic install.", comment: "Update status"), trust.tag, Self.installedVersion.displayString)
     case .noDigest(let trust):
-      return "发现新版本 \(trust.tag)，但 GitHub 未提供可信 digest，无法自动安装。请前往 Release 页面手动下载。"
+      return String(format: NSLocalizedString("Version %@ is available, but GitHub published no trusted digest. Open the Release page to download manually.", comment: "Update status"), trust.tag)
     case .checkFailed(let message):
-      return "检查更新失败：\(message)"
+      return String(format: NSLocalizedString("Update check failed: %@", comment: "Update status"), message)
     case .rateLimited(let until):
-      return "GitHub API 已被限流，请于 \(Self.timeFormatter.string(from: until)) 后重试；期间不会重复请求。"
+      return String(format: NSLocalizedString("GitHub API rate limited; retry after %@. No requests will be repeated in the meantime.", comment: "Update status"), Self.timeFormatter.string(from: until))
     case .downloading:
-      return "正在下载安装包并校验摘要…"
+      return NSLocalizedString("Downloading installer and verifying digest…", comment: "Update status")
     case .downloadFailed(let message):
-      return "下载失败：\(message)"
+      return String(format: NSLocalizedString("Download failed: %@", comment: "Update status"), message)
     case .verified(let trust):
-      return "SHA-256 校验通过（\(trust.sha256?.prefix(12) ?? "")…），安装包已保存到下载文件夹。"
+      return String(format: NSLocalizedString("SHA-256 verified (%@…); installer saved to Downloads.", comment: "Update status"), String(trust.sha256?.prefix(12) ?? ""))
     case .shaMismatch(let expected, let actual):
-      return "SHA-256 校验失败：期望 \(expected.prefix(12))…，实际 \(actual.prefix(12))…。已拒绝安装。"
+      return String(format: NSLocalizedString("SHA-256 mismatch: expected %@…, got %@…. Installation aborted.", comment: "Update status"), String(expected.prefix(12)), String(actual.prefix(12)))
     case .installing:
-      return "正在安装更新并重启…"
+      return NSLocalizedString("Installing update and restarting…", comment: "Update status")
     case .installFailed(let message):
-      return "安装失败：\(message) 你可以打开下载页手动替换。"
+      return String(format: NSLocalizedString("Installation failed: %@ You can open the download page to replace manually.", comment: "Update status"), message)
     case .notWritable(let path):
-      return "没有权限写入 \(path)，不会请求管理员密码。请打开下载页手动下载并替换。"
+      return String(format: NSLocalizedString("No permission to write to %@. An administrator password will not be requested; open the download page to replace manually.", comment: "Update status"), path)
     }
   }
 
@@ -148,7 +148,7 @@ final class AppUpdateCoordinator: ObservableObject {
       didCheckThisLaunch = true
 
       guard let trust = UpdateTrustResolver.resolve(release: release) else {
-        state = .checkFailed("Release 信息无效或 tag 不安全")
+        state = .checkFailed(NSLocalizedString("Release information is invalid or the tag is unsafe.", comment: "Update error"))
         return
       }
       switch UpdateAvailability.evaluate(latest: release, installed: Self.installedVersion) {
@@ -179,18 +179,21 @@ final class AppUpdateCoordinator: ObservableObject {
     defer { isDownloading = false }
 
     do {
-      let downloaded = try await AppUpdateService.downloadInstaller(from: trust.downloadURL!)
+      guard let downloadURL = trust.downloadURL, let expected = trust.sha256 else {
+        state = .downloadFailed(NSLocalizedString("Release information is invalid or the tag is unsafe.", comment: "Update error"))
+        return
+      }
+      let downloaded = try await AppUpdateService.downloadInstaller(from: downloadURL)
       defer { try? FileManager.default.removeItem(at: downloaded) }
-      let data = try Data(contentsOf: downloaded, options: .mappedIfSafe)
-      guard let expected = trust.sha256 else { return }
-      guard ChecksumVerifier.verify(data, matches: expected) else {
+      let isValid = try ChecksumVerifier.verifyFile(at: downloaded, matches: expected)
+      guard isValid else {
         state = .shaMismatch(
           expected: expected,
-          actual: ChecksumVerifier.sha256Hex(data)
+          actual: try ChecksumVerifier.sha256HexOfFile(at: downloaded)
         )
         return
       }
-      downloadedFileURL = try saveToDownloads(data, name: trust.assetName ?? "RiC-update.zip")
+      downloadedFileURL = try saveToDownloads(from: downloaded, name: trust.assetName ?? "RiC-update.zip")
       state = .verified(trust)
     } catch {
       state = .downloadFailed(error.localizedDescription)
@@ -206,10 +209,16 @@ final class AppUpdateCoordinator: ObservableObject {
     defer { isInstalling = false }
 
     do {
+      guard let downloadURL = trust.downloadURL,
+            let expectedSHA256 = trust.sha256,
+            let assetName = trust.assetName else {
+        state = .installFailed(NSLocalizedString("Release information is invalid or the tag is unsafe.", comment: "Update error"))
+        return
+      }
       try await AppUpdateInstaller.install(
-        downloadURL: trust.downloadURL!,
-        expectedSHA256: trust.sha256!,
-        assetName: trust.assetName!
+        downloadURL: downloadURL,
+        expectedSHA256: expectedSHA256,
+        assetName: assetName
       )
     } catch AppUpdateInstallError.notWritable(let path) {
       state = .notWritable(path)
@@ -232,26 +241,47 @@ final class AppUpdateCoordinator: ObservableObject {
     NSWorkspace.shared.activateFileViewerSelecting([downloadedFileURL])
   }
 
-  private func saveToDownloads(_ data: Data, name: String) throws -> URL {
+  /// 从临时文件复制/流式落盘到「下载」文件夹，全程不构造大 `Data`。
+  /// 先在同目录写入临时文件再原子改名，避免中途失败留下半成品；保留重名时追加 2,3,... 的行为。
+  /// 通过「直接 move 并在目标已存在时换名重试」避免先检查再写入的 TOCTOU 竞态。
+  private func saveToDownloads(from source: URL, name: String) throws -> URL {
     let fileManager = FileManager.default
     let directory = try fileManager.url(
       for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true
     )
-    var destination = directory.appendingPathComponent(name)
-    guard fileManager.fileExists(atPath: destination.path) else {
-      try data.write(to: destination, options: .atomic)
-      return destination
-    }
     let stem = (name as NSString).deletingPathExtension
     let ext = (name as NSString).pathExtension
-    var index = 2
-    while fileManager.fileExists(atPath: destination.path) {
-      destination = directory.appendingPathComponent(
-        ext.isEmpty ? "\(stem) \(index)" : "\(stem) \(index).\(ext)"
-      )
-      index += 1
+    let staging = directory.appendingPathComponent(
+      ".\(name).\(UUID().uuidString).tmp"
+    )
+    do {
+      try fileManager.copyItem(at: source, to: staging)
+      let maxAttempts = 10_000
+      var index = 1
+      while true {
+        let candidateName: String
+        if index == 1 {
+          candidateName = name
+        } else {
+          candidateName = ext.isEmpty ? "\(stem) \(index)" : "\(stem) \(index).\(ext)"
+        }
+        let destination = directory.appendingPathComponent(candidateName)
+        do {
+          try fileManager.moveItem(at: staging, to: destination)
+          return destination
+        } catch {
+          let nsError = error as NSError
+          guard nsError.domain == NSCocoaErrorDomain,
+                nsError.code == NSFileWriteFileExistsError,
+                index < maxAttempts else {
+            throw error
+          }
+          index += 1
+        }
+      }
+    } catch {
+      try? fileManager.removeItem(at: staging)
+      throw error
     }
-    try data.write(to: destination, options: .atomic)
-    return destination
   }
 }

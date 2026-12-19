@@ -5,6 +5,17 @@ import Foundation
 import OSLog
 import SwiftData
 
+private enum LegacyMigrationError: Error, LocalizedError, Sendable {
+  case fileTooLarge(bytes: Int)
+
+  var errorDescription: String? {
+    switch self {
+    case .fileTooLarge(let bytes):
+      return "Skipped legacy study sessions file larger than 50 MB (\(bytes) bytes)."
+    }
+  }
+}
+
 extension StudyTimeTracker {
   // MARK: - SwiftData Persistence & Legacy Migration
 
@@ -170,6 +181,13 @@ extension StudyTimeTracker {
   static func migrateLegacyStudySessions(at url: URL, into container: ModelContainer) throws {
     let fileManager = FileManager.default
     guard fileManager.fileExists(atPath: url.path) else { return }
+
+    // 避免异常巨大的遗留文件被一次性读入内存并阻塞启动：超过 50 MB 时跳过迁移并保留原文件。
+    let fileSize = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+    let maxLegacyMigrationBytes = 50 * 1024 * 1024
+    guard fileSize <= maxLegacyMigrationBytes else {
+      throw LegacyMigrationError.fileTooLarge(bytes: fileSize)
+    }
 
     let data = try Data(contentsOf: url)
     let sessions = try JSONDecoder().decode([StudySessionAnalyticsRecord].self, from: data)

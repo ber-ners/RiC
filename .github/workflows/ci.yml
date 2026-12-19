@@ -17,11 +17,14 @@ concurrency:
 jobs:
   test:
     name: Build & Test (macOS)
+    timeout-minutes: 30
     # README 要求 macOS 26 SDK 或更新版本，固定对应 runner 避免随 latest 漂移。
     # MaccyUITests 通过 XCUIApplication 点击菜单栏 status item 并驱动真实窗口，
     # 依赖有界面的登录会话与辅助功能授权，GitHub 托管的无头 runner 无法稳定运行，
     # 因此仅运行 SwiftPM 与 MaccyTests；UI 覆盖需在本地有界面会话中执行。
     runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
     steps:
       - name: Checkout repository
@@ -32,7 +35,17 @@ jobs:
         # PBXSourcesBuildPhase 成员关系，并检测仓库中已不存在的陈旧引用。
         run: python3 .github/scripts/check_learningcore_membership.py
 
+      - name: Check localization key parity
+        # 确保 Swift 中的 NSLocalizedString key 在 en / zh-Hans 两个 .strings 中都存在，
+        # 并检测 .strings 文件内的重复 key；项目维护完整的中英本地化对等。
+        run: python3 .github/scripts/check_localization_keys.py
+
       - name: Run LexiContextCore SwiftPM tests
+        run: swift test
+
+      - name: Run ric-mcp SwiftPM tests
+        # ric-mcp 是独立的 Swift 包，仅依赖 Foundation 与 SQLite3。
+        working-directory: ric-mcp
         run: swift test
 
       - name: Build Maccy tests
@@ -57,6 +70,7 @@ jobs:
 
   site:
     name: Build site (span-site)
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

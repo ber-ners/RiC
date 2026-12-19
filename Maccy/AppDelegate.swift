@@ -8,17 +8,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
   nonisolated static let isTesting = CommandLine.arguments.contains("enable-testing")
 
   private var statusItem: NSStatusItem!
+  private var externalDataChangeObserver: NSObjectProtocol?
   /// 首次展示菜单栏面板时才构建，避免启动阶段创建 SwiftUI 视图树与学习数据库。
   private var popover: NSPopover?
   private var mainWindow: NSWindow?
+  private var settingsWindow: NSWindow?
   private var navigationModel = MainWindowNavigationModel()
 
   private var captureHotKey: GlobalHotKey?
   private var openWindowHotKey: GlobalHotKey?
   private var statusItemVisibilityObserver: NSKeyValueObservation?
+  /// KeyboardShortcuts.Recorder 录制快捷键期间为 true，此时不应吞掉 ⌘, 等按键。
+  private var shortcutRecorderActive = false
+
+  @objc
+  private func keyboardShortcutRecorderStatusDidChange(_ notification: Notification) {
+    shortcutRecorderActive = (notification.userInfo?["isActive"] as? Bool) ?? false
+  }
 
   func applicationWillFinishLaunching(_ notification: Notification) {
-    NSScrollView.suppressAllScrollbarsGlobally()
     SettingsMigrationV2.migrateIfNeeded()
 
     #if DEBUG
@@ -64,10 +72,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     Task {
-      for await style in Defaults.updates(.learningVisualStyle) {
-        let appearance = Self.windowAppearance(for: style)
-        mainWindow?.appearance = appearance
-        popover?.appearance = appearance
+      for await _ in Defaults.updates(.learningWindowSurface) {
+        applyAppearance()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.learningBackgroundBlur, initial: false) {
+        applyAppearance()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.learningBackgroundOpacity, initial: false) {
+        applyAppearance()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.learningBackgroundTintOpacity, initial: false) {
+        applyAppearance()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.learningVisualStyle) {
+        applyAppearance()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.learningGlassUsesLightAppearance) {
+        applyAppearance()
       }
     }
 
@@ -80,16 +116,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       return
     }
     #endif
+    setupExternalDataObserver()
     Notifier.authorize()
     Task { @MainActor in
       await LearningRepository.shared.lexiconSourceRepository.reconcilePendingLexiconOperations()
       AppUpdateCoordinator.shared.scheduleAutomaticCheck()
+      AppUpdateInstaller.acknowledgeLaunch()
+    }
+  }
+
+  /// CLI 写入后通过 Darwin 分布式通知触发刷新；通知里只携带领域标记，不携带学习内容。
+  private func setupExternalDataObserver() {
+    externalDataChangeObserver = DistributedNotificationCenter.default().addObserver(
+      forName: Notification.Name("com.lexicontext.app.dataDidChange"),
+      object: nil,
+      queue: .main
+    ) { _ in
+      Task { @MainActor in
+        LearningRepository.shared.handleExternalDataChange()
+      }
     }
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
     openMainWindow(section: .vocabulary)
     return true
+  }
+
+  func applicationWillTerminate(_ notification: Notification) {
+    // 释放分布式通知观察者，避免进程退出阶段仍收到 SIG 之外的 IPC 通知。
+    if let externalDataChangeObserver {
+      DistributedNotificationCenter.default().removeObserver(externalDataChangeObserver)
+      self.externalDataChangeObserver = nil
+    }
   }
 
   // MARK: - Setup
@@ -116,10 +175,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     guard popover == nil else { return }
     let panel = NSPopover()
     panel.behavior = .transient
-    panel.animates = true
+    panel.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     panel.delegate = self
-    panel.appearance = Self.windowAppearance(for: Defaults[.learningVisualStyle])
-    panel.contentViewController = NSHostingController(
+    let appearance = Self.windowAppearance()
+    panel.appearance = appearance
+    let hostingController = NSHostingController(
       rootView: MenuBarPopoverView(
         onOpenMainWindow: { [weak self] in
           self?.popover?.performClose(nil)
@@ -135,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         },
         onOpenPreferences: { [weak self] in
           self?.popover?.performClose(nil)
-          self?.openMainWindow(section: .settings)
+          self?.openSettingsWindow()
         },
         onSelectVocabulary: { [weak self] vocabId in
           self?.popover?.performClose(nil)
@@ -146,6 +206,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
       )
     )
+    // 让 NSPopover 跟随 SwiftUI 内容的理想高度自动伸缩：顶栏 / 可滚动列表区
+    // （最近捕获最多 25 条）/ 底栏三段式布局，高度随内容变化，不再依赖固定尺寸的宿主视图。
+    hostingController.sizingOptions = [.preferredContentSize]
+    panel.contentViewController = hostingController
+    // 必须在 contentViewController 赋值之后配置窗口：此时 view.window 才存在。
+    // 磨砂玻璃皮肤透出背后模糊，纯色皮肤保持不透明避免闪白。
+    if let window = panel.contentViewController?.view.window {
+      Self.configureWindow(window)
+    }
     popover = panel
   }
 
@@ -174,17 +243,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       appMenu.addItem(settingsItem)
     }
 
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(keyboardShortcutRecorderStatusDidChange(_:)),
+      name: Notification.Name("KeyboardShortcuts_recorderActiveStatusDidChange"),
+      object: nil
+    )
+
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command],
             event.charactersIgnoringModifiers == "," else { return event }
-      Task { @MainActor in self?.openMainWindow(section: .settings) }
+      // 文本输入（含 field editor / 预编辑 marked text）或快捷键录制中，交还事件而不吞掉，
+      // 否则用户无法在输入框里输入逗号，也无法录制 ⌘, 本身。
+      let shouldPassThrough = MainActor.assumeIsolated { () -> Bool in
+        guard let self else { return false }
+        if self.shortcutRecorderActive { return true }
+        guard let window = NSApp.keyWindow, let responder = window.firstResponder else { return false }
+        // NSTextField 编辑时 firstResponder 通常是 window 的 field editor（NSTextView）。
+        if responder is NSTextView { return true }
+        // 输入法预编辑中的 marked text 不应被拦截。
+        if let client = responder as? NSTextInputClient, client.hasMarkedText() { return true }
+        return false
+      }
+      if shouldPassThrough { return event }
+      Task { @MainActor in self?.openSettingsWindow() }
       return nil
     }
   }
 
   @objc
   private func openSettings(_ sender: Any?) {
-    openMainWindow(section: .settings)
+    openSettingsWindow()
   }
 
   private func updateStatusItemIcon(isPaused: Bool, highlight: Bool = false) {
@@ -232,12 +321,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     if popover.isShown {
       popover.performClose(nil)
     } else {
+      popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
       popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
       popover.contentViewController?.view.window?.makeKey()
     }
   }
 
   func openMainWindow(section: MainNavigationSection, vocabularyId: UUID? = nil) {
+    if section == .settings {
+      openSettingsWindow()
+      return
+    }
     navigationModel.selectedSection = section
     if let vocabularyId {
       navigationModel.selectedVocabularyId = vocabularyId
@@ -250,14 +344,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
       return
     }
 
-    let rootView = MainLearningWindowContainer(model: navigationModel)
+    let rootView = MainLearningWindowContainer(model: navigationModel) { [weak self] in
+      self?.openSettingsWindow()
+    }
     let hostingController = NSHostingController(rootView: rootView)
     let window = NSWindow(contentViewController: hostingController)
     window.title = "RiC"
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
-    window.isOpaque = true
-    window.appearance = Self.windowAppearance(for: Defaults[.learningVisualStyle])
+    window.titlebarSeparatorStyle = .none
+    Self.configureWindow(window)
     window.isMovableByWindowBackground = false
     window.setContentSize(NSSize(width: 1200, height: 760))
     window.minSize = NSSize(width: 980, height: 640)
@@ -272,8 +368,80 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     NSApp.activate(ignoringOtherApps: true)
   }
 
-  private static func windowAppearance(for style: LearningVisualStyle) -> NSAppearance? {
-    NSAppearance(named: style.isDarkCanvas ? .darkAqua : .aqua)
+  /// 独立悬浮双栏设置窗口：左侧图标导航 + 右侧大标题与分组卡片滚动区。
+  func openSettingsWindow() {
+    if let existing = settingsWindow {
+      NSApp.setActivationPolicy(.regular)
+      existing.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+      return
+    }
+
+    let rootView = StandaloneSettingsWindowView { [weak self] section in
+      self?.openMainWindow(section: section)
+    }
+    let hostingController = NSHostingController(rootView: rootView)
+    let window = NSWindow(contentViewController: hostingController)
+    window.title = NSLocalizedString("Settings", comment: "")
+    window.titleVisibility = .hidden
+    window.titlebarAppearsTransparent = true
+    window.titlebarSeparatorStyle = .none
+    window.isMovableByWindowBackground = false
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+    window.setContentSize(NSSize(width: 820, height: 640))
+    window.minSize = NSSize(width: 720, height: 520)
+    window.center()
+    window.isReleasedWhenClosed = false
+    window.delegate = self
+    Self.configureWindow(window)
+
+    settingsWindow = window
+    NSApp.setActivationPolicy(.regular)
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
+  /// 有效明暗：玻璃材质取独立明暗偏好，纯色材质取皮肤是否为浅色。
+  private static func isLightAppearance() -> Bool {
+    LearningTheme.isLightBackdrop(
+      surface: Defaults[.learningWindowSurface],
+      style: Defaults[.learningVisualStyle],
+      glassUsesLightAppearance: Defaults[.learningGlassUsesLightAppearance]
+    )
+  }
+
+  private static func windowAppearance() -> NSAppearance? {
+    NSAppearance(named: isLightAppearance() ? .aqua : .darkAqua)
+  }
+
+  /// 半透明窗口：真实窗口透明并交给系统毛玻璃 + 可调色调层；纯色窗口：不透明底色。
+  @MainActor
+  private static func configureWindow(_ window: NSWindow) {
+    _ = LearningAppearanceStore.shared.revision
+    let surface = Defaults[.learningWindowSurface]
+    let glass = surface == .glass
+    let dark = !isLightAppearance()
+    window.isOpaque = !glass
+    // 半透明模式只有一层着色层（SwiftUI 背景），窗口底色保持透明，避免双层叠加。
+    window.backgroundColor = glass
+      ? .clear
+      : LearningTheme.solidCanvasNSColor(isDark: dark)
+    window.appearance = windowAppearance()
+    window.invalidateShadow()
+  }
+
+  private func applyAppearance() {
+    if let mainWindow {
+      Self.configureWindow(mainWindow)
+    }
+    if let settingsWindow {
+      Self.configureWindow(settingsWindow)
+    }
+    guard let popover else { return }
+    popover.appearance = Self.windowAppearance()
+    if let window = popover.contentViewController?.view.window {
+      Self.configureWindow(window)
+    }
   }
 }
 
@@ -293,7 +461,18 @@ extension AppDelegate: NSWindowDelegate {
       mainWindow?.delegate = nil
       mainWindow?.contentViewController = nil
       mainWindow = nil
-      NSApp.setActivationPolicy(.accessory)
+      if settingsWindow == nil {
+        NSApp.setActivationPolicy(.accessory)
+      }
+      return
+    }
+    if (notification.object as? NSWindow) === settingsWindow {
+      settingsWindow?.delegate = nil
+      settingsWindow?.contentViewController = nil
+      settingsWindow = nil
+      if mainWindow == nil {
+        NSApp.setActivationPolicy(.accessory)
+      }
     }
   }
 }
@@ -303,15 +482,22 @@ extension AppDelegate: NSWindowDelegate {
 final class MainWindowNavigationModel {
   var selectedSection: MainNavigationSection = .vocabulary
   var selectedVocabularyId: UUID? = nil
+  var focusedLexiconSourceId: UUID? = nil
+  var lexiconFocusRequest = 0
 }
 
 private struct MainLearningWindowContainer: View {
   @Bindable var model: MainWindowNavigationModel
+  var onOpenSettings: () -> Void
 
   var body: some View {
     MainLearningWindowView(
       selectedSection: $model.selectedSection,
-      selectedVocabularyId: $model.selectedVocabularyId
+      selectedVocabularyId: $model.selectedVocabularyId,
+      focusedLexiconSourceId: $model.focusedLexiconSourceId,
+      lexiconFocusRequest: $model.lexiconFocusRequest,
+      onOpenSettings: onOpenSettings
     )
   }
 }
+

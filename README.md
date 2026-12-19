@@ -6,6 +6,8 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
+[![CI](https://github.com/ber-ners/RiC/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/ber-ners/RiC/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/ber-ners/RiC?style=flat-square&color=6366F1)](https://github.com/ber-ners/RiC/releases/latest)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111827?style=flat-square&logo=apple&logoColor=white)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white)
 ![FSRS](https://img.shields.io/badge/Spaced%20Repetition-FSRS-EC4899?style=flat-square)
@@ -19,7 +21,7 @@
 <br/><sub><i>Capture in context → look up offline → review with FSRS</i></sub>
 
 <p align="center">
-  <a href="https://github.com/ber-ners/LexiContext/releases/latest">Watch the full video demo on GitHub Releases / the project site</a>
+  <a href="https://github.com/ber-ners/RiC/releases/latest">Watch the full video demo on GitHub Releases / the project site</a>
   · lightweight screenshots are kept in-repo so cloning stays small
 </p>
 
@@ -48,12 +50,12 @@ Both apps can read the macOS clipboard. When you copy an English phrase, Maccy c
 <tr>
 <td width="58%" valign="top">
 
-1. **Download or build** — grab the latest `.dmg` / `.zip` from [GitHub Releases](https://github.com/ber-ners/LexiContext/releases/latest), or build RiC from Xcode (see [Build from source](#build-from-source)). Release archives include `SHA256SUMS.txt`; run `shasum -a 256 -c SHA256SUMS.txt` in the download folder to verify them.
+1. **Download or build** — grab the latest `.dmg` / `.zip` from [GitHub Releases](https://github.com/ber-ners/RiC/releases/latest), or build RiC from Xcode (see [Build from source](#build-from-source)). Release archives include `SHA256SUMS.txt`; run `shasum -a 256 -c SHA256SUMS.txt` in the download folder to verify them.
 2. **Install a lexicon** — click the menu bar icon or press `⌘⇧E` to open the learning window, go to **Lexicons** (词库管理), and enable a bundled ECDICT lexicon or import your own.
 3. **Capture as you read** — select English text in any app and press `⌘⇧L` (requires **System Settings → Privacy & Security → Accessibility**), or copy with `⌘C` when **Clipboard Monitoring** is enabled to capture clipboard text matching your filters.
 4. **Look up & review** — open the menu bar popover for instant offline lookup, inspect saved context in **Vocabulary** (词汇库), or practice due cards in **Review** (原句复习). Option-click (`⌥`-click) the menu bar icon to pause or resume capture.
 
-RiC keeps captured phrases and sentences intact by default. Preferences use a fixed, vertically centered icon rail with four tabs — **Settings**, **Capture**, **Lexicons** and **Review Plan** (设置 / 捕获 / 词库 / 复习计划) — and each page scrolls independently. Use **Settings** for shortcuts, appearance and updates, and **Capture** for automatic word extraction, collection rules, app allowlists/blocklists, custom regular expressions, built-in content filters and sensitive clipboard-type exemptions.
+RiC keeps captured phrases and sentences intact by default. Preferences open as a standalone two-column Settings window (`⌘,`) with seven sections — **Appearance**, **Shortcuts**, **Capture**, **Lexicons**, **Review Plan**, **Integrations**, and **About** (with an embedded fallback layout inside the main window). Use **Appearance** for tone/glass/solid/accent customization, **Capture** for automatic word extraction, collection rules, app allowlists/blocklists, custom regular expressions, built-in content filters and sensitive clipboard-type exemptions, **Integrations** for the local `ric` CLI diagnostics card, and **About** for version checks and updates.
 
 </td>
 <td width="42%" align="center" valign="middle">
@@ -65,11 +67,33 @@ RiC keeps captured phrases and sentences intact by default. Preferences use a fi
 
 ### Release integrity and signing
 
-Releases are built by the [`release.yml`](.github/workflows/release.yml) GitHub Action on `macos-26`: it verifies the tag against the project's `MARKETING_VERSION`, runs the test suites, and publishes `.zip`, `.dmg`, and `SHA256SUMS.txt`. When the stable signing secrets are configured, the same Developer ID identity is reused across releases so macOS keeps the Accessibility authorization you already granted; ad-hoc fallback builds may require you to re-grant that permission after an update. See [SECURITY.md](SECURITY.md) for the security boundary and [PRIVACY.md](PRIVACY.md) for data handling.
+Releases are built by the [`release.yml`](.github/workflows/release.yml) GitHub Action on `macos-26` (Apple Silicon / `arm64`; Intel Macs can build from source): it verifies the tag against the project's `MARKETING_VERSION`, runs the full test suites and localization checks, logs the app's designated requirement, and publishes `.zip`, `.dmg`, and `SHA256SUMS.txt`. By design, RiC uses a **stable self-signed certificate (`RiC Code Signing`)** rather than a paid Apple Developer ID / notarization, keeping the app's signing identity stable across updates so macOS preserves Accessibility authorization and in-app update signature checks. On first launch, Gatekeeper may prompt because the app is not notarized — right-click `RiC.app` → **Open** (or allow it in **System Settings → Privacy & Security → Open Anyway**), or clear quarantine with:
+
+```sh
+xattr -d com.apple.quarantine /Applications/RiC.app
+```
+
+Manual runs on master default to a signed rehearsal. Publishing requires the certificate used for v0.2.4. See [SECURITY.md](SECURITY.md) for the security boundary and [PRIVACY.md](PRIVACY.md) for data handling.
 
 ### In-app updates
 
-**Settings → Version & Update** (设置 → 版本与更新) lets you check for new releases manually; optional automatic checking is off by default and can run at launch, daily or weekly with a local cooldown that honours GitHub rate limits. When a newer release is found, RiC offers **Download & Verify** (下载并校验) or **Auto Install** (自动安装): the archive is capped at 256 MB and verified against the SHA-256 digest published on the GitHub Release, then the extracted app must pass macOS code-signature validation before it can replace the running copy (atomic replace with rollback). If the install folder is not writable, RiC falls back to a manual download path and never asks for an administrator password.
+**Settings → Version & Update** (设置 → 版本与更新) lets you check for new releases manually; optional automatic checking is off by default and can run at launch, daily or weekly with a local cooldown that honours GitHub rate limits. When a newer release is found, RiC offers **Download & Verify** (下载并校验) or **Auto Install** (自动安装): the archive is capped at 256 MB and verified against the SHA-256 digest published on the GitHub Release, then the extracted app must pass macOS code-signature validation before it can replace the running copy (staged replacement with rollback). If the install folder is not writable, RiC falls back to a manual download path and never asks for an administrator password.
+
+### Agent CLI (`ric`)
+
+For agents and shell workflows, the repository also builds a native, local-first CLI (`ric`) with structured JSON output and no third-party dependencies. It reuses the app's own matching, capture, FSRS, statistics and export logic, works offline without the app running, and supports lookup, context-preserving captures, filtering, reviews, mastery/statistics, exports, verified backups, lexicon management and JSON/NDJSON batching.
+
+```sh
+scripts/install-ric-cli.sh          # local install under ~/.local, no sudo
+export PATH="$HOME/.local/bin:$PATH"
+ric version && ric doctor
+ric lexicon lookup ephemeral
+ric vocab capture ephemeral --context "Cherry blossoms are ephemeral." --source-app Safari
+ric review queue --limit 10 --fields cardCount,dueTotal,cards
+ric schema                          # machine-readable command/option/error contract
+```
+
+Reads and dry-runs open stores read-only as standalone commands and in all-read/dry-run batches; a mixed batch containing any real write uses one read-write session for all items. Writes are schema-preflighted, serialized with a local lock, rolled back on failure, and notify a running app. See [`SKILL.md`](SKILL.md) for agent instructions, [`docs/CLI.md`](docs/CLI.md) for the command/JSON reference, and [`docs/INSTALL_AND_UPDATE.md`](docs/INSTALL_AND_UPDATE.md) for install, update, uninstall and App/CLI compatibility. The separate read-only [`ric-mcp`](ric-mcp/README.md) server remains available for MCP clients that only need read access.
 
 ---
 
@@ -106,23 +130,23 @@ Releases are built by the [`release.yml`](.github/workflows/release.yml) GitHub 
 </p>
 
 ### Three workbench themes
-Switch seamlessly at the bottom of the sidebar between **Aurora Pink Glass** (`粉雾玻璃`, shown at the top), **Dark Pink** (`黑粉工作台`), and the light **Integrated Reading** theme (`精读一体工作台`).
+Switch seamlessly at the bottom of the sidebar between **Frosted Glass** (window vibrancy + slate tint, shown at the top), **Obsidian Dark** (charcoal canvas, cool-white text and teal accents), and the light **Paper Light** theme (clean white canvas with deep-teal accents).
 
 <table>
 <tr>
 <td align="center" width="50%">
-  <img src="docs/images/theme-dark-pink.png" alt="Dark Pink Workbench Theme"/>
-  <br/><sub><b>Dark Pink (黑粉工作台)</b></sub>
+  <img src="docs/images/theme-dark-pink.png" alt="Obsidian Dark Theme"/>
+  <br/><sub><b>Obsidian Dark (曜石深色)</b></sub>
 </td>
 <td align="center" width="50%">
-  <img src="docs/images/theme-light-reading.png" alt="Integrated Reading Light Theme"/>
-  <br/><sub><b>Integrated Reading (精读一体工作台)</b></sub>
+  <img src="docs/images/theme-light-reading.png" alt="Paper Light Theme"/>
+  <br/><sub><b>Paper Light (纸感浅色)</b></sub>
 </td>
 </tr>
 </table>
 
 ### What's new since v0.2.2
-- **Verified self-update**: manual or optional automatic update checking (off by default), SHA-256 plus code-signature verification, atomic replace with rollback, and no privilege escalation.
+- **Verified self-update**: manual or optional automatic update checking (off by default), SHA-256 plus code-signature verification, staged replacement with rollback, and no privilege escalation.
 - **Vertical settings & UI polish**: a four-tab icon rail with independently scrolling pages, daily wordbook progress on its own tab with a consolidated settings menu, a whole-row-tappable learning profile header, and a monthly chart built from full vocabulary history.
 - **Faster storage & capture**: a bounded, cost-capped icon cache, cheaper backup validation and pruning, plus a bounded regex cache and precomputed sort keys across capture filtering, lexicon matching, daily wordbook selection and analytics.
 - **Smoother UI**: review saves deferred and coalesced until after the card-transition animation, a persistent menu-bar popover host, unified animation signatures with cheaper compositing, and Reduce Motion respected throughout.
@@ -169,8 +193,11 @@ xcodebuild -project Maccy.xcodeproj -scheme Maccy -configuration Debug -destinat
 # Run Xcode unit tests
 xcodebuild -project Maccy.xcodeproj -scheme Maccy -destination 'platform=macOS' -only-testing:MaccyTests test
 
-# Run SwiftPM core tests (swift-testing)
+# Run SwiftPM core + CLI tests (swift-testing)
 swift test
+
+# Build the Agent CLI (or install it locally with scripts/install-ric-cli.sh)
+swift build -c release --product ric
 
 # Run menu bar UI tests from an active macOS desktop session
 xcodebuild -project Maccy.xcodeproj -scheme Maccy -destination 'platform=macOS' -only-testing:MaccyUITests -parallel-testing-enabled NO test

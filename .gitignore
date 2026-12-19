@@ -22,3 +22,9 @@ span-site/tsconfig.tsbuildinfo
 # Orca / 本地代理工作区与临时检出
 .codebuddy/
 .codebuddy/worktrees/
+# VSCode 本地启动配置
+.vscode/
+
+# 宣传视频与封面产物
+RiC-promo-30s-9x16.mp4
+RiC-cover-xhs-3x4.png

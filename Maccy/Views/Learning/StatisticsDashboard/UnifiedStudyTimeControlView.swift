@@ -5,13 +5,13 @@ import SwiftUI
 struct UnifiedStudyTimeControlView: View {
   static let sessionTimeFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
+    formatter.locale = Locale.current
     formatter.dateFormat = "M/d HH:mm"
     return formatter
   }()
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var studyTracker = StudyTimeTracker.shared
   @Default(.autoTrackInAppStudyTime) var autoTrackInAppStudyTime
 
@@ -20,9 +20,7 @@ struct UnifiedStudyTimeControlView: View {
   @State var manualLogDate: Date = .now
 
   var elevatedCardBackground: Color {
-    visualStyle.isGlassAmbient
-      ? LearningTheme.surfaceCardFill(for: visualStyle)
-      : LearningTheme.glassCardFill(for: colorScheme)
+    LearningTheme.glassCardFill(for: visualStyle)
   }
 
   var body: some View {
@@ -30,12 +28,10 @@ struct UnifiedStudyTimeControlView: View {
       if studyTracker.isRunning {
         HStack(spacing: 7) {
           Circle()
-            .fill(studyTracker.isFocusPaused ? LearningTheme.amber : LearningTheme.accent)
+            .fill(studyTracker.isFocusPaused ? LearningTheme.amber : LearningTheme.pomodoroGreen)
             .frame(width: 7, height: 7)
 
-          Text(studyTracker.formattedElapsed)
-            .font(.subheadline.weight(.semibold).monospacedDigit())
-            .foregroundStyle(.primary)
+          FocusTimerElapsedText()
 
           Button {
             if studyTracker.isFocusPaused {
@@ -45,45 +41,51 @@ struct UnifiedStudyTimeControlView: View {
             }
           } label: {
             Image(systemName: studyTracker.isFocusPaused ? "play.fill" : "pause.fill")
-              .font(.system(size: 9.5, weight: .semibold))
-              .foregroundStyle(.primary)
+              .font(LearningFont.pt9p5Semibold)
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
               .frame(width: 20, height: 20)
-              .background(Color.primary.opacity(0.08), in: Circle())
+              .background(LearningTheme.controlSurfaceFill(for: visualStyle), in: Circle())
           }
-          .buttonStyle(.plain)
+          .buttonStyle(MarginPressButtonStyle(scale: 0.92))
 
           Button {
             _ = studyTracker.stopAndSaveFocusTimer()
           } label: {
             Text("Save")
               .font(.caption.weight(.medium))
-              .foregroundStyle(.white)
+              .foregroundStyle(LearningTheme.primaryCTAForeground(for: visualStyle))
               .padding(.horizontal, 8)
               .padding(.vertical, 3)
-              .background(LearningTheme.accent, in: Capsule())
+              .background(LearningTheme.primaryCTAFill(for: visualStyle), in: Capsule())
           }
-          .buttonStyle(.plain)
+          .buttonStyle(MarginPressButtonStyle(scale: 0.95))
 
           Button {
             studyTracker.discardFocusTimer()
           } label: {
             Image(systemName: "xmark")
-              .font(.system(size: 9.5, weight: .semibold))
-              .foregroundStyle(.secondary)
+              .font(LearningFont.pt9p5Semibold)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
-          .buttonStyle(.plain)
+          .buttonStyle(MarginPressButtonStyle(scale: 0.92))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4.5)
-        .background(LearningTheme.accent.opacity(0.11), in: Capsule())
+        .background(
+          LearningTheme.accentBadgeFill(for: visualStyle),
+          in: Capsule()
+        )
         .overlay(
           Capsule()
-            .strokeBorder(LearningTheme.accent.opacity(0.30), lineWidth: 0.75)
+            .strokeBorder(
+              LearningTheme.accentBadgeBorder(for: visualStyle),
+              lineWidth: LearningTheme.thinBorderWidth
+            )
         )
       } else {
         let isActiveNow = studyTracker.isAutoTrackingActive
         let dotColor: Color = {
-          if isActiveNow { return LearningTheme.accent }
+          if isActiveNow { return LearningTheme.pomodoroGreen }
           if studyTracker.isAutoPausedForIdle { return LearningTheme.amber }
           return .secondary.opacity(0.45)
         }()
@@ -99,27 +101,31 @@ struct UnifiedStudyTimeControlView: View {
 
             Text("Timer & Tracking")
               .font(.caption.weight(.semibold))
-              .foregroundStyle(.primary)
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
             Image(systemName: "chevron.down")
-              .font(.system(size: 8.5, weight: .semibold))
-              .foregroundStyle(.secondary)
+              .font(LearningFont.pt8p5Semibold)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
           .padding(.horizontal, 11)
           .padding(.vertical, 5.5)
           .background(
-            isActiveNow ? LearningTheme.accent.opacity(0.10) : elevatedCardBackground,
+            isActiveNow
+              ? LearningTheme.accentBadgeFill(for: visualStyle)
+              : LearningTheme.surfaceFill(for: visualStyle),
             in: Capsule()
           )
           .overlay(
             Capsule()
               .strokeBorder(
-                isActiveNow ? LearningTheme.accent.opacity(0.28) : LearningTheme.hairlineBorder,
-                lineWidth: 0.75
+                isActiveNow
+                  ? LearningTheme.accentBadgeBorder(for: visualStyle)
+                  : LearningTheme.hairline(for: visualStyle),
+                lineWidth: LearningTheme.thinBorderWidth
               )
           )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MarginPressButtonStyle(scale: 0.97))
         .popover(isPresented: $showTimePanelPopover, arrowEdge: .bottom) {
           unifiedTimePanelPopover
         }
@@ -139,16 +145,12 @@ struct UnifiedStudyTimeControlView: View {
         } label: {
           HStack(spacing: 5) {
             Image(systemName: "play.fill")
-              .font(.system(size: 10))
+              .font(LearningFont.pt10)
             Text("Start Focus Timer")
               .font(.caption.weight(.semibold))
           }
-          .foregroundStyle(.white)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 5.5)
-          .background(LearningTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: LearningTheme.itemCornerRadius))
 
         Spacer()
 
@@ -156,32 +158,48 @@ struct UnifiedStudyTimeControlView: View {
           .toggleStyle(.switch)
           .controlSize(.mini)
           .font(.caption)
+          .tint(LearningTheme.primaryAccent(for: visualStyle))
       }
 
-      Divider().opacity(0.55)
+      Rectangle()
+        .fill(LearningTheme.hairline(for: visualStyle))
+        .frame(height: 0.75)
 
       VStack(alignment: .leading, spacing: 8) {
         Text("Log Time Manually")
           .font(.caption.weight(.semibold))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
 
         HStack(spacing: 6) {
           ForEach([10, 15, 30, 60], id: \.self) { mins in
             let isSelected = manualLogMinutes == mins
             Button {
-              manualLogMinutes = mins
+              withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+                manualLogMinutes = mins
+              }
             } label: {
-              Text(String(format: "%@ m", String(describing: mins)))
+              Text(String(format: NSLocalizedString("%@ min", comment: ""), String(describing: mins)))
                 .font(.caption.weight(isSelected ? .semibold : .regular).monospacedDigit())
-                .foregroundStyle(isSelected ? .white : .primary)
+                .foregroundStyle(isSelected ? LearningTheme.sectionAccent(for: visualStyle) : .primary)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3.5)
                 .background(
-                  isSelected ? LearningTheme.slate : Color.primary.opacity(0.06),
+                  isSelected
+                    ? LearningTheme.accentBadgeFill(for: visualStyle)
+                    : LearningTheme.controlSurfaceFill(for: visualStyle),
                   in: Capsule()
                 )
+                .overlay(
+                  Capsule()
+                    .strokeBorder(
+                      isSelected
+                        ? LearningTheme.accentBadgeBorder(for: visualStyle)
+                        : LearningTheme.hairline(for: visualStyle),
+                      lineWidth: LearningTheme.thinBorderWidth
+                    )
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MarginPressButtonStyle(scale: 0.95))
           }
 
           Spacer()
@@ -203,20 +221,21 @@ struct UnifiedStudyTimeControlView: View {
 
           Spacer()
 
-          Button(String(format: "Add %@ minutes", String(describing: manualLogMinutes))) {
+          Button(String(format: NSLocalizedString("Add %@ minutes", comment: ""), String(describing: manualLogMinutes))) {
             studyTracker.logManualSession(minutes: manualLogMinutes, on: manualLogDate)
           }
-          .buttonStyle(.borderedProminent)
-          .controlSize(.small)
+          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.primaryAccent(for: visualStyle)))
         }
       }
 
-      Divider().opacity(0.55)
+      Rectangle()
+        .fill(LearningTheme.hairline(for: visualStyle))
+        .frame(height: 0.75)
 
       VStack(alignment: .leading, spacing: 6) {
         Text("Recent Activity")
           .font(.caption.weight(.semibold))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
 
         if recent.isEmpty {
           Text("No time records yet")
@@ -231,37 +250,42 @@ struct UnifiedStudyTimeControlView: View {
                 HStack(spacing: 8) {
                   Text(Self.sessionTimeFormatter.string(from: session.startedAt ?? session.date))
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
                     .frame(width: 72, alignment: .leading)
 
                   Text(StudySessionKind.parse(session.kind).displayName)
                     .font(.caption2)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
                     .lineLimit(1)
 
                   Spacer(minLength: 4)
 
                   Text(StatisticsDashboardView.formatDurationText(seconds: session.durationSeconds))
                     .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
                   Button {
-                    studyTracker.deleteSession(id: session.id)
+                    withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
+                      studyTracker.deleteSession(id: session.id)
+                    }
                   } label: {
                     Image(systemName: "trash")
-                      .font(.system(size: 10))
-                      .foregroundStyle(.secondary)
+                      .font(LearningFont.pt10)
+                      .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
                   }
-                  .buttonStyle(.plain)
+                  .buttonStyle(MarginPressButtonStyle(scale: 0.9))
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
-                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(
+                  LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.04),
+                  in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+                )
               }
             }
           }
           .frame(maxHeight: 150)
-          .scrollIndicators(.hidden)
+          .scrollIndicators(.never)
         }
       }
     }
@@ -270,3 +294,16 @@ struct UnifiedStudyTimeControlView: View {
   }
 }
 
+
+/// 专注计时数字隔离视图：只有该子视图观察 1Hz 的 elapsedSeconds，
+/// 暂停 / 保存 / 放弃按钮与统计看板其余部分不随每秒计时重算。
+private struct FocusTimerElapsedText: View {
+  @Environment(\.learningVisualStyle) private var visualStyle
+  @State private var studyTracker = StudyTimeTracker.shared
+
+  var body: some View {
+    Text(studyTracker.formattedElapsed)
+      .font(.subheadline.weight(.semibold).monospacedDigit())
+      .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+  }
+}

@@ -12,8 +12,20 @@ private struct LexiconBannerState: Hashable {
 /// 本地词库管理视图（方案 1 Arc 液态玻璃统一版）：统一顶栏 + 3 联玻璃概览条 + 液态玻璃分段卡片书。
 struct LexiconManagementView: View {
   var onStartWordbook: (() -> Void)? = nil
+  @Binding var focusedSourceId: UUID?
+  @Binding var focusRequest: Int
 
-  @Environment(\.colorScheme) var colorScheme
+  init(
+    onStartWordbook: (() -> Void)? = nil,
+    focusedSourceId: Binding<UUID?> = .constant(nil),
+    focusRequest: Binding<Int> = .constant(0)
+  ) {
+    self.onStartWordbook = onStartWordbook
+    self._focusedSourceId = focusedSourceId
+    self._focusRequest = focusRequest
+  }
+
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
 
   @State var repository = LearningRepository.shared
@@ -38,6 +50,8 @@ struct LexiconManagementView: View {
 
   @State var sources: [LexiconSource] = []
   @State var unmatchedVocabularyCount = 0
+  @State var highlightedSourceId: UUID?
+  @State var focusTask: Task<Void, Never>?
 
   var enabledSourcesCount: Int {
     sources.filter(\.isEnabled).count
@@ -54,6 +68,39 @@ struct LexiconManagementView: View {
   func reloadLexiconData() {
     sources = repository.lexiconSourceRepository.fetchLexiconSources()
     unmatchedVocabularyCount = repository.vocabularyRepository.countUnmatchedVocabulary()
+  }
+
+  func handleFocusRequest(proxy: ScrollViewProxy) {
+    guard focusRequest > 0, let targetId = focusedSourceId else { return }
+    if sources.isEmpty {
+      reloadLexiconData()
+    }
+    // 立即消费请求，避免离开再返回时重复定位或干扰常规导航。
+    focusRequest = 0
+    focusedSourceId = nil
+    guard sources.contains(where: { $0.id == targetId }) else { return }
+
+    focusTask?.cancel()
+    focusTask = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(40))
+      guard !Task.isCancelled else { return }
+      // 滚动定位不走布局动画事务，避免与切 tab 动画争抢主线程；仅高亮使用 selection 动画。
+      var scrollTransaction = Transaction()
+      scrollTransaction.animation = nil
+      withTransaction(scrollTransaction) {
+        proxy.scrollTo("installed-\(targetId.uuidString)", anchor: .center)
+      }
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+        highlightedSourceId = targetId
+      }
+      try? await Task.sleep(for: .seconds(1.6))
+      guard !Task.isCancelled else { return }
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+        if highlightedSourceId == targetId {
+          highlightedSourceId = nil
+        }
+      }
+    }
   }
 
   var uninstalledBuiltins: [BuiltinLexiconInfo] {
@@ -96,34 +143,61 @@ struct LexiconManagementView: View {
   ]
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 0) {
+      LearningPageHeader(
+        title: NSLocalizedString("Lexicon Management", comment: ""),
+        subtitle: String(
+          format: NSLocalizedString("%1$@ of %2$@ lexicons enabled · %3$@ indexed entries", comment: ""),
+          String(describing: enabledSourcesCount),
+          String(describing: sources.count),
+          String(describing: activeEntriesCount.formatted())
+        )
+      ) {
         lexiconActions
-        summaryStrip
-        feedbackBanners
-        bookshelfSection
       }
-      .padding(24)
-      .frame(maxWidth: .infinity, alignment: .leading)
+
+      ScrollViewReader { proxy in
+        ScrollView {
+          VStack(alignment: .leading, spacing: 18) {
+            summaryStrip
+            feedbackBanners
+            bookshelfSection
+          }
+          .padding(24)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.never)
+        .task(id: focusRequest) {
+          handleFocusRequest(proxy: proxy)
+        }
+      }
     }
-    .scrollIndicators(.hidden)
     .task(id: repository.lexiconVersion) {
       reloadLexiconData()
     }
+    .onDisappear {
+      focusTask?.cancel()
+      focusTask = nil
+      highlightedSourceId = nil
+    }
     .overlay {
       if isDropTargeted {
-        RoundedRectangle(cornerRadius: LearningTheme.bookCornerRadius, style: .continuous)
-          .strokeBorder(LearningTheme.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+        let dropShape = RoundedRectangle(cornerRadius: LearningTheme.bookCornerRadius, style: .continuous)
+        dropShape
+          .strokeBorder(
+            LearningTheme.accentBadgeBorder(for: visualStyle, isHovered: true),
+            style: StrokeStyle(lineWidth: 2, dash: [6, 4])
+          )
           .background(
-            LearningTheme.accent.opacity(0.06),
-            in: RoundedRectangle(cornerRadius: LearningTheme.bookCornerRadius, style: .continuous)
+            LearningTheme.accentBadgeFill(for: visualStyle, isHovered: true),
+            in: dropShape
           )
           .padding(12)
           .allowsHitTesting(false)
           .transition(.opacity)
       }
     }
-    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isDropTargeted)
+    .animation(LearningMotion.resolve(LearningMotion.drop, reduceMotion: reduceMotion), value: isDropTargeted)
     .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
       handleDroppedProviders(providers)
     }
@@ -151,7 +225,7 @@ struct LexiconManagementView: View {
         Text(
           isBuiltin
             ? NSLocalizedString("Uninstalling removes the local index entries but does not affect collected words. You can reinstall at any time.", comment: "")
-            : String(format: "This will delete “%@” and its %@ indexed entries. Definitions of collected words are not affected.", String(describing: target.name), String(describing: target.entryCount.formatted()))
+            : String(format: NSLocalizedString("This will delete “%@” and its %@ indexed entries. Definitions of collected words are not affected.", comment: ""), String(describing: target.name), String(describing: target.entryCount.formatted()))
         )
       }
     }
@@ -176,7 +250,7 @@ struct LexiconManagementView: View {
   var deleteDialogTitle: String {
     guard let target = sourcePendingDeletion else { return NSLocalizedString("Remove Lexicon", comment: "") }
     let isBuiltin = BuiltinLexiconCatalog.info(for: target.id) != nil
-    return isBuiltin ? String(format: "Uninstall built-in lexicon “%@”?", String(describing: target.name)) : String(format: "Delete lexicon “%@”?", String(describing: target.name))
+    return isBuiltin ? String(format: NSLocalizedString("Uninstall built-in lexicon “%@”?", comment: ""), String(describing: target.name)) : String(format: NSLocalizedString("Delete lexicon “%@”?", comment: ""), String(describing: target.name))
   }
 
   var lexiconActions: some View {
@@ -206,7 +280,6 @@ struct LexiconManagementView: View {
       .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: 10))
       .disabled(isImporting)
     }
-    .frame(maxWidth: .infinity, alignment: .trailing)
   }
 
   // MARK: - 2. 轻量状态概览条
@@ -219,7 +292,7 @@ struct LexiconManagementView: View {
         value: "\(enabledSourcesCount) / \(sources.count)",
         subtitle: sources.isEmpty
           ? NSLocalizedString("No lexicon installed", comment: "")
-          : (disabledCount > 0 ? String(format: "%@ disabled", String(describing: disabledCount)) : NSLocalizedString("All enabled", comment: "")),
+          : (disabledCount > 0 ? String(format: NSLocalizedString("%@ disabled", comment: ""), String(describing: disabledCount)) : NSLocalizedString("All enabled", comment: "")),
         icon: "books.vertical.fill",
         tint: enabledSourcesCount > 0 ? LearningTheme.softBlue : .secondary
       )
@@ -228,7 +301,7 @@ struct LexiconManagementView: View {
         title: NSLocalizedString("Active Indexed Entries", comment: ""),
         value: activeEntriesCount.formatted(),
         subtitle: totalEntriesCount > activeEntriesCount
-          ? String(format: "%@ entries installed in total", String(describing: totalEntriesCount.formatted()))
+          ? String(format: NSLocalizedString("%@ entries installed in total", comment: ""), String(describing: totalEntriesCount.formatted()))
           : NSLocalizedString("Offline lookup ready", comment: ""),
         icon: "text.magnifyingglass",
         tint: activeEntriesCount > 0 ? LearningTheme.indigo : .secondary
@@ -239,15 +312,15 @@ struct LexiconManagementView: View {
           HStack(spacing: 6) {
             Image(systemName: unmatchedVocabularyCount > 0 ? "exclamationmark.circle.fill" : "checkmark.seal.fill")
               .font(.caption)
-              .foregroundStyle(unmatchedVocabularyCount > 0 ? LearningTheme.amber : LearningTheme.accent)
+              .foregroundStyle(unmatchedVocabularyCount > 0 ? LearningTheme.warningOrange : LearningTheme.primaryAccent(for: visualStyle))
             Text("Unmatched New Words")
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
           Text("\(unmatchedVocabularyCount)")
             .font(LearningFont.metricLarge)
             .monospacedDigit()
-            .foregroundStyle(unmatchedVocabularyCount > 0 ? LearningTheme.amber : .primary)
+            .foregroundStyle(unmatchedVocabularyCount > 0 ? LearningTheme.warningOrange : LearningTheme.primaryText(for: visualStyle))
           Text(unmatchedVocabularyCount > 0 ? "Enable a lexicon to fill in definitions" : "All matched")
             .font(.caption2)
             .foregroundStyle(.tertiary)
@@ -260,7 +333,7 @@ struct LexiconManagementView: View {
           Button("Fill In Now") {
             rematchAllUnmatched()
           }
-          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.amber))
+          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.warningOrange))
           .disabled(isRematching || isImporting)
         }
       }
@@ -269,7 +342,7 @@ struct LexiconManagementView: View {
       .overlay(
         RoundedRectangle(cornerRadius: LearningTheme.cardCornerRadius, style: .continuous)
           .strokeBorder(
-            unmatchedVocabularyCount > 0 ? LearningTheme.amber.opacity(0.32) : Color.clear,
+            unmatchedVocabularyCount > 0 ? LearningTheme.warningOrange.opacity(0.32) : Color.clear,
             lineWidth: LearningTheme.hairlineWidth
           )
       )
@@ -290,7 +363,7 @@ struct LexiconManagementView: View {
           .foregroundStyle(tint)
         Text(title)
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .lineLimit(1)
       }
       Text(value)
@@ -316,15 +389,15 @@ struct LexiconManagementView: View {
             .foregroundStyle(LearningTheme.softBlue)
           VStack(alignment: .leading, spacing: 5) {
             HStack {
-              Text(String(format: "Indexing “%@”…", String(describing: importingFileName ?? "Lexicon File")))
+              Text(String(format: NSLocalizedString("Indexing “%@”…", comment: ""), String(describing: importingFileName ?? NSLocalizedString("Lexicon File", comment: ""))))
                 .font(.callout.weight(.medium))
               Spacer()
-              Text(String(format: "Imported %@ entries", String(describing: (importProgress?.importedEntries ?? 0).formatted())))
+              Text(String(format: NSLocalizedString("Imported %@ entries", comment: ""), String(describing: (importProgress?.importedEntries ?? 0).formatted())))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             }
             if let fraction = importProgress?.estimatedFraction {
-              HairlineProgressBar(progress: fraction, tint: LearningTheme.accent, height: 4)
+              HairlineProgressBar(progress: fraction, tint: LearningTheme.primaryAccent(for: visualStyle), height: 4)
             } else {
               ProgressView()
                 .controlSize(.small)
@@ -336,12 +409,12 @@ struct LexiconManagementView: View {
           .buttonStyle(LearningGlassPillButtonStyle())
         }
         .arcGlassCard(cornerRadius: LearningTheme.cardCornerRadius, padding: 12)
-        .transition(.opacity.combined(with: .scale(scale: 0.985)))
+        .transition(LearningMotion.scaleFadeTransition(scale: 0.985, reduceMotion: reduceMotion))
       }
 
       if let statusBanner {
         LearningBanner(kind: .success, message: statusBanner) {
-          withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+          withAnimation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion)) {
             self.statusBanner = nil
           }
         }
@@ -349,14 +422,14 @@ struct LexiconManagementView: View {
 
       if let errorBanner {
         LearningBanner(kind: .error, message: errorBanner) {
-          withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+          withAnimation(LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion)) {
             self.errorBanner = nil
           }
         }
       }
     }
     .animation(
-      LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion),
+      LearningMotion.resolve(LearningMotion.reveal, reduceMotion: reduceMotion),
       value: LexiconBannerState(importing: isImporting, status: statusBanner, error: errorBanner)
     )
   }
@@ -384,12 +457,12 @@ struct LexiconManagementView: View {
             },
             onStartWordbook: onStartWordbook,
             onMovePrevious: {
-              withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+              withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
                 repository.lexiconSourceRepository.moveLexiconPriority(source, delta: -1)
               }
             },
             onMoveNext: {
-              withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+              withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
                 repository.lexiconSourceRepository.moveLexiconPriority(source, delta: 1)
               }
             },
@@ -402,6 +475,19 @@ struct LexiconManagementView: View {
               }
             }
           )
+          .overlay {
+            if highlightedSourceId == source.id {
+              let highlightShape = RoundedRectangle(cornerRadius: LearningTheme.bookCornerRadius, style: .continuous)
+              let accent = LearningTheme.primaryAccent(for: visualStyle)
+              highlightShape
+                .fill(accent.opacity(0.08))
+                .overlay(
+                  highlightShape.strokeBorder(accent.opacity(0.78), lineWidth: 1.5)
+                )
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+          }
           .modifier(
             LexiconCardDragModifier(
               id: source.id,
@@ -411,6 +497,7 @@ struct LexiconManagementView: View {
               reorderInstalledCard(draggedId: draggedId, targetId: source.id)
             }
           )
+          .id("installed-\(source.id.uuidString)")
         case .uninstalled(let info):
           UninstalledBuiltinBookCard(
             info: info,
@@ -429,6 +516,7 @@ struct LexiconManagementView: View {
               reorderUninstalledCard(draggedId: draggedId, targetId: info.id)
             }
           )
+          .id("uninstalled-\(info.id.uuidString)")
         }
       }
     }
@@ -441,7 +529,7 @@ struct LexiconManagementView: View {
           let toIndex = sources.firstIndex(where: { $0.id == targetId }) else {
       return
     }
-    withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.drop, reduceMotion: reduceMotion)) {
       sources.move(
         fromOffsets: IndexSet(integer: fromIndex),
         toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex
@@ -457,7 +545,7 @@ struct LexiconManagementView: View {
           let toIndex = orderedIds.firstIndex(of: targetId.uuidString) else {
       return
     }
-    withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.drop, reduceMotion: reduceMotion)) {
       orderedIds.move(
         fromOffsets: IndexSet(integer: fromIndex),
         toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex

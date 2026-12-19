@@ -24,6 +24,7 @@ struct ExtractWordsFromPhraseSheet: View {
   let onCompleted: (UUID?, Bool) -> Void
 
   @Environment(\.dismiss) var dismiss
+  @Environment(\.learningVisualStyle) var visualStyle
   @State var apiKeyStore = DeepSeekAPIKeyStore.shared
   @State var repository = LearningRepository.shared
   @State var speech = SpeechSynthesizerService.shared
@@ -38,14 +39,19 @@ struct ExtractWordsFromPhraseSheet: View {
   }
 
   var body: some View {
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+
     VStack(alignment: .leading, spacing: 14) {
       HStack(alignment: .firstTextBaseline) {
         VStack(alignment: .leading, spacing: 3) {
           Text("Extract Words from Phrase")
             .font(.headline)
+            .foregroundStyle(primaryText)
           Text(vocabulary.displayWord)
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(secondaryText)
             .lineLimit(2)
         }
         Spacer()
@@ -53,6 +59,7 @@ struct ExtractWordsFromPhraseSheet: View {
           speech.stop()
           dismiss()
         }
+        .buttonStyle(LearningGlassPillButtonStyle())
         .keyboardShortcut(.cancelAction)
       }
 
@@ -63,7 +70,7 @@ struct ExtractWordsFromPhraseSheet: View {
               .controlSize(.small)
             Text("Splitting and matching against local lexicons…")
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if candidates.isEmpty {
@@ -81,15 +88,16 @@ struct ExtractWordsFromPhraseSheet: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                   Text(item.displayWord)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(primaryText)
                   if item.displayWord.lowercased() != item.surfaceWord.lowercased() {
                     Text("(\(item.surfaceWord))")
                       .font(.caption2)
-                      .foregroundStyle(.tertiary)
+                      .foregroundStyle(secondaryText.opacity(0.75))
                   }
                   if let phonetic = item.matchResult?.entry.phonetic, !phonetic.isEmpty {
                     Text("/\(phonetic)/")
                       .font(.caption2)
-                      .foregroundStyle(.secondary)
+                      .foregroundStyle(secondaryText)
                   }
                   if let sourceName = item.matchResult?.sourceName {
                     SubtleTagPill(sourceName, tint: LearningTheme.accent)
@@ -102,12 +110,12 @@ struct ExtractWordsFromPhraseSheet: View {
                 if let meaning = item.matchResult?.entry.meaning?.trimmingCharacters(in: .whitespacesAndNewlines), !meaning.isEmpty {
                   Text(meaning.replacingOccurrences(of: "\\n", with: " ").replacingOccurrences(of: "\n", with: " "))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                     .lineLimit(2)
                 } else {
                   Text("No Local Lexicon Match")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(secondaryText.opacity(0.75))
                 }
               }
               .contentShape(Rectangle())
@@ -125,9 +133,9 @@ struct ExtractWordsFromPhraseSheet: View {
               } label: {
                 Image(systemName: isPlaying ? "stop.fill" : "speaker.wave.1")
                   .font(.caption)
-                  .foregroundStyle(isPlaying ? Color.accentColor : .secondary)
+                  .foregroundStyle(isPlaying ? accent : secondaryText)
               }
-              .buttonStyle(.plain)
+              .buttonStyle(MarginPressButtonStyle())
               .accessibilityLabel("Preview Pronunciation")
             }
             .padding(.vertical, 4)
@@ -141,22 +149,20 @@ struct ExtractWordsFromPhraseSheet: View {
         Toggle("Delete Original Phrase After Collecting", isOn: $deleteOriginalAfterExtract)
           .toggleStyle(.checkbox)
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(secondaryText)
 
         Spacer()
 
         Button("Select All") {
           selectedIds = Set(candidates.map(\.id))
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
+        .buttonStyle(LearningGlassPillButtonStyle())
         .disabled(candidates.isEmpty || selectedIds.count == candidates.count)
 
         Button(String(format: "Collect Selected (%@)", String(describing: selectedCount))) {
           commitExtraction()
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.small)
+        .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: LearningTheme.itemCornerRadius))
         .disabled(selectedCount == 0)
       }
     }

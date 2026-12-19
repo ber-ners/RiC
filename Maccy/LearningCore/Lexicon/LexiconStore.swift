@@ -107,6 +107,30 @@ public actor LexiconStore {
     try Self.configureAndMigrate(db: raw)
   }
 
+  /// 只读打开已存在的词库数据库：不创建文件、不迁移 schema、不写 WAL。
+  public init(readOnlyDatabaseURL databaseURL: URL) throws {
+    self.databaseURL = databaseURL
+    var raw: OpaquePointer?
+    let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX
+    if sqlite3_open_v2(databaseURL.path, &raw, flags, nil) != SQLITE_OK {
+      let message = raw.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "Unknown error"
+      if let raw { sqlite3_close(raw) }
+      throw LexiconStoreError.cannotOpenDatabase(message)
+    }
+    guard let raw else {
+      throw LexiconStoreError.cannotOpenDatabase("Null SQLite handle")
+    }
+    self.handle = SQLiteHandle(raw)
+    try Self.configureForReadOnly(db: raw)
+  }
+
+  private static func configureForReadOnly(db: OpaquePointer) throws {
+    try executeStatic(db: db, sql: "PRAGMA busy_timeout = 5000;")
+    try executeStatic(db: db, sql: "PRAGMA cache_size = -2048;")
+    try executeStatic(db: db, sql: "PRAGMA temp_store = FILE;")
+    try executeStatic(db: db, sql: "PRAGMA mmap_size = 0;")
+  }
+
   /// 内存数据库初始化（供单元测试使用）。
   public init(inMemory: Bool = true) throws {
     self.databaseURL = URL(fileURLWithPath: ":memory:")
@@ -539,8 +563,14 @@ public actor LexiconStore {
   }
 
   /// 实时检索（支持精确匹配优先 + 走 B-tree 索引的范围前缀匹配 + lemma 匹配），供菜单栏与主窗口查词栏使用。
-  public func search(prefixOrExact query: String, enabledSourceIds: [UUID], limit: Int = 20) throws -> [LexiconEntry] {
+  public func search(
+    prefixOrExact query: String,
+    enabledSourceIds: [UUID],
+    limit: Int = 20,
+    offset: Int = 0
+  ) throws -> [LexiconEntry] {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let safeOffset = max(offset, 0)
     guard !trimmed.isEmpty, !enabledSourceIds.isEmpty, limit > 0 else { return [] }
 
     let upperBound = Self.prefixUpperBound(for: trimmed)
@@ -565,8 +595,9 @@ public actor LexiconStore {
         ELSE 2
       END,
       LENGTH(normalized_word) ASC,
-      normalized_word ASC
-    LIMIT ?;
+      normalized_word ASC,
+      id ASC
+    LIMIT ? OFFSET ?;
     """
 
     let stmt = try prepareStatement(sql)
@@ -586,7 +617,9 @@ public actor LexiconStore {
     bindText(stmt, index: bindIndex, value: trimmed); bindIndex += 1
     bindText(stmt, index: bindIndex, value: trimmed); bindIndex += 1
     bindText(stmt, index: bindIndex, value: trimmed); bindIndex += 1
-    sqlite3_bind_int(stmt, bindIndex, Int32(limit))
+    sqlite3_bind_int64(stmt, bindIndex, sqlite3_int64(min(limit, Int(Int32.max))))
+    bindIndex += 1
+    sqlite3_bind_int64(stmt, bindIndex, sqlite3_int64(safeOffset))
 
     var results: [LexiconEntry] = []
     while sqlite3_step(stmt) == SQLITE_ROW {
@@ -595,6 +628,49 @@ public actor LexiconStore {
       }
     }
     return results
+  }
+
+  /// 统计与 `search(prefixOrExact:enabledSourceIds:limit:offset:)` 相同匹配集合的总条目数。
+  public func searchCount(
+    prefixOrExact query: String,
+    enabledSourceIds: [UUID]
+  ) throws -> Int {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    guard !trimmed.isEmpty, !enabledSourceIds.isEmpty else { return 0 }
+
+    let upperBound = Self.prefixUpperBound(for: trimmed)
+    let placeholders = Array(repeating: "?", count: enabledSourceIds.count).joined(separator: ", ")
+    let sql = """
+    SELECT COUNT(*) FROM (
+      SELECT id, normalized_word, lemma
+      FROM lexicon_entries
+      WHERE source_id IN (\(placeholders))
+        AND normalized_word >= ? AND normalized_word < ?
+      UNION
+      SELECT id, normalized_word, lemma
+      FROM lexicon_entries
+      WHERE source_id IN (\(placeholders))
+        AND lemma = ?
+    );
+    """
+    let stmt = try prepareStatement(sql)
+    defer { sqlite3_finalize(stmt) }
+
+    var bindIndex: Int32 = 1
+    for id in enabledSourceIds {
+      bindText(stmt, index: bindIndex, value: id.uuidString)
+      bindIndex += 1
+    }
+    bindText(stmt, index: bindIndex, value: trimmed); bindIndex += 1
+    bindText(stmt, index: bindIndex, value: upperBound); bindIndex += 1
+    for id in enabledSourceIds {
+      bindText(stmt, index: bindIndex, value: id.uuidString)
+      bindIndex += 1
+    }
+    bindText(stmt, index: bindIndex, value: trimmed)
+
+    guard sqlite3_step(stmt) == SQLITE_ROW else { return 0 }
+    return Int(sqlite3_column_int64(stmt, 0))
   }
 
   /// 计算字典序前缀上界，使 SQLite 范围查询 `>= prefix AND < upperBound` 稳定命中 B-tree 索引。
@@ -662,19 +738,29 @@ public actor LexiconStore {
   public func fetchEntries(ids: [Int64]) throws -> [LexiconEntry] {
     let uniqueIDs = Array(Set(ids))
     guard !uniqueIDs.isEmpty else { return [] }
-    let placeholders = Array(repeating: "?", count: uniqueIDs.count).joined(separator: ", ")
-    let sql = """
-    SELECT id, source_id, word, normalized_word, lemma, phonetic, pos, meaning, tags, example
-    FROM lexicon_entries WHERE id IN (\(placeholders));
-    """
-    let stmt = try prepareStatement(sql)
-    defer { sqlite3_finalize(stmt) }
-    for (index, id) in uniqueIDs.enumerated() {
-      sqlite3_bind_int64(stmt, Int32(index + 1), id)
-    }
     var results: [LexiconEntry] = []
-    while sqlite3_step(stmt) == SQLITE_ROW {
-      if let entry = readEntry(stmt) { results.append(entry) }
+    var seen = Set<Int64>()
+    // SQLite 默认最多 999 个绑定参数，分批保证大 id 列表不会执行失败。
+    // 各批的 id 互不相交，再用 seen 兜底，保持「每个 id 只返回一条」的语义。
+    let idChunkSize = 500
+    for idChunk in uniqueIDs.chunked(into: idChunkSize) {
+      // 用内层作用域让每批的 defer 在本次迭代结束时即 finalize，避免语句累积到函数返回。
+      do {
+        let placeholders = Array(repeating: "?", count: idChunk.count).joined(separator: ", ")
+        let sql = """
+        SELECT id, source_id, word, normalized_word, lemma, phonetic, pos, meaning, tags, example
+        FROM lexicon_entries WHERE id IN (\(placeholders));
+        """
+        let stmt = try prepareStatement(sql)
+        defer { sqlite3_finalize(stmt) }
+        for (index, id) in idChunk.enumerated() {
+          sqlite3_bind_int64(stmt, Int32(index + 1), id)
+        }
+        while sqlite3_step(stmt) == SQLITE_ROW {
+          guard let entry = readEntry(stmt), seen.insert(entry.id).inserted else { continue }
+          results.append(entry)
+        }
+      }
     }
     return results
   }
@@ -696,8 +782,8 @@ public actor LexiconStore {
     defer { sqlite3_finalize(stmt) }
 
     bindText(stmt, index: 1, value: sourceId.uuidString)
-    sqlite3_bind_int(stmt, 2, Int32(limit))
-    sqlite3_bind_int(stmt, 3, Int32(max(0, offset)))
+    sqlite3_bind_int64(stmt, 2, sqlite3_int64(limit))
+    sqlite3_bind_int64(stmt, 3, sqlite3_int64(max(0, offset)))
 
     var results: [LexiconEntry] = []
     while sqlite3_step(stmt) == SQLITE_ROW {

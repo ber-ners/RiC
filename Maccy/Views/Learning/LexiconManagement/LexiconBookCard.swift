@@ -5,9 +5,8 @@ import UniformTypeIdentifiers
 // MARK: - 液态玻璃分段卡片书主题
 
 struct SplitBookTheme {
-  // 书卡的设计基准尺寸：列宽变化时整卡等比缩放，保持 204:210 的比例。
-  static let cardDesignWidth: CGFloat = 204
-  static let cardDesignHeight: CGFloat = 210
+  // 书封区域固定宽高比，卡片其余部分随网格列宽自适应排布，不做整卡缩放。
+  static let coverAspectRatio: CGFloat = 204.0 / 112.0
 
   let top: Color
   let bottom: Color
@@ -31,7 +30,7 @@ struct SplitBookTheme {
     }
   }
 
-  static func theme(for sourceId: UUID, builtinSlug: String?, colorScheme: ColorScheme) -> SplitBookTheme {
+  static func theme(for sourceId: UUID, builtinSlug: String?, visualStyle: LearningVisualStyle) -> SplitBookTheme {
     switch builtinSlug {
     case "cet4":
       return SplitBookTheme(
@@ -45,15 +44,15 @@ struct SplitBookTheme {
       )
     case "ky":
       return SplitBookTheme(
-        top: LearningTheme.amber.opacity(0.86),
+        top: LearningTheme.warningOrange.opacity(0.86),
         bottom: Color(red: 0.68, green: 0.34, blue: 0.22).opacity(0.92)
       )
     case "ielts":
       return SplitBookTheme(
-        top: LearningTheme.accent.opacity(0.82),
-        bottom: colorScheme == .dark
-          ? LearningTheme.darkAccent.opacity(0.55)
-          : Color(red: 0.16, green: 0.50, blue: 0.42).opacity(0.92)
+        top: LearningTheme.primaryAccent(for: visualStyle).opacity(0.82),
+        bottom: LearningTheme.prefersLightBackdropText(for: visualStyle)
+          ? LearningTheme.deepJade.opacity(0.92)
+          : LearningTheme.darkAccent.opacity(0.55)
       )
     case "toefl":
       return SplitBookTheme(
@@ -107,7 +106,7 @@ struct SplitBookTheme {
           bottom: LearningTheme.indigo.opacity(0.96)
         ),
         SplitBookTheme(
-          top: LearningTheme.amber.opacity(0.82),
+          top: LearningTheme.warningOrange.opacity(0.82),
           bottom: LearningTheme.coral.opacity(0.85)
         ),
         SplitBookTheme(
@@ -116,7 +115,7 @@ struct SplitBookTheme {
         ),
         SplitBookTheme(
           top: LearningTheme.softBlue.opacity(0.78),
-          bottom: LearningTheme.accent.opacity(0.82)
+          bottom: LearningTheme.primaryAccent(for: visualStyle).opacity(0.82)
         )
       ]
       let idx = abs(sourceId.uuidString.hashValue) % presets.count
@@ -144,12 +143,12 @@ struct LexiconBookCard: View {
   let onRequestDelete: () -> Void
   let onUpdateBuiltin: () -> Void
 
-  @Environment(\.colorScheme) var colorScheme
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var isHovered = false
 
   var theme: SplitBookTheme {
-    SplitBookTheme.theme(for: source.id, builtinSlug: builtinInfo?.slug, colorScheme: colorScheme)
+    SplitBookTheme.theme(for: source.id, builtinSlug: builtinInfo?.slug, visualStyle: visualStyle)
   }
 
   var headerWatermark: String {
@@ -175,14 +174,8 @@ struct LexiconBookCard: View {
   }
 
   var body: some View {
-    GeometryReader { proxy in
-      let scale = proxy.size.width / SplitBookTheme.cardDesignWidth
-      cardContent
-        .frame(width: SplitBookTheme.cardDesignWidth, height: SplitBookTheme.cardDesignHeight)
-        .scaleEffect(scale, anchor: .topLeading)
-    }
-    .aspectRatio(SplitBookTheme.cardDesignWidth / SplitBookTheme.cardDesignHeight, contentMode: .fit)
-    .frame(maxWidth: .infinity)
+    cardContent
+      .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var cardContent: some View {
@@ -209,7 +202,7 @@ struct LexiconBookCard: View {
 
         // 裁切大字水印
         Text(headerWatermark)
-          .font(.system(size: 76, weight: .bold, design: .rounded))
+          .font(LearningFont.pt76BoldRounded)
           .foregroundStyle(.white.opacity(0.22))
           .lineLimit(1)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -225,7 +218,7 @@ struct LexiconBookCard: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2.5)
-                .background(LearningTheme.accent.opacity(0.9), in: Capsule())
+                .background(LearningTheme.primaryAccent(for: visualStyle).opacity(0.9), in: Capsule())
             } else {
               Text("#\(index + 1)")
                 .font(.caption2.weight(.semibold).monospacedDigit())
@@ -242,7 +235,7 @@ struct LexiconBookCard: View {
                 if totalCount > 1 {
                   Button(action: onMovePrevious) {
                     Image(systemName: "chevron.left")
-                      .font(.system(size: 10, weight: .semibold))
+                      .font(LearningFont.pt10Semibold)
                       .foregroundStyle(.white)
                       .frame(width: 20, height: 20)
                   }
@@ -253,7 +246,7 @@ struct LexiconBookCard: View {
 
                   Button(action: onMoveNext) {
                     Image(systemName: "chevron.right")
-                      .font(.system(size: 10, weight: .semibold))
+                      .font(LearningFont.pt10Semibold)
                       .foregroundStyle(.white)
                       .frame(width: 20, height: 20)
                   }
@@ -265,7 +258,7 @@ struct LexiconBookCard: View {
 
                 Button(role: .destructive, action: onRequestDelete) {
                   Image(systemName: "trash")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(LearningFont.pt10Semibold)
                     .foregroundStyle(.white)
                     .frame(width: 20, height: 20)
                 }
@@ -284,30 +277,30 @@ struct LexiconBookCard: View {
           Spacer()
         }
       }
-      .frame(height: 112)
+      .aspectRatio(SplitBookTheme.coverAspectRatio, contentMode: .fit)
       .clipped()
       .saturation(source.isEnabled || isDailyWordbook ? 1.0 : 0.15)
       .opacity(source.isEnabled || isDailyWordbook ? 1.0 : 0.72)
 
       // 下半部分：液态磨砂卡片区（标题 + 词数 + 内嵌开关）
-      VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 10) {
         VStack(alignment: .leading, spacing: 2) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(primaryTitle)
               .font(LearningFont.metricMedium)
-              .foregroundStyle(source.isEnabled || isDailyWordbook ? .primary : .secondary)
+              .foregroundStyle(source.isEnabled || isDailyWordbook ? LearningTheme.primaryText(for: visualStyle) : LearningTheme.secondaryText(for: visualStyle))
               .lineLimit(1)
             Spacer(minLength: 0)
             Text(source.entryCount.formatted())
               .font(.caption2.monospacedDigit())
-              .foregroundStyle(.secondary)
-              .accessibilityLabel(String(format: "%@ entries", String(describing: source.entryCount.formatted())))
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+              .accessibilityLabel(String(format: NSLocalizedString("%@ entries", comment: ""), String(describing: source.entryCount.formatted())))
           }
 
           if let secondarySubtitle {
             Text(secondarySubtitle)
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               .lineLimit(1)
           }
 
@@ -319,12 +312,10 @@ struct LexiconBookCard: View {
           }
         }
 
-        Spacer(minLength: 10)
-
         HStack(alignment: .center, spacing: 6) {
           if isDailyWordbook, let onStartWordbook {
             Button("Start Learning", action: onStartWordbook)
-              .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.accent))
+              .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.primaryAccent(for: visualStyle)))
           } else if !isDailyWordbook {
             Button("Set as Wordbook", action: onSetDailyWordbook)
               .buttonStyle(LearningGlassPillButtonStyle())
@@ -349,7 +340,7 @@ struct LexiconBookCard: View {
           .labelsHidden()
           .toggleStyle(.switch)
           .controlSize(.mini)
-          .tint(LearningTheme.accent)
+          .tint(LearningTheme.primaryAccent(for: visualStyle))
           .disabled(isBusy)
           .accessibilityLabel("Used for word lookup and definition matching")
           .help("Used for word lookup and definition matching")
@@ -357,14 +348,18 @@ struct LexiconBookCard: View {
       }
       .padding(.horizontal, 14)
       .padding(.vertical, 12)
-      .frame(height: 98, alignment: .leading)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background {
-        // 书架是 LazyVGrid：每张卡用实时 material 会在悬停/重排时逐帧离屏采样背景。
+        // 书架是 LazyVGrid：使用 Margin 静态表面，hover 仅叠加极轻嵌套提亮，避免实时材质采样。
         ZStack {
-          Rectangle().fill(Color.white.opacity(colorScheme == .dark ? 0.10 : 0.18))
-          Rectangle().fill(LearningTheme.glassCardFill(for: colorScheme))
+          Rectangle().fill(LearningTheme.surfaceCardFill(for: visualStyle))
+          Rectangle().fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.045 : 0))
         }
+      }
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(LearningTheme.hairline(for: visualStyle))
+          .frame(height: 0.75)
       }
     }
     .clipShape(splitBookCardShape)
@@ -372,20 +367,18 @@ struct LexiconBookCard: View {
       splitBookCardShape
         .strokeBorder(
           isDailyWordbook
-            ? AnyShapeStyle(LearningTheme.accent.opacity(0.65))
-            : AnyShapeStyle(LearningTheme.specularRimGradient(for: colorScheme, isHovered: isHovered)),
+            ? AnyShapeStyle(LearningTheme.primaryAccent(for: visualStyle).opacity(isHovered ? 0.78 : 0.6))
+            : AnyShapeStyle(LearningTheme.cardRimGradient(for: visualStyle, isHovered: isHovered)),
           lineWidth: isDailyWordbook ? 1.2 : LearningTheme.hairlineWidth
         )
     )
-    // 固定投影参数：hover 只改描边与位移，避免动画期间重绘阴影离屏缓存。
     .shadow(
-      color: LearningTheme.cardShadowColor(for: colorScheme),
-      radius: 6,
+      color: LearningTheme.cardShadowColor(for: visualStyle, isHovered: isHovered),
+      radius: isHovered ? 8 : 6,
       x: 0,
-      y: 2
+      y: isHovered ? 3 : 2
     )
-    .offset(y: isHovered ? -2 : 0)
-    .animation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion), value: isHovered)
+    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
     .onHover { hovering in
       isHovered = hovering
     }

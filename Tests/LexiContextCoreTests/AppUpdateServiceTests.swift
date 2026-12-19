@@ -30,7 +30,7 @@ struct AppUpdateServiceTests {
     {
       "tag_name": "v0.3.0",
       "body": "## 新增\\n- 应用内更新检查",
-      "html_url": "https://github.com/ber-ners/LexiContext/releases/tag/v0.3.0",
+      "html_url": "https://github.com/ber-ners/RiC/releases/tag/v0.3.0",
       "published_at": "2026-11-20T08:00:00Z",
       "assets": [
         {
@@ -109,6 +109,40 @@ struct AppUpdateServiceTests {
     )
   }
 
+  @Test func streamingFileVerificationMatchesInMemoryDigest() throws {
+    let payload = Data("RiC installer payload for streaming verification".utf8)
+    let expected = ChecksumVerifier.sha256Hex(payload)
+    let tempURL = FileManager.default.temporaryDirectory
+      .appendingPathComponent("RiCStreamingChecksum-\(UUID().uuidString).zip")
+    defer { try? FileManager.default.removeItem(at: tempURL) }
+    try payload.write(to: tempURL)
+
+    #expect(try ChecksumVerifier.sha256HexOfFile(at: tempURL) == expected)
+    #expect(try ChecksumVerifier.verifyFile(at: tempURL, matches: expected.uppercased()))
+    #expect(try ChecksumVerifier.verifyFile(at: tempURL, matches: expected) == true)
+    #expect(try ChecksumVerifier.verifyFile(at: tempURL, matches: String(repeating: "0", count: 64)) == false)
+    // 非法摘要串不读文件也应返回 false。
+    #expect(try ChecksumVerifier.verifyFile(at: tempURL, matches: "abc") == false)
+  }
+
+  @Test func streamingFileVerificationHandlesMultipleChunks() throws {
+    // 2.5 MB 超过 1 MB 分块大小，确保 sha256HexOfFile 走多轮增量读取而非一次性读完。
+    let chunk = Data((0..<65_536).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ 7) })
+    var payload = Data(capacity: 2_500_000)
+    for _ in 0..<38 { payload.append(chunk) }
+    payload.append(chunk.prefix(2_500_000 - 38 * 65_536))
+    #expect(payload.count == 2_500_000)
+
+    let expected = ChecksumVerifier.sha256Hex(payload)
+    let tempURL = FileManager.default.temporaryDirectory
+      .appendingPathComponent("RiCMultiChunkChecksum-\(UUID().uuidString).zip")
+    defer { try? FileManager.default.removeItem(at: tempURL) }
+    try payload.write(to: tempURL)
+
+    #expect(try ChecksumVerifier.sha256HexOfFile(at: tempURL) == expected)
+    #expect(try ChecksumVerifier.verifyFile(at: tempURL, matches: expected))
+  }
+
   @Test func strictVersionTagRejectsURLInjection() {
     #expect(UpdateTrustResolver.isSafeVersionTag("v0.3.0"))
     #expect(UpdateTrustResolver.isSafeVersionTag("1.2"))
@@ -142,8 +176,8 @@ struct AppUpdateServiceTests {
     #expect(trust.canAutoInstall)
     #expect(trust.sha256 == "0dce29d2b7b8145e3cef456d70a8539f500b4a50dfd7a7389e2b6a4532e0e8be")
     #expect(trust.assetName == "RiC-v0.3.0.zip")
-    #expect(trust.downloadURL?.absoluteString == "https://github.com/ber-ners/LexiContext/releases/download/v0.3.0/RiC-v0.3.0.zip")
-    #expect(trust.pageURL.absoluteString == "https://github.com/ber-ners/LexiContext/releases/tag/v0.3.0")
+    #expect(trust.downloadURL?.absoluteString == "https://github.com/ber-ners/RiC/releases/download/v0.3.0/RiC-v0.3.0.zip")
+    #expect(trust.pageURL.absoluteString == "https://github.com/ber-ners/RiC/releases/tag/v0.3.0")
   }
 
   /// 使用线上真实发布的 tag / 资产名 / digest 作为回归夹具，防止发布命名漂移。
@@ -162,7 +196,7 @@ struct AppUpdateServiceTests {
     let trust = try #require(UpdateTrustResolver.resolve(release: release))
     #expect(trust.canAutoInstall)
     #expect(trust.assetName == "RiC-v0.2.2.zip")
-    #expect(trust.downloadURL?.absoluteString == "https://github.com/ber-ners/LexiContext/releases/download/v0.2.2/RiC-v0.2.2.zip")
+    #expect(trust.downloadURL?.absoluteString == "https://github.com/ber-ners/RiC/releases/download/v0.2.2/RiC-v0.2.2.zip")
   }
 
   @Test func missingDigestIsNotifyOnly() throws {
@@ -185,6 +219,18 @@ struct AppUpdateServiceTests {
     #expect(UpdateTrustResolver.resolve(release: release) == nil)
   }
 
+  @Test func downloadSizeBoundsAreEnforced() {
+    let maxBytes: Int64 = 256 * 1024 * 1024
+    #expect(!AppUpdateService.isValidDownloadSize(0, maxBytes: maxBytes))
+    #expect(!AppUpdateService.isValidDownloadSize(50_000, maxBytes: maxBytes))
+    #expect(AppUpdateService.isValidDownloadSize(50_001, maxBytes: maxBytes))
+    #expect(AppUpdateService.isValidDownloadSize(maxBytes, maxBytes: maxBytes))
+    #expect(!AppUpdateService.isValidDownloadSize(maxBytes + 1, maxBytes: maxBytes))
+    // 自定义上限同样生效
+    #expect(AppUpdateService.isValidDownloadSize(60_000, maxBytes: 60_000))
+    #expect(!AppUpdateService.isValidDownloadSize(60_001, maxBytes: 60_000))
+  }
+
   @Test func rateLimitErrorHasClearMessage() {
     let error = AppUpdateError.rateLimited(resetDate: nil)
     #expect(error.localizedDescription.contains("403"))
@@ -196,7 +242,7 @@ struct AppUpdateServiceTests {
 
     校验方法：下载后与 `SHA256SUMS.txt` 放在同一目录，运行 `shasum -a 256 -c SHA256SUMS.txt`。
 
-    **Full Changelog**: https://github.com/ber-ners/LexiContext/commits/v0.2.2
+    **Full Changelog**: https://github.com/ber-ners/RiC/commits/v0.2.2
     """
     let notes = ReleaseNotesFormatter.plainText(from: raw)
     #expect(notes == "RiC v0.2.2 自动构建产物。\n\n校验方法：下载后与 SHA256SUMS.txt 放在同一目录，运行 shasum -a 256 -c SHA256SUMS.txt。")

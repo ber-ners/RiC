@@ -178,10 +178,16 @@ nonisolated public struct DeepSeekEnrichmentConfiguration: Sendable, Equatable {
 
     guard let url = URL(string: endpointString),
           let scheme = url.scheme?.lowercased(),
-          scheme == "http" || scheme == "https",
           let host = url.host, !host.isEmpty else {
       return nil
     }
+    // https 用于任何主机；明文 http 仅允许本地开发地址，避免远程明文传输 API key。
+    if scheme == "https" {
+      return url
+    }
+    guard scheme == "http" else { return nil }
+    let localHosts = ["localhost", "127.0.0.1", "::1"]
+    guard localHosts.contains(host.lowercased()) else { return nil }
     return url
   }
 }

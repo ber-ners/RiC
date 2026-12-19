@@ -6,9 +6,57 @@ nonisolated extension CapturePolicyMode: Defaults.Serializable {}
 nonisolated extension CustomRegexFilterRule: Defaults.Serializable {}
 nonisolated extension DailyWordbookPlanSnapshot: Defaults.Serializable {}
 nonisolated extension LearningVisualStyle: Defaults.Serializable {}
+nonisolated extension LearningWindowSurface: Defaults.Serializable {}
+nonisolated extension LearningGlassMaterial: Defaults.Serializable {}
 nonisolated extension ReviewIntensity: Defaults.Serializable {}
 nonisolated extension WordSelectionPriority: Defaults.Serializable {}
 nonisolated extension WordbookSelectionMode: Defaults.Serializable {}
+nonisolated extension SpeechAccent: Defaults.Serializable {}
+
+/// 主窗口侧栏底部固定卡片的可自定义内容（仅本地界面偏好；可多选，按本枚举顺序堆叠展示）。
+nonisolated enum SidebarBottomWidget: String, CaseIterable, Identifiable, Codable, Sendable,
+  Defaults.PreferRawRepresentable {
+  case dailyStudyGoal = "dailyStudyGoal"
+  case streak = "streak"
+  case reviewSummary = "reviewSummary"
+  case currentWordbook = "currentWordbook"
+
+  var id: String { rawValue }
+
+  var displayName: String {
+    switch self {
+    case .dailyStudyGoal: return NSLocalizedString("Today's Goal", comment: "")
+    case .streak: return NSLocalizedString("Study Streak", comment: "")
+    case .reviewSummary: return NSLocalizedString("Today's To-Do", comment: "")
+    case .currentWordbook: return NSLocalizedString("Current Wordbook", comment: "")
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .dailyStudyGoal: return "target"
+    case .streak: return "flame"
+    case .reviewSummary: return "checklist"
+    case .currentWordbook: return "book.closed"
+    }
+  }
+
+  /// 去重并按固定展示顺序规范化多选列表。
+  static func normalized(_ widgets: [SidebarBottomWidget]) -> [SidebarBottomWidget] {
+    let selected = Set(widgets)
+    return allCases.filter { selected.contains($0) }
+  }
+
+  /// 兼容旧版单选键 `sidebarBottomWidget`：将其迁移为多选数组；`hidden` 对应不显示任何卡片。
+  static func migratedSelection(fromLegacyRawValue raw: String?) -> [SidebarBottomWidget] {
+    guard let raw else { return [.dailyStudyGoal] }
+    if raw == "hidden" { return [] }
+    guard let widget = SidebarBottomWidget(rawValue: raw) else { return [.dailyStudyGoal] }
+    return [widget]
+  }
+}
+
+nonisolated extension SidebarBottomWidget: Defaults.Serializable {}
 
 /// 自动检查更新的频率。默认关闭，保持「不主动联网」的隐私承诺。
 nonisolated enum AppUpdateCheckFrequency: String, CaseIterable {
@@ -24,10 +72,16 @@ nonisolated extension Defaults.Keys {
 #if DEBUG
   static let testingSuiteName = "\(Bundle.main.bundleIdentifier ?? "com.lexicontext.app").uitests"
 
+  /// 当前偏好持久化域名称，供判断键是否真实保存过时使用。
+  nonisolated static let preferencesSuiteName: String = AppDelegate.isTesting
+    ? testingSuiteName
+    : (Bundle.main.bundleIdentifier ?? "com.lexicontext.app")
+
   nonisolated(unsafe) private static let preferencesSuite: UserDefaults = AppDelegate.isTesting
     ? (UserDefaults(suiteName: testingSuiteName) ?? .standard)
     : .standard
 #else
+  nonisolated static let preferencesSuiteName: String = Bundle.main.bundleIdentifier ?? "com.lexicontext.app"
   nonisolated(unsafe) private static let preferencesSuite: UserDefaults = .standard
 #endif
 
@@ -74,7 +128,41 @@ nonisolated extension Defaults.Keys {
   static let captureSoundEnabled = Key<Bool>("captureSoundEnabled", default: false, suite: preferencesSuite)
   static let showInStatusBar = Key<Bool>("showInStatusBar", default: true, suite: preferencesSuite)
   static let isMainSidebarVisible = Key<Bool>("isMainSidebarVisible", default: true, suite: preferencesSuite)
+  /// 侧栏底部固定卡片内容（可多选）；仅本地界面偏好，切换后主窗口立即生效。
+  static let sidebarBottomWidgets = Key<[SidebarBottomWidget]>(
+    "sidebarBottomWidgets",
+    default: [.dailyStudyGoal],
+    suite: preferencesSuite
+  )
+  /// 将旧版单选 `sidebarBottomWidget` 键迁移为 `sidebarBottomWidgets` 数组键（仅本机 UserDefaults）。
+  nonisolated static func migrateLegacySidebarBottomWidgetIfNeeded() {
+    // 新键通过 `Defaults.Key` 注册了默认值，`object(forKey:)` 会返回注册域值；
+    // 这里必须检查持久化域，确保只在用户从未真实写入新键时迁移一次。
+    let persistent = preferencesSuite.persistentDomain(forName: preferencesSuiteName)
+    guard persistent?["sidebarBottomWidgets"] == nil,
+          let legacy = persistent?["sidebarBottomWidget"] as? String else { return }
+    let migrated = SidebarBottomWidget.migratedSelection(fromLegacyRawValue: legacy)
+    preferencesSuite.set(migrated.map(\.rawValue), forKey: "sidebarBottomWidgets")
+    preferencesSuite.removeObject(forKey: "sidebarBottomWidget")
+  }
   static let learningVisualStyle = Key<LearningVisualStyle>("learningVisualStyle", default: .darkPink, suite: preferencesSuite)
+  static let learningWindowSurface = Key<LearningWindowSurface>("learningWindowSurface", default: .glass, suite: preferencesSuite)
+  static let learningBackgroundBlur = Key<Double>("learningBackgroundBlur", default: 0.80, suite: preferencesSuite)
+  static let learningGlassUsesLightAppearance = Key<Bool>("learningGlassUsesLightAppearance", default: false, suite: preferencesSuite)
+  static let learningBackgroundOpacity = Key<Double>("learningBackgroundOpacity", default: 0.35, suite: preferencesSuite)
+  /// 玻璃模式背景不透明度（0...1），语义与 Margin 的「背景不透明度」一致。
+  /// 未设置时沿用 `learningBackgroundOpacity`，避免老用户升级后背景突变。
+  nonisolated static let learningBackgroundTintOpacityStorageKey = "learningBackgroundTintOpacity"
+  static let learningBackgroundTintOpacity = Key<Double>(
+    learningBackgroundTintOpacityStorageKey,
+    default: 0.95,
+    suite: preferencesSuite
+  )
+  static let learningBackgroundTintHex = Key<String>("learningBackgroundTintHex", default: "#1E2124", suite: preferencesSuite)
+  static let learningGlassMaterial = Key<LearningGlassMaterial>("learningGlassMaterial", default: .frosted, suite: preferencesSuite)
+  static let learningBackgroundCustomTintEnabled = Key<Bool>("learningBackgroundCustomTintEnabled", default: false, suite: preferencesSuite)
+  static let learningAccentHex = Key<String>("learningAccentHex", default: "#49A3B0", suite: preferencesSuite)
+  static let learningCustomAccentEnabled = Key<Bool>("learningCustomAccentEnabled", default: false, suite: preferencesSuite)
 
   // MARK: - 学习来源、计划与选词优先级
   static let learningSourceCapturedEnabled = Key<Bool>("learningSourceCapturedEnabled", default: true, suite: preferencesSuite)
@@ -99,6 +187,8 @@ nonisolated extension Defaults.Keys {
   static let autoTrackInAppStudyTime = Key<Bool>("autoTrackInAppStudyTime", default: true, suite: preferencesSuite)
   static let autoStudyIdleThresholdSeconds = Key<Int>("autoStudyIdleThresholdSeconds", default: 90, suite: preferencesSuite)
   static let autoSpeakOnReviewCard = Key<Bool>("autoSpeakOnReviewCard", default: false, suite: preferencesSuite)
+  static let speechAccent = Key<SpeechAccent>("speechAccent", default: .us, suite: preferencesSuite)
+  static let speechVoiceIdentifier = Key<String?>("speechVoiceIdentifier", default: nil, suite: preferencesSuite)
   static let lastBackupDate = Key<Date?>("lastBackupDate", default: nil, suite: preferencesSuite)
 
   // MARK: - 释义与 DeepSeek AI 配置
@@ -122,7 +212,7 @@ nonisolated extension Defaults.Keys {
 
 /// 设置系统 V2 幂等迁移器：无损兼容旧版 `ignoredApps` 白名单与 `ignoreRegexp` 字符串列表。
 enum SettingsMigrationV2 {
-  static let currentVersion = 2
+  static let currentVersion = 3
 
   @MainActor
   static func migrateIfNeeded() {
@@ -147,6 +237,9 @@ enum SettingsMigrationV2 {
 
     // 3. 规范化选词优先级，确保四项完整
     Defaults[.wordSelectionPriorities] = WordSelectionPriority.normalized(Defaults[.wordSelectionPriorities])
+
+    // 4. 将旧版单选侧栏底部组件偏好迁移为多选数组（保留用户已选卡片）
+    Defaults.Keys.migrateLegacySidebarBottomWidgetIfNeeded()
 
     Defaults[.settingsSchemaVersion] = currentVersion
   }

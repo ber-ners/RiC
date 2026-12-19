@@ -186,6 +186,25 @@ struct LexiconTests {
     #expect(pragmas["wal_autocheckpoint"] != nil)
   }
 
+  @Test("按 id 批量查询跨越 SQLite 绑定参数上限")
+  func fetchEntriesByIDsChunksLargeIDLists() async throws {
+    let store = try LexiconStore(inMemory: true)
+    let sourceID = UUID()
+    let entries = (0..<1_200).map { index in
+      LexiconEntry(sourceId: sourceID, word: "id\(index)", normalizedWord: "id\(index)")
+    }
+    try await store.insertBatch(entries)
+    let expectedIDs = try await store.fetchEntries(forSourceId: sourceID).map(\.id)
+    #expect(expectedIDs.count == 1_200)
+    #expect(Set(expectedIDs).count == 1_200)
+
+    // 传入 1200 个 id，超过 SQLite 默认 999 绑定参数上限；内部按 500 分批查询。
+    let fetched = try await store.fetchEntries(ids: expectedIDs)
+    #expect(fetched.count == expectedIDs.count)
+    #expect(Set(fetched.map(\.id)) == Set(expectedIDs), "All requested ids should be returned exactly once")
+    #expect(fetched.count == Set(fetched.map(\.id)).count, "Returned ids should be unique")
+  }
+
   @Test("批量查词保留 tier 优先与词库优先级")
   func batchedMatchingPreservesTierAndSourcePriority() async throws {
     let store = try LexiconStore(inMemory: true)

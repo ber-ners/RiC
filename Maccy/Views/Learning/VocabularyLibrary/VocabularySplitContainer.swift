@@ -9,10 +9,15 @@ import Translation
 // MARK: - Draggable Split Column Container & Divider
 
 struct VocabularySplitContainer<Left: View, Right: View>: View {
-  @ViewBuilder let left: () -> Left
-  @ViewBuilder let right: () -> Right
+  let left: Left
+  let right: Right
 
   @State var listColumnWidth: CGFloat = 330
+
+  init(@ViewBuilder left: () -> Left, @ViewBuilder right: () -> Right) {
+    self.left = left()
+    self.right = right()
+  }
 
   var body: some View {
     GeometryReader { proxy in
@@ -20,7 +25,7 @@ struct VocabularySplitContainer<Left: View, Right: View>: View {
       let clampedListWidth = min(max(listColumnWidth, 265), maxAllowedListWidth)
 
       HStack(spacing: 0) {
-        left()
+        left
           .frame(width: clampedListWidth)
           .frame(maxHeight: .infinity)
 
@@ -31,7 +36,7 @@ struct VocabularySplitContainer<Left: View, Right: View>: View {
           defaultWidth: 330
         )
 
-        right()
+        right
           .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
       }
     }
@@ -45,23 +50,28 @@ struct SplitColumnDivider: View {
   let defaultWidth: CGFloat
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var dragStartWidth: CGFloat?
   @State var isHovering: Bool = false
 
   private var dividerColor: Color {
-    if isHovering || dragStartWidth != nil {
-      return LearningTheme.sectionAccent(for: visualStyle).opacity(0.65)
+    if dragStartWidth != nil {
+      return LearningTheme.sectionAccent(for: visualStyle).opacity(0.38)
     }
-    return visualStyle.isGlassAmbient ? .clear : LearningTheme.columnSeparatorColor(for: visualStyle)
+    if isHovering {
+      return LearningTheme.sectionAccent(for: visualStyle).opacity(0.20)
+    }
+    // 非悬停/拖拽时仅保留 0.5pt 画布细线分结构，悬停/拖拽时略微强调。
+    return LearningTheme.columnSeparatorColor(for: visualStyle)
   }
 
   var body: some View {
     ZStack {
       Rectangle()
         .fill(dividerColor)
-        .frame(width: 1)
+        .frame(width: (isHovering || dragStartWidth != nil) ? 1 : 0.5)
+        .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovering)
+        .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: dragStartWidth != nil)
     }
     .frame(width: 7)
     .contentShape(Rectangle())
@@ -88,14 +98,20 @@ struct SplitColumnDivider: View {
             dragStartWidth = base
           }
           let proposed = base + value.translation.width
-          width = min(max(proposed, minWidth), maxWidth)
+          let clamped = min(max(proposed, minWidth), maxWidth)
+          guard clamped != width else { return }
+          var transaction = Transaction()
+          transaction.animation = nil
+          withTransaction(transaction) {
+            width = clamped
+          }
         }
         .onEnded { _ in
           dragStartWidth = nil
         }
     )
     .onTapGesture(count: 2) {
-      withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+      withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
         width = min(max(defaultWidth, minWidth), maxWidth)
       }
     }

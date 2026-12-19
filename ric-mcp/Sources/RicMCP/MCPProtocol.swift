@@ -22,9 +22,8 @@ struct MCPProtocolHandler {
     }
 
     // Notifications (notably notifications/initialized) never receive a response.
-    guard !isNotification else { return [] }
-
-    let id = rawID!
+    // rawID may be nil/NSNull (notification) or a concrete NSNumber/String (request).
+    guard !isNotification, let id = rawID else { return [] }
     let params = request["params"] as? [String: Any]
 
     do {
@@ -32,8 +31,14 @@ struct MCPProtocolHandler {
       switch method {
       case "initialize":
         let requestedVersion = params?["protocolVersion"] as? String
+        let version: String
+        if let requestedVersion, !requestedVersion.isEmpty {
+          version = requestedVersion
+        } else {
+          version = protocolVersion
+        }
         result = [
-          "protocolVersion": requestedVersion?.isEmpty == false ? requestedVersion! : protocolVersion,
+          "protocolVersion": version,
           "capabilities": ["tools": ["listChanged": false]],
           "serverInfo": ["name": "ric-mcp", "version": "1.0.0"]
         ]

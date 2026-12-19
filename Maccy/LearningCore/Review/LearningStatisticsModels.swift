@@ -121,7 +121,7 @@ nonisolated public struct HeatmapPeriodSummary: Sendable, Equatable {
 
 // MARK: - Streaks & Focus
 
-nonisolated public struct StreakAndFocusMetrics: Sendable, Equatable {
+nonisolated public struct StreakAndFocusMetrics: Sendable, Equatable, Encodable {
   public let currentStreakDays: Int
   public let isActiveToday: Bool
   public let longestStreakDays: Int
@@ -190,7 +190,7 @@ nonisolated public struct DailyLearningMetric: Sendable, Identifiable, Equatable
 
 // MARK: - Upcoming 14-Day Due Forecast
 
-nonisolated public struct UpcomingDueMetric: Sendable, Identifiable, Equatable {
+nonisolated public struct UpcomingDueMetric: Sendable, Identifiable, Equatable, Encodable {
   public let date: Date
   public let newCount: Int
   public let reviewCount: Int
@@ -205,7 +205,7 @@ nonisolated public struct UpcomingDueMetric: Sendable, Identifiable, Equatable {
   }
 }
 
-nonisolated public struct UpcomingDueForecast: Sendable, Equatable {
+nonisolated public struct UpcomingDueForecast: Sendable, Equatable, Encodable {
   public let overdueCount: Int
   public let days: [UpcomingDueMetric]
 
@@ -217,7 +217,7 @@ nonisolated public struct UpcomingDueForecast: Sendable, Equatable {
 
 // MARK: - FSRS Memory Health & Ratings
 
-nonisolated public struct MemoryHealthMetrics: Sendable, Equatable {
+nonisolated public struct MemoryHealthMetrics: Sendable, Equatable, Encodable {
   public let newCount: Int
   public let learningCount: Int
   public let reviewingCount: Int
@@ -253,7 +253,7 @@ nonisolated public struct MemoryHealthMetrics: Sendable, Equatable {
 
 // MARK: - Source Apps & Lexicon Tags
 
-nonisolated public struct NamedCountInsight: Sendable, Identifiable, Equatable {
+nonisolated public struct NamedCountInsight: Sendable, Identifiable, Equatable, Encodable {
   public let name: String
   public let count: Int
   public let ratio: Double
@@ -274,7 +274,7 @@ nonisolated public struct NamedCountInsight: Sendable, Identifiable, Equatable {
   }
 }
 
-nonisolated public struct SourceAndTagInsights: Sendable, Equatable {
+nonisolated public struct SourceAndTagInsights: Sendable, Equatable, Encodable {
   public let topSourceApps: [NamedCountInsight]
   public let fullSentenceCaptureRate: Double
   public let topLexiconTags: [NamedCountInsight]

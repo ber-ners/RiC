@@ -1,4 +1,3 @@
-import Defaults
 import Foundation
 import SwiftData
 
@@ -9,6 +8,8 @@ final class LexiconSourceRepository {
   private let lexiconStore: LexiconStore
   private let save: () -> Bool
   private let saveSilently: () -> Void
+  private let onLexiconSourceRemoved: (UUID) -> Void
+  private let onLexiconSourceReindexed: (UUID) -> Void
 
   /// 同一 source 的删除与重建串行化，避免两条路径各自守卫导致交错提交。
   private final class SourceOperationTail {
@@ -42,12 +43,16 @@ final class LexiconSourceRepository {
     context: ModelContext,
     lexiconStore: LexiconStore,
     save: @escaping () -> Bool,
-    saveSilently: @escaping () -> Void
+    saveSilently: @escaping () -> Void,
+    onLexiconSourceRemoved: @escaping (UUID) -> Void = { _ in },
+    onLexiconSourceReindexed: @escaping (UUID) -> Void = { _ in }
   ) {
     self.context = context
     self.lexiconStore = lexiconStore
     self.save = save
     self.saveSilently = saveSilently
+    self.onLexiconSourceRemoved = onLexiconSourceRemoved
+    self.onLexiconSourceReindexed = onLexiconSourceReindexed
   }
 
   func fetchLexiconSources() -> [LexiconSource] {
@@ -139,13 +144,43 @@ final class LexiconSourceRepository {
 
       try await store.deleteEntries(forSourceId: backupId)
       try await store.completeLexiconTransition(sourceId: sourceId)
-      if Defaults[.activeWordbookId] == sourceId.uuidString {
-        Defaults[.activeWordbookId] = nil
-        Defaults[.cachedDailyWordbookPlan] = nil
-      }
+      self.onLexiconSourceRemoved(sourceId)
       // Leave compaction to SQLite maintenance. A VACUUM immediately after every
       // deletion would block other actor requests against large dictionaries.
     }
+  }
+
+  /// 导入本地词库文件并注册元数据；失败时清理本次 staging 生成的词条。
+  func importLexiconFile(
+    at url: URL,
+    name: String? = nil,
+    formatOverride: LexiconFormat? = nil,
+    columnMapping: LexiconColumnMapping? = nil,
+    onProgress: (@Sendable (LexiconImportProgress) -> Void)? = nil
+  ) async throws -> (source: LexiconSource, summary: LexiconImportSummary) {
+    let importer = LexiconImporter(store: lexiconStore, batchSize: 5_000)
+    let summary = try await importer.importFile(
+      at: url,
+      formatOverride: formatOverride,
+      columnMapping: columnMapping,
+      onProgress: onProgress
+    )
+    let resolvedName: String
+    if let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmedName.isEmpty {
+      resolvedName = trimmedName
+    } else {
+      resolvedName = url.deletingPathExtension().lastPathComponent
+    }
+    guard let source = registerLexiconSource(
+      id: summary.sourceId,
+      name: resolvedName,
+      format: summary.detectedFormat,
+      entryCount: summary.importedCount
+    ) else {
+      try? await lexiconStore.deleteEntries(forSourceId: summary.sourceId)
+      throw CocoaError(.fileWriteUnknown)
+    }
+    return (source, summary)
   }
 
   func installedBuiltinLexiconSource(_ info: BuiltinLexiconInfo) -> LexiconSource? {
@@ -254,9 +289,7 @@ final class LexiconSourceRepository {
       existing.entryCount = summary.importedCount
       existing.importedAt = committedImportedAt
       existing.isEnabled = true
-      if Defaults[.activeWordbookId] == info.id.uuidString {
-        Defaults[.cachedDailyWordbookPlan] = nil
-      }
+      self.onLexiconSourceReindexed(info.id)
       guard save() else { throw CocoaError(.fileWriteUnknown) }
     } catch {
       context.rollback()

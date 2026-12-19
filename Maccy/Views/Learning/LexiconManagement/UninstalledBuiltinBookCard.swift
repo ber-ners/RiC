@@ -10,7 +10,7 @@ struct UninstalledBuiltinBookCard: View {
   let isDisabled: Bool
   let onInstall: () -> Void
 
-  @Environment(\.colorScheme) var colorScheme
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var isHovered = false
 
@@ -26,24 +26,18 @@ struct UninstalledBuiltinBookCard: View {
   }
 
   var body: some View {
-    GeometryReader { proxy in
-      let scale = proxy.size.width / SplitBookTheme.cardDesignWidth
-      cardContent
-        .frame(width: SplitBookTheme.cardDesignWidth, height: SplitBookTheme.cardDesignHeight)
-        .scaleEffect(scale, anchor: .topLeading)
-    }
-    .aspectRatio(SplitBookTheme.cardDesignWidth / SplitBookTheme.cardDesignHeight, contentMode: .fit)
-    .frame(maxWidth: .infinity)
+    cardContent
+      .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var cardContent: some View {
     VStack(spacing: 0) {
       ZStack {
-        Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.04)
+        LearningTheme.nestedSurfaceFill(for: visualStyle)
 
         Text(headerWatermark)
-          .font(.system(size: 76, weight: .bold, design: .rounded))
-          .foregroundStyle(Color.primary.opacity(0.06))
+          .font(LearningFont.pt76BoldRounded)
+          .foregroundStyle(LearningTheme.hairline(for: visualStyle))
           .lineLimit(1)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
           .offset(x: 6, y: 18)
@@ -52,24 +46,24 @@ struct UninstalledBuiltinBookCard: View {
           HStack {
             Text("Not Installed")
               .font(.caption2.weight(.medium))
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               .padding(.horizontal, 7)
               .padding(.vertical, 2.5)
-              .background(LearningTheme.glassControlFill(for: colorScheme), in: Capsule())
+              .background(LearningTheme.controlSurfaceFill(for: visualStyle), in: Capsule())
             Spacer()
           }
           .padding(10)
           Spacer()
         }
       }
-      .frame(height: 112)
+      .aspectRatio(SplitBookTheme.coverAspectRatio, contentMode: .fit)
       .clipped()
 
-      VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 10) {
         VStack(alignment: .leading, spacing: 2) {
           Text(info.shortBadge)
             .font(LearningFont.metricMedium)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .lineLimit(1)
           Text(secondarySubtitle)
             .font(.caption)
@@ -77,10 +71,8 @@ struct UninstalledBuiltinBookCard: View {
             .lineLimit(1)
         }
 
-        Spacer(minLength: 10)
-
         HStack(alignment: .center) {
-          Text(String(format: "About %@ words", String(describing: info.approximateWordCount.formatted())))
+          Text(String(format: NSLocalizedString("About %@ words", comment: ""), String(describing: info.approximateWordCount.formatted())))
             .font(.caption.monospacedDigit())
             .foregroundStyle(.tertiary)
           Spacer()
@@ -90,40 +82,51 @@ struct UninstalledBuiltinBookCard: View {
           } else {
             Button(action: onInstall) {
               Image(systemName: "arrow.down.circle")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(LearningTheme.accent)
+                .font(LearningFont.pt16Medium)
+                .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
                 .frame(width: 26, height: 26)
                 .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .disabled(isDisabled)
-            .help(String(format: "Install “%@”", String(describing: info.shortBadge)))
-            .accessibilityLabel(String(format: "Install “%@”", String(describing: info.shortBadge)))
+            .help(String(format: NSLocalizedString("Install “%@”", comment: ""), String(describing: info.shortBadge)))
+            .accessibilityLabel(String(format: NSLocalizedString("Install “%@”", comment: ""), String(describing: info.shortBadge)))
           }
         }
       }
       .padding(.horizontal, 14)
       .padding(.vertical, 12)
-      .frame(height: 98, alignment: .leading)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background {
-        // 与已安装书卡一致：静态磨砂近似，避免网格滚动时的实时材质采样。
+        // 与已安装书卡一致：Margin 静态表面，避免网格滚动时的实时材质采样。
         ZStack {
-          Rectangle().fill(Color.white.opacity(colorScheme == .dark ? 0.08 : 0.15))
-          Rectangle().fill(LearningTheme.glassCardFill(for: colorScheme).opacity(0.75))
+          Rectangle().fill(LearningTheme.surfaceCardFill(for: visualStyle))
+          Rectangle().fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.045 : 0))
         }
+      }
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(LearningTheme.hairline(for: visualStyle))
+          .frame(height: 0.75)
       }
     }
     .clipShape(splitBookCardShape)
     .overlay(
       splitBookCardShape
         .strokeBorder(
-          isHovered ? LearningTheme.accent.opacity(0.55) : Color.primary.opacity(0.14),
+          isHovered
+            ? LearningTheme.accentBadgeBorder(for: visualStyle, isHovered: true)
+            : LearningTheme.hairline(for: visualStyle),
           style: StrokeStyle(lineWidth: LearningTheme.hairlineWidth, dash: [5, 4])
         )
     )
-    .offset(y: isHovered ? -2 : 0)
-    .animation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion), value: isHovered)
+    .shadow(
+      color: LearningTheme.cardShadowColor(for: visualStyle, isHovered: isHovered),
+      radius: isHovered ? 8 : 6,
+      x: 0,
+      y: isHovered ? 3 : 2
+    )
+    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
     .onHover { hovering in
       isHovered = hovering
     }

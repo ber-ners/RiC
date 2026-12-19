@@ -1,17 +1,74 @@
 import AppKit
-import ObjectiveC.runtime
+import Defaults
 import SwiftUI
 
+/// 统一内容页头：左侧大标题 + 副标题，右侧操作区。
+/// 对齐 Margin 的内容页观感（大字号标题 + 固定不随滚动的表头），
+/// 侧栏、设置页等已有独立标题结构的页面不强制使用。
+struct LearningPageHeader<Trailing: View>: View {
+  let title: String
+  var subtitle: String? = nil
+  @ViewBuilder let trailing: Trailing
+
+  @Environment(\.learningVisualStyle) private var visualStyle
+
+  init(
+    title: String,
+    subtitle: String? = nil,
+    @ViewBuilder trailing: () -> Trailing
+  ) {
+    self.title = title
+    self.subtitle = subtitle
+    self.trailing = trailing()
+  }
+
+  var body: some View {
+    HStack(alignment: .center, spacing: 16) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title)
+          .font(LearningFont.pageTitle)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+        if let subtitle {
+          Text(subtitle)
+            .font(LearningFont.pt12p5Medium)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+            .lineLimit(1)
+        }
+      }
+      Spacer(minLength: 12)
+      trailing
+    }
+    .padding(.horizontal, 24)
+    .padding(.top, 18)
+    .padding(.bottom, 14)
+  }
+}
+
+extension LearningPageHeader where Trailing == EmptyView {
+  init(title: String, subtitle: String? = nil) {
+    self.title = title
+    self.subtitle = subtitle
+    self.trailing = EmptyView()
+  }
+}
+
 struct LearningGlassPillButtonStyle: ButtonStyle {
-  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.learningVisualStyle) private var visualStyle
+  @Default(.learningWindowSurface) private var windowSurface
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var tint: Color? = nil
+  /// 指定统一最小高度（如菜单栏底栏 30pt 等高按钮）；为空时沿用胶囊内边距。
+  var fixedHeight: CGFloat? = nil
+  var horizontalPadding: CGFloat = 11
 
   func makeBody(configuration: Configuration) -> some View {
     LearningGlassPillButtonBody(
       configuration: configuration,
       tint: tint,
-      colorScheme: colorScheme,
+      fixedHeight: fixedHeight,
+      horizontalPadding: horizontalPadding,
+      visualStyle: visualStyle,
+      windowSurface: windowSurface,
       reduceMotion: reduceMotion
     )
   }
@@ -20,59 +77,64 @@ struct LearningGlassPillButtonStyle: ButtonStyle {
 private struct LearningGlassPillButtonBody: View {
   let configuration: ButtonStyle.Configuration
   let tint: Color?
-  let colorScheme: ColorScheme
+  let fixedHeight: CGFloat?
+  let horizontalPadding: CGFloat
+  let visualStyle: LearningVisualStyle
+  let windowSurface: LearningWindowSurface
   let reduceMotion: Bool
   @State private var isHovered = false
 
   var body: some View {
     configuration.label
       .font(.caption.weight(.medium))
-      .foregroundStyle(tint ?? .primary)
-      .padding(.horizontal, 11)
-      .padding(.vertical, 5.5)
+      .foregroundStyle(tint ?? LearningTheme.primaryText(for: visualStyle))
+      .frame(minHeight: fixedHeight)
+      .padding(.horizontal, horizontalPadding)
+      .padding(.vertical, fixedHeight == nil ? 5.5 : 0)
       .background {
-        Capsule()
-          .fill(
-            tint.map { $0.opacity(isHovered ? 0.18 : 0.11) }
-              ?? LearningTheme.glassControlFill(for: colorScheme, isHovered: isHovered)
-          )
+        if tint == nil, windowSurface == .glass {
+          Capsule()
+            .strokeBorder(LearningTheme.cardRimColor(for: visualStyle), lineWidth: LearningTheme.hairlineWidth)
+        } else {
+          Capsule()
+            .fill(
+              tint.map { $0.opacity(isHovered ? 0.18 : 0.11) }
+                ?? LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isHovered)
+            )
+        }
       }
       .overlay(
         Capsule()
           .strokeBorder(
-            tint.map { $0.opacity(isHovered ? 0.36 : 0.24) }
-              ?? Color.clear,
+            tint.map { $0.opacity(isHovered ? 0.22 : 0.14) }
+              ?? LearningTheme.controlSurfaceBorder(for: visualStyle),
             lineWidth: LearningTheme.thinBorderWidth
           )
       )
-      .overlay {
-        if tint == nil {
-          Capsule()
-            .strokeBorder(
-              LearningTheme.specularRimGradient(for: colorScheme, isHovered: isHovered),
-              lineWidth: LearningTheme.thinBorderWidth
-            )
-        }
-      }
-      .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-      .opacity(configuration.isPressed ? 0.88 : 1.0)
+      .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1.0)
+      .opacity(configuration.isPressed ? 0.9 : 1.0)
       .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
-      .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: configuration.isPressed)
+      .animation(LearningMotion.resolve(LearningMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
       .onHover { isHovered = $0 }
   }
 }
 
-/// 全站统一主行动 CTA 按钮（浅色深青 / 深色粉色，自带悬停提亮与按压缩放）。
+/// 全站统一主行动 CTA 按钮（浅色深青 / 深色 teal，自带悬停提亮与按压缩放）。
 struct LearningPrimaryCTAButtonStyle: ButtonStyle {
-  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.learningVisualStyle) private var visualStyle
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var cornerRadius: CGFloat = 10
+  /// 指定统一最小高度（如菜单栏底栏 30pt 等高按钮）；为空时沿用 CTA 内边距。
+  var fixedHeight: CGFloat? = nil
+  var horizontalPadding: CGFloat = 16
 
   func makeBody(configuration: Configuration) -> some View {
     LearningPrimaryCTAButtonBody(
       configuration: configuration,
       cornerRadius: cornerRadius,
-      colorScheme: colorScheme,
+      fixedHeight: fixedHeight,
+      horizontalPadding: horizontalPadding,
+      visualStyle: visualStyle,
       reduceMotion: reduceMotion
     )
   }
@@ -81,42 +143,45 @@ struct LearningPrimaryCTAButtonStyle: ButtonStyle {
 private struct LearningPrimaryCTAButtonBody: View {
   let configuration: ButtonStyle.Configuration
   let cornerRadius: CGFloat
-  let colorScheme: ColorScheme
+  let fixedHeight: CGFloat?
+  let horizontalPadding: CGFloat
+  let visualStyle: LearningVisualStyle
   let reduceMotion: Bool
   @State private var isHovered = false
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     configuration.label
-      .foregroundStyle(LearningTheme.primaryCTAForeground(for: colorScheme))
-      .padding(.horizontal, 16)
-      .padding(.vertical, 9)
+      .foregroundStyle(LearningTheme.primaryCTAForeground(for: visualStyle))
+      .frame(minHeight: fixedHeight)
+      .padding(.horizontal, horizontalPadding)
+      .padding(.vertical, fixedHeight == nil ? 9 : 0)
       .background(
-        shape.fill(LearningTheme.primaryCTAFill(for: colorScheme, isHovered: isHovered))
+        shape.fill(LearningTheme.primaryCTAFill(for: visualStyle, isHovered: isHovered))
       )
       .overlay(
         shape.strokeBorder(
-          Color.white.opacity(colorScheme == .dark ? 0.28 : 0.16),
+          Color.white.opacity(LearningTheme.prefersLightBackdropText(for: visualStyle) ? 0.08 : 0.10),
           lineWidth: LearningTheme.thinBorderWidth
         )
       )
-      // 固定投影，hover 只改变填充色与缩放，避免动画期间反复离屏合成阴影。
+      // 固定柔和投影，hover 只改变填充色与缩放，避免动画期间反复离屏合成阴影。
       .shadow(
-        color: LearningTheme.cardShadowColor(for: colorScheme),
-        radius: 4,
+        color: LearningTheme.cardShadowColor(for: visualStyle),
+        radius: 5,
         x: 0,
-        y: 1.5
+        y: 2
       )
-      .scaleEffect(configuration.isPressed ? 0.975 : 1.0)
+      .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1.0)
       .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
-      .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: configuration.isPressed)
+      .animation(LearningMotion.resolve(LearningMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
       .onHover { isHovered = $0 }
   }
 }
 
 // MARK: - Reusable Unified Components
 
-/// 全站统一分段控制器（内置 `matchedGeometryEffect` 弹簧滑块，适配双风格）。
+/// 全站统一分段控制器（内置 `matchedGeometryEffect` 弹簧滑块，适配三套皮肤）。
 /// 同一组件支持横向文字标签与纵向纯图标两种排列，复用选中态、动画与主题样式。
 struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
   let options: [Option]
@@ -126,7 +191,7 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
   let isVertical: Bool
 
   @Environment(\.learningVisualStyle) private var visualStyle
-  @Environment(\.colorScheme) private var colorScheme
+  @Default(.learningWindowSurface) private var windowSurface
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var thumbNamespace
 
@@ -160,7 +225,7 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
     }
     .padding(isVertical ? 0 : 3)
     .background {
-      if !isVertical {
+      if !isVertical, windowSurface == .solid {
         outerShape
           .fill(LearningTheme.controlSurfaceFill(for: visualStyle))
       }
@@ -168,10 +233,15 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
     .overlay {
       if !isVertical {
         outerShape
-          .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: 0.75)
+          .strokeBorder(
+            windowSurface == .glass
+              ? LearningTheme.surfaceCardBorder(for: visualStyle)
+              : LearningTheme.controlSurfaceBorder(for: visualStyle),
+            lineWidth: 0.75
+          )
       }
     }
-    .fixedSize()
+    .fixedSize(horizontal: isVertical, vertical: false)
   }
 
   @ViewBuilder
@@ -180,7 +250,7 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
     let thumbShape = RoundedRectangle(cornerRadius: 6, style: .continuous)
 
     Button {
-      withAnimation(LearningMotion.resolve(LearningMotion.page, reduceMotion: reduceMotion)) {
+      withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
         selection = option
       }
     } label: {
@@ -188,16 +258,13 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
         .background {
           if isSelected {
             thumbShape
-              .fill(visualStyle.isDarkCanvas ? LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: true) : Color.white)
+              .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: LearningTheme.prefersLightBackdropText(for: visualStyle) ? 0.09 : 0.12))
               .overlay(
                 thumbShape
-                  .strokeBorder(
-                    visualStyle.isDarkCanvas ? Color.white.opacity(0.10) : Color.black.opacity(0.06),
-                    lineWidth: 0.5
-                  )
+                  .strokeBorder(LearningTheme.hairline(for: visualStyle, elevated: true), lineWidth: 0.5)
               )
               .shadow(
-                color: LearningTheme.cardShadowColor(for: colorScheme),
+                color: LearningTheme.cardShadowColor(for: visualStyle),
                 radius: 2,
                 x: 0,
                 y: 1
@@ -215,45 +282,77 @@ struct LearningSegmentedControl<Option: Identifiable & Hashable>: View {
   @ViewBuilder
   private func segmentLabel(for option: Option, isSelected: Bool) -> some View {
     if let imageName = imageForOption?(option), !imageName.isEmpty {
-      Image(systemName: imageName)
-        .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
-        .foregroundStyle(isSelected ? LearningTheme.sectionAccent(for: visualStyle) : .secondary)
-        .frame(width: 24, height: 24)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
-        .help(titleForOption(option))
+      if isVertical {
+        Image(systemName: imageName)
+          .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
+          .foregroundStyle(isSelected ? LearningTheme.sectionAccent(for: visualStyle) : LearningTheme.secondaryText(for: visualStyle))
+          .frame(width: 24, height: 24)
+          .padding(.horizontal, 9)
+          .padding(.vertical, 6)
+          .help(titleForOption(option))
+      } else {
+        HStack(spacing: 5) {
+          Image(systemName: imageName)
+            .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+          Text(titleForOption(option))
+            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+        }
+        .foregroundStyle(isSelected ? LearningTheme.primaryText(for: visualStyle) : LearningTheme.secondaryText(for: visualStyle))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4.5)
+      }
     } else {
       Text(titleForOption(option))
         .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
-        .foregroundStyle(isSelected ? .primary : .secondary)
+        .foregroundStyle(isSelected ? LearningTheme.primaryText(for: visualStyle) : LearningTheme.secondaryText(for: visualStyle))
         .padding(.horizontal, 10)
         .padding(.vertical, 4.5)
     }
   }
 }
 
-/// 全站统一搜索框（适配黑粉与精读双风格）。
+/// 全站统一搜索框（适配三套皮肤）。
 struct LearningSearchField: View {
+  enum Appearance {
+    case standard
+    /// 菜单栏弹窗等轻量表面：柔和底色 + 极细中性描边，弱化聚焦高亮。
+    case popover
+  }
+
   let placeholder: String
   @Binding var text: String
   var onSubmit: (() -> Void)? = nil
   var accessibilityIdentifier: String? = nil
+  /// 外部焦点请求计数：递增时聚焦输入框（如顶栏搜索按钮触发）。
+  var focusRequestToken: Int = 0
+  var appearance: Appearance = .standard
 
   @Environment(\.learningVisualStyle) private var visualStyle
+  @Default(.learningWindowSurface) private var windowSurface
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @FocusState private var isFocused: Bool
 
   var body: some View {
     let fieldShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+    let isPopover = appearance == .popover
     HStack(spacing: 6) {
       Image(systemName: "magnifyingglass")
         .font(.caption)
-        .foregroundStyle(isFocused ? LearningTheme.sectionAccent(for: visualStyle) : .secondary)
+        .foregroundStyle(
+          isPopover
+            ? LearningTheme.secondaryText(for: visualStyle).opacity(isFocused ? 1 : 0.85)
+            : (
+              isFocused
+                ? LearningTheme.sectionAccent(for: visualStyle)
+                : LearningTheme.secondaryText(for: visualStyle)
+            )
+        )
 
       TextField(placeholder, text: $text)
         .textFieldStyle(.plain)
         .accessibilityIdentifier(accessibilityIdentifier ?? placeholder)
         .font(.subheadline)
+        .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         .focused($isFocused)
         .onSubmit {
           onSubmit?()
@@ -265,26 +364,40 @@ struct LearningSearchField: View {
         } label: {
           Image(systemName: "xmark.circle.fill")
             .font(.caption)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle).opacity(0.7))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Clear Search")
       }
     }
     .padding(.horizontal, 10)
-    .padding(.vertical, 7)
-    .background(
-      fieldShape
-        .fill(LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isFocused))
-    )
+    .padding(.vertical, isPopover ? 8 : 7)
+    .background {
+      if isPopover {
+        fieldShape
+          .fill(LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isFocused))
+      } else if windowSurface == .solid {
+        fieldShape
+          .fill(LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isFocused))
+      }
+    }
     .overlay(
       fieldShape
         .strokeBorder(
-          LearningTheme.controlSurfaceBorder(for: visualStyle, isFocused: isFocused),
-          lineWidth: isFocused ? 1 : 0.75
+          isPopover
+            ? LearningTheme.primaryText(for: visualStyle).opacity(isFocused ? 0.16 : 0.08)
+            : LearningTheme.controlSurfaceBorder(for: visualStyle, isFocused: isFocused),
+          lineWidth: isPopover ? (isFocused ? 0.75 : 0.5) : (isFocused ? 1 : 0.75)
         )
     )
-    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isFocused)
+    .animation(LearningMotion.resolve(LearningMotion.focus, reduceMotion: reduceMotion), value: isFocused)
+    .task(id: focusRequestToken) {
+      guard focusRequestToken > 0 else { return }
+      // 等待所属窗口/视图树完成挂载后再请求焦点，避免切分区后首次聚焦丢失。
+      try? await Task.sleep(for: .milliseconds(60))
+      guard !Task.isCancelled else { return }
+      isFocused = true
+    }
   }
 }
 
@@ -320,6 +433,9 @@ struct LearningBanner: View {
   var icon: String? = nil
   var onDismiss: (() -> Void)? = nil
 
+  @Environment(\.learningVisualStyle) private var visualStyle
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
     HStack(spacing: 8) {
@@ -328,13 +444,13 @@ struct LearningBanner: View {
         .foregroundStyle(kind.tint)
       Text(message)
         .font(.callout)
-        .foregroundStyle(.primary)
+        .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
       Spacer(minLength: 4)
       if let onDismiss {
         Button(action: onDismiss) {
           Image(systemName: "xmark")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Dismiss")
@@ -346,7 +462,7 @@ struct LearningBanner: View {
     .overlay(
       shape.strokeBorder(kind.tint.opacity(0.24), lineWidth: LearningTheme.thinBorderWidth)
     )
-    .transition(.opacity.combined(with: .scale(scale: 0.985)))
+    .transition(LearningMotion.scaleFadeTransition(scale: 0.98, reduceMotion: reduceMotion))
   }
 }
 
@@ -354,7 +470,7 @@ struct LearningBanner: View {
 
 /// 键帽快捷键微标（等宽小字体 + 液态浅底 + 0.5px 细边）。
 struct KeycapBadge: View {
-  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.learningVisualStyle) private var visualStyle
   let label: String
 
   init(_ label: String) {
@@ -364,16 +480,16 @@ struct KeycapBadge: View {
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: LearningTheme.microCornerRadius, style: .continuous)
     Text(label)
-      .font(.system(size: 10, weight: .medium, design: .monospaced))
-      .foregroundStyle(.secondary)
+      .font(LearningFont.pt10MediumMonospaced)
+      .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       .padding(.horizontal, 5)
       .padding(.vertical, 2)
       .background(
-        shape.fill(colorScheme == .dark ? Color.white.opacity(0.08) : Color.primary.opacity(0.055))
+        shape.fill(LearningTheme.controlSurfaceFill(for: visualStyle))
       )
       .overlay(
         shape.strokeBorder(
-          colorScheme == .dark ? Color.white.opacity(0.16) : Color.primary.opacity(0.14),
+          LearningTheme.controlSurfaceBorder(for: visualStyle),
           lineWidth: LearningTheme.thinBorderWidth
         )
       )
@@ -489,6 +605,7 @@ extension Set {
 
 /// 候选项统一勾选指示器，绑定一个 ID 集合作为选中状态。
 struct CandidateSelectionToggle<ID: Hashable>: View {
+  @Environment(\.learningVisualStyle) private var visualStyle
   let id: ID
   @Binding var selection: Set<ID>
   var topPadding: CGFloat = 0
@@ -498,8 +615,8 @@ struct CandidateSelectionToggle<ID: Hashable>: View {
       selection.toggleMember(id)
     } label: {
       Image(systemName: selection.contains(id) ? "checkmark.circle.fill" : "circle")
-        .font(.system(size: 16))
-        .foregroundStyle(selection.contains(id) ? Color.accentColor : .secondary)
+        .font(LearningFont.pt16)
+        .foregroundStyle(selection.contains(id) ? LearningTheme.sectionAccent(for: visualStyle) : LearningTheme.secondaryText(for: visualStyle))
         .padding(.top, topPadding)
     }
     .buttonStyle(.plain)
@@ -508,14 +625,14 @@ struct CandidateSelectionToggle<ID: Hashable>: View {
 
 /// 候选列表统一卡片描边样式（提词面板与快速收录共用）。
 private struct InsetCardListStyle: ViewModifier {
+  @Environment(\.learningVisualStyle) private var visualStyle
   func body(content: Content) -> some View {
     content
       .listStyle(.inset)
-      .scrollIndicators(.hidden)
       .clipShape(RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous))
       .overlay(
         RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-          .strokeBorder(LearningTheme.hairlineBorder, lineWidth: 1)
+          .strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: 1)
       )
   }
 }
@@ -542,7 +659,7 @@ struct SubtleTagPill: View {
     HStack(spacing: 4) {
       if let systemImage {
         Image(systemName: systemImage)
-          .font(.system(size: 9.5, weight: .medium))
+          .font(LearningFont.pt9p5Medium)
       }
       Text(text)
         .font(.caption2.weight(.medium))
@@ -550,10 +667,10 @@ struct SubtleTagPill: View {
     .foregroundStyle(tint)
     .padding(.horizontal, 7.5)
     .padding(.vertical, 2.5)
-    .background(tint.opacity(0.11), in: Capsule())
+    .background(tint.opacity(0.14), in: Capsule())
     .overlay(
       Capsule()
-        .strokeBorder(tint.opacity(0.22), lineWidth: LearningTheme.thinBorderWidth)
+        .strokeBorder(tint.opacity(0.26), lineWidth: LearningTheme.thinBorderWidth)
     )
     .fixedSize()
   }
@@ -561,6 +678,7 @@ struct SubtleTagPill: View {
 
 /// 轻量细长进度条（4pt 高度，内置平滑弹簧进度过渡）。
 struct HairlineProgressBar: View {
+  @Environment(\.learningVisualStyle) private var visualStyle
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let progress: Double
   var tint: Color = LearningTheme.accent
@@ -575,11 +693,11 @@ struct HairlineProgressBar: View {
     GeometryReader { geo in
       ZStack(alignment: .leading) {
         Capsule()
-          .fill(Color.primary.opacity(0.07))
+          .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.05))
         Capsule()
           .fill(tint.opacity(0.88))
           .frame(width: clampedProgress > 0 ? max(height, geo.size.width * clampedProgress) : 0)
-          .animation(LearningMotion.resolve(LearningMotion.smooth, reduceMotion: reduceMotion), value: clampedProgress)
+          .animation(LearningMotion.resolve(LearningMotion.progress, reduceMotion: reduceMotion), value: clampedProgress)
       }
     }
     .frame(height: height)
@@ -590,6 +708,7 @@ struct HairlineProgressBar: View {
 
 /// 原句目标词高亮组件：使用 `AttributedString` 按词边界匹配 `surfaceForm` / `headword` / 常见词形变化。
 struct HighlightedSentenceText: View {
+  @Environment(\.learningVisualStyle) private var visualStyle
   let sentence: String
   let targetWord: String
   var surfaceForm: String? = nil
@@ -599,6 +718,7 @@ struct HighlightedSentenceText: View {
   var body: some View {
     Text(attributedSentence)
       .font(font)
+      .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
       .lineSpacing(lineSpacing)
       .textSelection(.enabled)
       .fixedSize(horizontal: false, vertical: true)
@@ -622,7 +742,8 @@ struct HighlightedSentenceText: View {
   }()
 
   var attributedSentence: AttributedString {
-    let cacheKey = "\(sentence)\u{1F}\(targetWord)\u{1F}\(surfaceForm ?? "")" as NSString
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let cacheKey = "\(sentence)\u{1F}\(targetWord)\u{1F}\(surfaceForm ?? "")\u{1F}\(visualStyle.rawValue)" as NSString
     if let cached = Self.attributedCache.object(forKey: cacheKey) {
       return cached.value
     }
@@ -666,8 +787,8 @@ struct HighlightedSentenceText: View {
               let attrRange = Range(stringRange, in: result) else {
           continue
         }
-        result[attrRange].foregroundColor = LearningTheme.accent
-        result[attrRange].backgroundColor = LearningTheme.accent.opacity(0.14)
+        result[attrRange].foregroundColor = accent
+        result[attrRange].backgroundColor = accent.opacity(0.14)
         result[attrRange].font = font.weight(.semibold)
       }
     }
@@ -726,7 +847,7 @@ struct HighlightedSentenceText: View {
 
 /// 释义排版组件：在纯阅读态下对常见词性前缀（`n.` / `v.` / `vt.` / `vi.` / `adj.` / `adv.` 等）做轻度视觉层次区分。
 struct FormattedMeaningText: View {
-  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.learningVisualStyle) private var visualStyle
   let meaning: String
   var font: Font = .body
   var lineSpacing: CGFloat = 5
@@ -745,7 +866,7 @@ struct FormattedMeaningText: View {
   }
 
   var body: some View {
-    let posTint = LearningTheme.adaptiveSlate(for: colorScheme)
+    let posTint = LearningTheme.adaptiveSlate(for: visualStyle)
     VStack(alignment: .leading, spacing: 6) {
       ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
         if let parsed = splitPOSPrefix(line) {
@@ -756,7 +877,7 @@ struct FormattedMeaningText: View {
               .padding(.horizontal, 6)
               .padding(.vertical, 1.5)
               .background(
-                posTint.opacity(colorScheme == .dark ? 0.16 : 0.11),
+                posTint.opacity(LearningTheme.prefersLightBackdropText(for: visualStyle) ? 0.11 : 0.16),
                 in: RoundedRectangle(cornerRadius: LearningTheme.microCornerRadius, style: .continuous)
               )
               .fixedSize()
@@ -764,7 +885,7 @@ struct FormattedMeaningText: View {
             Text(parsed.body)
               .font(font)
               .lineSpacing(lineSpacing)
-              .foregroundStyle(.primary)
+              .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
               .textSelection(.enabled)
               .fixedSize(horizontal: false, vertical: true)
           }
@@ -772,7 +893,7 @@ struct FormattedMeaningText: View {
           Text(line)
             .font(font)
             .lineSpacing(lineSpacing)
-            .foregroundStyle(.primary)
+            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -825,6 +946,3 @@ struct FormattedMeaningText: View {
   .padding(20)
   .frame(width: 560)
 }
-
-// MARK: - Global Scrollbar Suppression
-

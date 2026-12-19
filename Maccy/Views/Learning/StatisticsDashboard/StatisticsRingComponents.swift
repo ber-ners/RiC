@@ -3,17 +3,17 @@ import Defaults
 import SwiftUI
 
 enum StatisticsActivityPeriod: String, CaseIterable, Identifiable {
-  case today
-  case month
-  case lastSevenDays
+  case today = "today"
+  case month = "month"
+  case lastSevenDays = "lastSevenDays"
 
   var id: String { rawValue }
 
   var displayName: String {
     switch self {
-    case .today: return "Today"
-    case .month: return "Month"
-    case .lastSevenDays: return "7 Days"
+    case .today: return NSLocalizedString("Today", comment: "")
+    case .month: return NSLocalizedString("Month", comment: "")
+    case .lastSevenDays: return NSLocalizedString("7 Days", comment: "")
     }
   }
 
@@ -47,6 +47,8 @@ struct RingSlice: Identifiable {
 nonisolated struct StatisticsRingSectorShape: Shape {
   var start: Double
   var end: Double
+  var outerRadius: CGFloat = StatisticsRingData.defaultOuterRadius
+  var innerRadius: CGFloat = StatisticsRingData.defaultInnerRadius
 
   var animatableData: AnimatablePair<Double, Double> {
     get { AnimatablePair(start, end) }
@@ -63,7 +65,7 @@ nonisolated struct StatisticsRingSectorShape: Shape {
     let center = CGPoint(x: rect.midX, y: rect.midY)
     if span >= 2 * .pi - 0.0001 {
       var path = Path()
-      for radius in [StatisticsRingData.outerRadius, StatisticsRingData.innerRadius] {
+      for radius in [outerRadius, innerRadius] {
         path.addEllipse(in: CGRect(
           x: center.x - radius, y: center.y - radius,
           width: radius * 2, height: radius * 2
@@ -72,14 +74,32 @@ nonisolated struct StatisticsRingSectorShape: Shape {
       return path
     }
 
-    return StatisticsRingData.sectorPath(center: center, start: start, end: end)
+    return StatisticsRingData.sectorPath(
+      center: center,
+      start: start,
+      end: end,
+      outerRadius: outerRadius,
+      innerRadius: innerRadius
+    )
   }
 }
 
 nonisolated struct StatisticsRingData {
-  static let diameter: CGFloat = 146
-  static let outerRadius: CGFloat = 65
-  static let innerRadius: CGFloat = 43
+  static let defaultDiameter: CGFloat = 132
+  static let referenceDiameter: CGFloat = 146
+  static let outerRatio: CGFloat = 65 / referenceDiameter
+  static let innerRatio: CGFloat = 43 / referenceDiameter
+  static let defaultOuterRadius: CGFloat = defaultDiameter * outerRatio
+  static let defaultInnerRadius: CGFloat = defaultDiameter * innerRatio
+
+  let slices: [RingSlice]
+  let sectors: [Sector]
+  let totalCount: Int
+  let diameter: CGFloat
+  let outerRadius: CGFloat
+  let innerRadius: CGFloat
+
+  var ringWidth: CGFloat { outerRadius - innerRadius }
 
   struct Sector: Identifiable {
     let slice: RingSlice
@@ -88,12 +108,15 @@ nonisolated struct StatisticsRingData {
     var id: String { slice.id }
   }
 
-  let slices: [RingSlice]
-  let sectors: [Sector]
-  let totalCount: Int
-
-  init(slices: [RingSlice]) {
+  init(slices: [RingSlice], diameter: CGFloat = StatisticsRingData.defaultDiameter) {
     self.slices = slices
+    let clampedDiameter = max(48, diameter)
+    self.diameter = clampedDiameter
+    let outer = clampedDiameter * Self.outerRatio
+    let inner = clampedDiameter * Self.innerRatio
+    self.outerRadius = outer
+    self.innerRadius = inner
+
     let positiveSlices = slices.filter { $0.count > 0 }
     let total = positiveSlices.reduce(0) { $0 + $1.count }
     totalCount = total
@@ -107,23 +130,34 @@ nonisolated struct StatisticsRingData {
     sectors = slices.map { slice in
       let nextAngle = angle + 2 * .pi * Double(slice.count) / Double(max(1, total))
       let gap = slice.count > 0 ? halfGap : 0
-      let shape = StatisticsRingSectorShape(start: angle + gap, end: nextAngle - gap)
+      let shape = StatisticsRingSectorShape(
+        start: angle + gap,
+        end: nextAngle - gap,
+        outerRadius: outer,
+        innerRadius: inner
+      )
       angle = nextAngle
       return Sector(slice: slice, shape: shape)
     }
   }
 
   func sliceID(at point: CGPoint) -> String? {
-    let dx = point.x - Self.diameter / 2
-    let dy = point.y - Self.diameter / 2
+    let dx = point.x - diameter / 2
+    let dy = point.y - diameter / 2
     let distanceSquared = dx * dx + dy * dy
-    guard distanceSquared >= Self.innerRadius * Self.innerRadius,
-          distanceSquared <= Self.outerRadius * Self.outerRadius else { return nil }
-    let bounds = CGRect(x: 0, y: 0, width: Self.diameter, height: Self.diameter)
+    guard distanceSquared >= innerRadius * innerRadius,
+          distanceSquared <= outerRadius * outerRadius else { return nil }
+    let bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
     return sectors.first { $0.shape.path(in: bounds).contains(point, eoFill: true) }?.id
   }
 
-  static func sectorPath(center: CGPoint, start: Double, end: Double) -> Path {
+  static func sectorPath(
+    center: CGPoint,
+    start: Double,
+    end: Double,
+    outerRadius: CGFloat,
+    innerRadius: CGFloat
+  ) -> Path {
     let outer = outerRadius
     let inner = innerRadius
     let corner = min(3, inner * (end - start) * 0.21)
@@ -160,8 +194,12 @@ struct StatisticsRingSidebar: View {
   let data: StatisticsRingData
   let studySeconds: Int
   let periodStart: Date
+  /// 由全局周期驱动时为 false：隐藏独立分段控件，仅展示当前周期标题，避免重复冲突。
+  var showsPeriodControl: Bool = true
+  var periodTitle: String? = nil
+  var includesLiveStudyTime: Bool = true
 
-  @Environment(\.colorScheme) var colorScheme
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var chartHoverID: String?
   @State var legendHoverID: String?
@@ -175,22 +213,47 @@ struct StatisticsRingSidebar: View {
   var body: some View {
     let active = activeSlice
 
-    VStack(spacing: 12) {
-      LearningSegmentedControl(options: StatisticsActivityPeriod.allCases, selection: $period, title: \.displayName)
+    VStack(alignment: .leading, spacing: 5) {
+      if showsPeriodControl {
+        LearningSegmentedControl(options: StatisticsActivityPeriod.allCases, selection: $period, title: \.displayName)
+      } else if let periodTitle {
+        Text(periodTitle)
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .lineLimit(1)
+      }
       ring(active: active)
+        .frame(maxWidth: .infinity, alignment: .center)
 
-      LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+      LazyVGrid(
+        columns: [
+          GridItem(.flexible(), spacing: 5, alignment: .leading),
+          GridItem(.flexible(), spacing: 5, alignment: .leading)
+        ],
+        alignment: .leading,
+        spacing: 4
+      ) {
         ForEach(data.slices) { slice in
           legendButton(slice, isSelected: active?.id == slice.id)
         }
-        StatisticsRingStudyDuration(baseSeconds: studySeconds, periodStart: periodStart)
       }
-      .animation(LearningMotion.resolve(.easeInOut(duration: 0.32), reduceMotion: reduceMotion), value: period)
+
+      StatisticsRingStudyDuration(
+        baseSeconds: studySeconds,
+        periodStart: periodStart,
+        includesLiveTime: includesLiveStudyTime
+      )
     }
-    .padding(14)
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background(colorScheme == .dark ? Color.white.opacity(0.022) : Color.primary.opacity(0.018))
     .onChange(of: period) { _, _ in
+      chartHoverID = nil
+      legendHoverID = nil
+      pinnedID = nil
+    }
+    .onChange(of: periodStart) { _, _ in
       chartHoverID = nil
       legendHoverID = nil
       pinnedID = nil
@@ -198,10 +261,11 @@ struct StatisticsRingSidebar: View {
   }
 
   func ring(active: RingSlice?) -> some View {
-    ZStack {
+    let totalValue = active?.count ?? data.totalCount
+    return ZStack {
       Circle()
-        .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.065), lineWidth: 16)
-        .padding(14)
+        .strokeBorder(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07), lineWidth: data.ringWidth)
+        .frame(width: data.outerRadius * 2, height: data.outerRadius * 2)
         .opacity(data.totalCount == 0 ? 1 : 0)
 
       ForEach(data.sectors) { sector in
@@ -215,29 +279,33 @@ struct StatisticsRingSidebar: View {
             style: FillStyle(eoFill: true)
           )
           .opacity(dimmed ? 0.34 : 1)
-          .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: dimmed)
       }
 
-      VStack(spacing: 2) {
-        Text((active?.count ?? data.totalCount).formatted())
-          .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
-          .foregroundStyle(.primary)
-          .contentTransition(.numericText(value: Double(active?.count ?? data.totalCount)))
+      VStack(spacing: 1) {
+        // 环心数字随 hover 频繁切换，直接刷新文本不做数字翻牌动画，避免悬停期间持续离屏合成。
+        Text("\(totalValue)")
+          .font(LearningFont.metricMedium.monospacedDigit())
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
         if let active {
           Text(active.label)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(active.color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
           if data.totalCount > 0 {
             Text((Double(active.count) / Double(data.totalCount)).formatted(.percent.precision(.fractionLength(0))))
-              .font(.system(size: 10, weight: .medium).monospacedDigit())
-              .foregroundStyle(.secondary)
+              .font(LearningFont.pt10Medium.monospacedDigit())
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
         }
       }
+      .padding(.horizontal, 6)
       .allowsHitTesting(false)
       .accessibilityElement(children: .combine)
     }
-    .frame(width: StatisticsRingData.diameter, height: StatisticsRingData.diameter)
+    .frame(width: data.diameter, height: data.diameter)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("statistics-activity-ring")
     .contentShape(Rectangle())
@@ -248,13 +316,14 @@ struct StatisticsRingSidebar: View {
       case .ended: hit = nil
       }
       if chartHoverID != hit {
-        chartHoverID = hit
+        withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+          chartHoverID = hit
+        }
       }
     }
     .gesture(SpatialTapGesture().onEnded { value in
       togglePin(data.sliceID(at: value.location))
     })
-    // 周期切换的动画由分段控件的 withAnimation 显式提供，不再叠加 value 动画后用 transaction 取消。
   }
 
   func legendButton(_ slice: RingSlice, isSelected: Bool) -> some View {
@@ -262,78 +331,94 @@ struct StatisticsRingSidebar: View {
     return Button {
       togglePin(slice.id)
     } label: {
-      HStack(spacing: 5) {
+      HStack(spacing: 4) {
         Circle()
           .fill(slice.color)
           .frame(width: 6.5, height: 6.5)
         Text(slice.label)
-          .font(.system(size: 10.5, weight: .medium))
+          .font(LearningFont.pt10p5Medium)
           .foregroundStyle(isSelected ? .primary : .secondary)
           .lineLimit(1)
+          .minimumScaleFactor(0.85)
         Spacer(minLength: 2)
         Text(slice.count.formatted())
-          .contentTransition(.numericText(value: Double(slice.count)))
-          .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt10p5SemiboldRounded.monospacedDigit())
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           .lineLimit(1)
       }
-      .padding(.horizontal, 7.5)
-      .padding(.vertical, 5)
+      .padding(.horizontal, 6)
+      .padding(.vertical, 3)
       .background(
         isSelected
-          ? slice.color.opacity(colorScheme == .dark ? 0.16 : 0.12)
-          : Color.primary.opacity(colorScheme == .dark ? 0.035 : 0.03),
+          ? slice.color.opacity(0.16)
+          : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035),
         in: pillShape
       )
       .overlay {
         pillShape.strokeBorder(
-          isSelected ? slice.color.opacity(0.45) : Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.055),
+          isSelected
+            ? slice.color.opacity(0.45)
+            : LearningTheme.hairline(for: visualStyle),
           lineWidth: isSelected ? 0.9 : 0.5
         )
       }
       .contentShape(pillShape)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(MarginPressButtonStyle(scale: 0.96))
     .accessibilityAddTraits(pinnedID == slice.id ? .isSelected : [])
     .onHover { hovering in
-      if hovering {
-        legendHoverID = slice.id
-      } else if legendHoverID == slice.id {
-        legendHoverID = nil
+      withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+        if hovering {
+          legendHoverID = slice.id
+        } else if legendHoverID == slice.id {
+          legendHoverID = nil
+        }
       }
     }
   }
 
   func togglePin(_ id: String?) {
-    pinnedID = pinnedID == id ? nil : id
+    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+      pinnedID = pinnedID == id ? nil : id
+    }
   }
 }
 
 struct StatisticsRingStudyDuration: View {
   let baseSeconds: Int
   let periodStart: Date
+  var includesLiveTime: Bool = true
 
-  @Environment(\.colorScheme) var colorScheme
+  @Environment(\.learningVisualStyle) var visualStyle
+  @Default(.learningWindowSurface) private var windowSurface
   @State var studyTracker = StudyTimeTracker.shared
 
   var body: some View {
-    let total = baseSeconds + studyTracker.liveUnsavedSeconds(since: periodStart)
+    let liveSeconds = includesLiveTime ? studyTracker.liveUnsavedSeconds(since: periodStart) : 0
+    let total = baseSeconds + liveSeconds
+    let pillShape = RoundedRectangle(cornerRadius: 7, style: .continuous)
 
     HStack(spacing: 4) {
-      Text("Study Duration")
-        .foregroundStyle(.secondary)
+      Text(NSLocalizedString("Study Duration", comment: ""))
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       Spacer(minLength: 0)
+      // 1Hz 实时时长直接刷新文本，不做每秒数字过渡动画。
       Text(StatisticsDashboardView.formatDurationText(seconds: total))
-        .contentTransition(.numericText(value: Double(total)))
         .fontWeight(.semibold)
         .monospacedDigit()
     }
-    .font(.system(size: 10.5, weight: .medium))
+    .font(LearningFont.pt10p5Medium)
     .lineLimit(1)
-    .minimumScaleFactor(0.75)
-    .padding(.horizontal, 7.5)
-    .padding(.vertical, 5)
-    .background(Color.primary.opacity(colorScheme == .dark ? 0.035 : 0.03), in: .rect(cornerRadius: 7))
+    .minimumScaleFactor(0.85)
+    .padding(.horizontal, 7)
+    .padding(.vertical, 3)
+    .background(
+      (windowSurface == .glass ? Color.clear : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.035)),
+      in: pillShape
+    )
+    .overlay(
+      pillShape.strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: 0.5)
+    )
     .accessibilityElement(children: .combine)
   }
 }

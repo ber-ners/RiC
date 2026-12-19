@@ -11,7 +11,6 @@ struct VocabularyDerivedCache {
   var deduplicatedTags: [String] = []
   var sortedCaptures: [Capture] = []
   var lexiconExamples: [(sourceName: String, sentence: String)] = []
-  var collocationPhrases: [String] = []
   var uniqueSurfaceForms: [String] = []
   var sourceAppBreakdown: [(name: String, count: Int)] = []
 }
@@ -29,7 +28,23 @@ struct VocabularyDerivedInputs: Equatable {
   let highlightedDay: Date?
   let referenceCount: Int
   let lastReferenceID: String?
-  let dictionaryText: String?
+}
+
+/// 详情页派生缓存容器：随视图生命周期存活，避免在 View.init 中重复计算，
+/// 也避免用 @State 写回造成额外的渲染事务。
+final class VocabularyDerivedCacheStore {
+  private var appliedInputs: VocabularyDerivedInputs?
+  private var cache = VocabularyDerivedCache()
+
+  var current: VocabularyDerivedCache { cache }
+
+  func cache(for inputs: VocabularyDerivedInputs, build: () -> VocabularyDerivedCache) -> VocabularyDerivedCache {
+    if appliedInputs == inputs { return cache }
+    let built = build()
+    appliedInputs = inputs
+    cache = built
+    return built
+  }
 }
 
 struct VocabularyDetailPane: View {
@@ -42,7 +57,6 @@ struct VocabularyDetailPane: View {
   let onDelete: () -> Void
 
   @Environment(\.learningVisualStyle) var visualStyle
-  @Environment(\.colorScheme) var colorScheme
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var apiKeyStore = DeepSeekAPIKeyStore.shared
   @State var integratedTab: IntegratedReadingDetailTab = .words
@@ -70,6 +84,7 @@ struct VocabularyDetailPane: View {
   @State var syncedVocabularyId: UUID?
   @State var saveDebounceTask: Task<Void, Never>?
   @State var referenceLoadTask: Task<Void, Never>?
+  @State var referenceLoadTargetVocabId: UUID?
   @State var aiEnrichTask: Task<Void, Never>?
   @State var copiedFeedback: Bool = false
 
@@ -98,9 +113,13 @@ struct VocabularyDetailPane: View {
   // 学习档案与记忆数据（默认折叠）
   @State var isArchiveExpanded: Bool = false
 
-  // 派生值缓存（排序/去重/正则结果）
-  @State private var derivedCache = VocabularyDerivedCache()
-  @State private var appliedDerivedInputs: VocabularyDerivedInputs?
+  // 派生值缓存（排序/去重结果），以引用类型跨 body 复用，避免重算与额外状态写入。
+  @State private var derivedCacheStore = VocabularyDerivedCacheStore()
+  // 轻量内容过渡：切词时仅对正文做极短淡入，绝不保留两套重型详情子树。
+  // 用 revealedVocabId 在 body 中同步判定“是否处于新词首帧”，避免先闪一帧旧透明度再淡出。
+  @State var revealedVocabId: UUID?
+  @State var contentRevealOpacity: Double = 1
+  @State private var contentRevealTask: Task<Void, Never>?
 
   init(
     vocabulary: Vocabulary,
@@ -118,14 +137,7 @@ struct VocabularyDetailPane: View {
     self.onRequestManualBind = onRequestManualBind
     self.onRequestExtractWords = onRequestExtractWords
     self.onDelete = onDelete
-    let initial = Self.makeDerivedCache(
-      vocabulary: vocabulary,
-      highlightedDay: highlightedDay,
-      lexiconReferences: [],
-      systemDictionaryText: nil
-    )
-    _derivedCache = State(initialValue: initial)
-    _appliedDerivedInputs = State(initialValue: nil)
+    _revealedVocabId = State(initialValue: vocabulary.id)
   }
 
   // 预编译正则表达式（避免在 body 或后台解析循环中反复编译）
@@ -177,28 +189,26 @@ struct VocabularyDetailPane: View {
       lastCapturedAt: captures.last?.capturedAt,
       highlightedDay: highlightedDay,
       referenceCount: lexiconReferences.count,
-      lastReferenceID: lexiconReferences.last?.id,
-      dictionaryText: systemDictionaryText
+      lastReferenceID: lexiconReferences.last?.id
     )
   }
 
-  private func refreshDerivedCacheIfNeeded() {
+  /// 同步派生缓存；缓存未命中时只重建一次，且不写回 SwiftUI 状态，避免额外渲染事务。
+  private var resolvedDerivedCache: VocabularyDerivedCache {
     let inputs = derivedInputs
-    guard inputs != appliedDerivedInputs else { return }
-    appliedDerivedInputs = inputs
-    derivedCache = Self.makeDerivedCache(
-      vocabulary: vocabulary,
-      highlightedDay: highlightedDay,
-      lexiconReferences: lexiconReferences,
-      systemDictionaryText: systemDictionaryText
-    )
+    return derivedCacheStore.cache(for: inputs) {
+      Self.makeDerivedCache(
+        vocabulary: vocabulary,
+        highlightedDay: highlightedDay,
+        lexiconReferences: lexiconReferences
+      )
+    }
   }
 
   private static func makeDerivedCache(
     vocabulary: Vocabulary,
     highlightedDay: Date?,
-    lexiconReferences: [LexiconReferenceItem],
-    systemDictionaryText: String?
+    lexiconReferences: [LexiconReferenceItem]
   ) -> VocabularyDerivedCache {
     let calendar = Calendar.current
     var cache = VocabularyDerivedCache()
@@ -243,31 +253,6 @@ struct VocabularyDetailPane: View {
     }
     cache.lexiconExamples = examples
 
-    // 离线高频搭配
-    var seenPhrases = Set<String>()
-    var phrases: [String] = []
-    let headword = vocabulary.displayWord.trimmingCharacters(in: .whitespacesAndNewlines)
-    let posHint = (vocabulary.partOfSpeech ?? "").lowercased()
-
-    if let dictText = systemDictionaryText, !dictText.isEmpty {
-      let extracted = Self.extractDictionaryCollocations(from: dictText, headword: headword, posHint: posHint)
-      for phrase in extracted where seenPhrases.insert(phrase.lowercased()).inserted {
-        phrases.append(phrase)
-        if phrases.count >= 8 { break }
-      }
-    }
-    if phrases.count < 8 {
-      let sentences: [String] = cache.sortedCaptures.compactMap(\.contextSentence) + examples.map { $0.1 }
-      for sentence in sentences {
-        for chunk in Self.extractContextChunks(from: sentence, targetWord: headword) where seenPhrases.insert(chunk.lowercased()).inserted {
-          phrases.append(chunk)
-          if phrases.count >= 8 { break }
-        }
-        if phrases.count >= 8 { break }
-      }
-    }
-    cache.collocationPhrases = phrases
-
     // 唯一词形
     var seenForms = Set<String>()
     var forms: [String] = []
@@ -292,12 +277,11 @@ struct VocabularyDetailPane: View {
     return cache
   }
 
-  var deduplicatedTags: [String] { derivedCache.deduplicatedTags }
-  var sortedCaptures: [Capture] { derivedCache.sortedCaptures }
-  var lexiconExamples: [(sourceName: String, sentence: String)] { derivedCache.lexiconExamples }
-  var collocationPhrases: [String] { derivedCache.collocationPhrases }
-  var uniqueSurfaceForms: [String] { derivedCache.uniqueSurfaceForms }
-  var sourceAppBreakdown: [(name: String, count: Int)] { derivedCache.sourceAppBreakdown }
+  var deduplicatedTags: [String] { resolvedDerivedCache.deduplicatedTags }
+  var sortedCaptures: [Capture] { resolvedDerivedCache.sortedCaptures }
+  var lexiconExamples: [(sourceName: String, sentence: String)] { resolvedDerivedCache.lexiconExamples }
+  var uniqueSurfaceForms: [String] { resolvedDerivedCache.uniqueSurfaceForms }
+  var sourceAppBreakdown: [(name: String, count: Int)] { resolvedDerivedCache.sourceAppBreakdown }
 
   var hasExtractedWordsContent: Bool {
     !phraseBreakdowns.isEmpty || extractableWords.count >= 2
@@ -318,15 +302,15 @@ struct VocabularyDetailPane: View {
   var body: some View {
     let collocations = cachedCollocations
     let dictLines = cachedDictLines
+    let isRevealPending = revealedVocabId != vocabulary.id
 
     ScrollView {
-      if visualStyle.isDarkCanvas {
-        obsidianCardsLayout(collocations: collocations, dictLines: dictLines)
-      } else {
-        integratedReadingLayout(collocations: collocations, dictLines: dictLines)
-      }
+      // 外层结构保持稳定：切词时原地更新同一棵详情树，不销毁/重建，也不保留双树交叉淡入。
+      detailReadingLayout(collocations: collocations, dictLines: dictLines)
+        .opacity(isRevealPending ? 0 : contentRevealOpacity)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
-    .scrollIndicators(.hidden)
+    .scrollIndicators(.never)
     .background {
       #if canImport(Translation)
       if #available(macOS 15.0, *) {
@@ -364,12 +348,10 @@ struct VocabularyDetailPane: View {
     }
     .onAppear {
       syncedVocabularyId = vocabulary.id
+      revealedVocabId = vocabulary.id
+      contentRevealOpacity = 1
       syncDraftsFromVocabulary()
-      refreshDerivedCacheIfNeeded()
       loadWordReferencesAndCandidates()
-    }
-    .onChange(of: derivedInputs) { _, _ in
-      refreshDerivedCacheIfNeeded()
     }
     // 详情面板不再按 id 重建，切换条目时显式重置局部状态并重新加载。
     .onChange(of: vocabulary.id) { _, _ in
@@ -377,6 +359,8 @@ struct VocabularyDetailPane: View {
       referenceLoadTask = nil
       aiEnrichTask?.cancel()
       aiEnrichTask = nil
+      contentRevealTask?.cancel()
+      contentRevealTask = nil
       isEditingMeaning = false
       isEditingNote = false
       showAddSentenceField = false
@@ -391,6 +375,7 @@ struct VocabularyDetailPane: View {
       addedExampleSentences.removeAll(keepingCapacity: true)
       syncedVocabularyId = vocabulary.id
       syncDraftsFromVocabulary()
+      revealContentAfterVocabularyChange()
       loadWordReferencesAndCandidates()
     }
     .onChange(of: vocabulary.matchStatus) { _, _ in
@@ -419,8 +404,68 @@ struct VocabularyDetailPane: View {
       referenceLoadTask = nil
       aiEnrichTask?.cancel()
       aiEnrichTask = nil
+      contentRevealTask?.cancel()
+      contentRevealTask = nil
       flushDraftsImmediately()
     }
   }
 
+  /// 切词时仅对正文做一次短促淡入：新词首帧由 revealedVocabId 判定为透明（无旧/新双树同存），
+  /// 下一微步再恢复不透明度，避免同帧销毁重建整棵详情树。
+  private func revealContentAfterVocabularyChange() {
+    contentRevealTask?.cancel()
+    contentRevealTask = nil
+    let targetVocabId = vocabulary.id
+    guard !reduceMotion else {
+      revealedVocabId = targetVocabId
+      contentRevealOpacity = 1
+      return
+    }
+    var transaction = Transaction()
+    transaction.animation = nil
+    withTransaction(transaction) {
+      contentRevealOpacity = 0
+    }
+    contentRevealTask = Task { @MainActor in
+      await Task.yield()
+      guard !Task.isCancelled, syncedVocabularyId == targetVocabId else { return }
+      withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+        revealedVocabId = targetVocabId
+        contentRevealOpacity = 1
+      }
+      contentRevealTask = nil
+    }
+  }
+
+}
+
+/// Margin 单层内嵌表面：四级明度表面 + hairline 细线，不叠加阴影或卡片套卡片。
+struct MarginInsetSurface: ViewModifier {
+  @Environment(\.learningVisualStyle) private var visualStyle
+  var cornerRadius: CGFloat = LearningTheme.itemCornerRadius
+  var padding: CGFloat = 10
+  var isHovered: Bool = false
+
+  func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    content
+      .padding(padding)
+      .background(shape.fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.065 : 0.04)))
+      .overlay(
+        shape.strokeBorder(
+          LearningTheme.nestedOverlay(for: visualStyle, alpha: isHovered ? 0.075 : 0.05),
+          lineWidth: LearningTheme.thinBorderWidth
+        )
+      )
+  }
+}
+
+extension View {
+  func marginInsetSurface(
+    cornerRadius: CGFloat = LearningTheme.itemCornerRadius,
+    padding: CGFloat = 10,
+    isHovered: Bool = false
+  ) -> some View {
+    modifier(MarginInsetSurface(cornerRadius: cornerRadius, padding: padding, isHovered: isHovered))
+  }
 }

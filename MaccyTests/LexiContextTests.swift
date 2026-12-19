@@ -10,6 +10,50 @@ import Testing
 // 并行执行会让词书/优先级用例互相覆盖偏好设置并卡住等待中的 continuation。
 @Suite("LexiContext Full MVP & Analytics Suite", .serialized)
 struct LexiContextTests {
+  @Test("Updater preserves a recoverable application across handoff failures",
+        arguments: ["backup", "install", "launch", "timeout", "restore", "success"])
+  @MainActor
+  func updaterHandoff(scenario: String) throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("RiC test's " + UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let app = root.appendingPathComponent("RiC.app")
+    let stage = root.appendingPathComponent("stage")
+    for name in ["RiC.app/old", "stage/new.app/new"] {
+      try fm.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+    }
+    let stubs = """
+    sleep() { :; }
+    open() {
+      if [ "$#" -gt 2 ]; then
+        [ "$scenario" != launch ] || return 1
+        [ "$scenario" != success ] || touch "$stage/ready"
+      fi
+      return 0
+    }
+    mv() {
+      case "$scenario:$1" in
+        backup:*/RiC.app|install:*/new.app|restore:*/new.app|restore:*/previous.app) return 1 ;;
+      esac
+      /bin/mv "$@"
+    }
+    """
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.environment = ["scenario": scenario, "PATH": "/bin:/usr/bin"]
+    process.arguments = ["-c", stubs + "\n" + AppUpdateInstaller.replacementScript,
+                         "test", "99999999", app.path, stage.path, root.appendingPathComponent("work").path, "token"]
+    try process.run()
+    process.waitUntilExit()
+    #expect(process.terminationStatus == (scenario == "success" ? 0 : 1))
+    let backup = stage.appendingPathComponent("previous.app/old")
+    #expect(fm.fileExists(atPath: backup.path) == ["timeout", "restore"].contains(scenario))
+    if scenario != "restore" {
+      let expected = ["timeout", "success"].contains(scenario) ? "new" : "old"
+      #expect(fm.fileExists(atPath: app.appendingPathComponent(expected).path))
+    }
+  }
+
   @Test("剪贴板恢复保留多项目和大于 8 MiB 的数据")
   @MainActor
   func pasteboardSnapshotRestoresAllTypes() throws {
@@ -1302,6 +1346,429 @@ struct LexiContextTests {
     #expect(nextDay.cards.map(\.word) == ["bridge"])
   }
 
+  @Test("撤销评分恢复 FSRS 状态、更新时间与复习日志")
+  @MainActor
+  func undoReviewRestoresPreviousFSRSStateAndRemovesLog() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    var creditedMs = 0
+    let service = ReviewService(
+      context: context,
+      save: { (try? context.save()) != nil },
+      onReviewDurationCredited: { creditedMs += $0 }
+    )
+
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let previousUpdatedAt = now.addingTimeInterval(-3_600)
+    let originalDueAt = now.addingTimeInterval(-120)
+    let vocab = Vocabulary(
+      word: "undo_restore",
+      displayWord: "undo_restore",
+      meaning: "撤销恢复",
+      updatedAt: previousUpdatedAt,
+      dueAt: originalDueAt
+    )
+    context.insert(vocab)
+    try context.save()
+
+    let snapshot = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab,
+      rating: .good,
+      reviewMode: .contextRecall,
+      contextCaptureId: nil,
+      durationMs: 2_500,
+      at: now
+    ))
+    #expect(vocab.resolvedFSRSState == .review)
+    #expect(vocab.reps == 1)
+    #expect(vocab.stability > 0)
+    #expect(vocab.reviewLogs.count == 1)
+    #expect(creditedMs == 2_500)
+    #expect(service.dailyReviewUsage(now: now).firstReviews == 1)
+
+    #expect(service.undoReview(snapshot))
+    #expect(vocab.resolvedFSRSState == .new)
+    #expect(vocab.reps == 0)
+    #expect(vocab.lapses == 0)
+    #expect(vocab.stability == 0)
+    #expect(vocab.difficulty == 0)
+    #expect(vocab.scheduledDays == 0)
+    #expect(vocab.lastReviewAt == nil)
+    #expect(abs(vocab.dueAt.timeIntervalSince(originalDueAt)) < 0.001)
+    #expect(abs(vocab.updatedAt.timeIntervalSince(previousUpdatedAt)) < 0.001)
+    #expect(vocab.reviewLogs.isEmpty)
+    #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 0)
+    #expect(service.dailyReviewUsage(now: now).firstReviews == 0)
+    // 同一快照不可重复撤销，避免重复删除或重复恢复。
+    #expect(!service.undoReview(snapshot))
+  }
+
+  @Test("连续评分按 LIFO 顺序连续撤销")
+  @MainActor
+  func undoReviewSupportsConsecutiveRatingsInLIFOOrder() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let service = ReviewService(context: context, save: { (try? context.save()) != nil })
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(word: "undo_lifo", displayWord: "undo_lifo", dueAt: now.addingTimeInterval(-60))
+    context.insert(vocab)
+    try context.save()
+
+    let first = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .again, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 800, at: now
+    ))
+    let stateAfterFirst = FSRSCardState(
+      state: vocab.resolvedFSRSState,
+      stability: vocab.stability,
+      difficulty: vocab.difficulty,
+      elapsedDays: vocab.elapsedDays,
+      scheduledDays: vocab.scheduledDays,
+      reps: vocab.reps,
+      lapses: vocab.lapses,
+      lastReviewAt: vocab.lastReviewAt,
+      dueAt: vocab.dueAt
+    )
+    let second = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .good, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 1_200, at: now.addingTimeInterval(60)
+    ))
+    #expect(vocab.reps == 2)
+    #expect(vocab.reviewLogs.count == 2)
+
+    #expect(service.undoReview(second))
+    #expect(vocab.reps == 1)
+    #expect(vocab.reviewLogs.count == 1)
+    #expect(vocab.resolvedFSRSState == stateAfterFirst.state)
+    #expect(vocab.stability == stateAfterFirst.stability)
+    #expect(vocab.difficulty == stateAfterFirst.difficulty)
+    #expect(vocab.lapses == stateAfterFirst.lapses)
+    #expect(abs(vocab.dueAt.timeIntervalSince(stateAfterFirst.dueAt)) < 0.001)
+
+    #expect(service.undoReview(first))
+    #expect(vocab.resolvedFSRSState == .new)
+    #expect(vocab.reps == 0)
+    #expect(vocab.lapses == 0)
+    #expect(vocab.reviewLogs.isEmpty)
+    #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 0)
+  }
+
+  @Test("撤销评分遇到缺失词条或日志时安全失败")
+  @MainActor
+  func undoReviewRejectsMissingTargets() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let service = ReviewService(context: context, save: { (try? context.save()) != nil })
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(word: "undo_missing", displayWord: "undo_missing", dueAt: now.addingTimeInterval(-60))
+    context.insert(vocab)
+    try context.save()
+
+    let missingVocabulary = ReviewUndoSnapshot(
+      vocabularyID: UUID(),
+      logID: UUID(),
+      previousState: FSRSCardState(),
+      previousUpdatedAt: now,
+      rating: .good,
+      durationMs: 0
+    )
+    #expect(!service.undoReview(missingVocabulary))
+
+    let snapshot = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .good, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 1_000, at: now
+    ))
+    let logs = vocab.reviewLogs
+    vocab.reviewLogs.removeAll()
+    for log in logs { context.delete(log) }
+    try context.save()
+
+    #expect(!service.undoReview(snapshot))
+    #expect(vocab.reps == 1)
+    #expect(vocab.resolvedFSRSState == .review)
+  }
+
+  @Test("撤销一键掌握恢复掌握前的 FSRS 状态")
+  @MainActor
+  func undoMarkAsMasteredRestoresPreviousState() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let service = ReviewService(context: context, save: { (try? context.save()) != nil })
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(
+      word: "undo_mastered",
+      displayWord: "undo_mastered",
+      fsrsState: .review,
+      stability: 5,
+      difficulty: 4.2,
+      scheduledDays: 3,
+      reps: 2,
+      lastReviewAt: now.addingTimeInterval(-86_400),
+      dueAt: now.addingTimeInterval(-30)
+    )
+    context.insert(vocab)
+    try context.save()
+
+    let snapshot = try #require(service.markAsMasteredRecordingUndo(vocab, at: now))
+    #expect(vocab.isMastered)
+    #expect(vocab.stability >= 30)
+    #expect(vocab.scheduledDays == 30)
+    #expect(vocab.reps == 3)
+    #expect(vocab.reviewLogs.count == 1)
+
+    #expect(service.undoReview(snapshot))
+    #expect(!vocab.isMastered)
+    #expect(vocab.resolvedFSRSState == .review)
+    #expect(vocab.stability == 5)
+    #expect(vocab.difficulty == 4.2)
+    #expect(vocab.scheduledDays == 3)
+    #expect(vocab.reps == 2)
+    #expect(abs(vocab.dueAt.timeIntervalSince(now.addingTimeInterval(-30))) < 0.001)
+    #expect(vocab.reviewLogs.isEmpty)
+  }
+
+  @Test("撤销评分保存失败时保留评分后的状态与日志")
+  @MainActor
+  func undoReviewSaveFailureKeepsCommittedState() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    var failNextSave = false
+    let service = ReviewService(context: context, save: {
+      if failNextSave {
+        failNextSave = false
+        return false
+      }
+      return (try? context.save()) != nil
+    })
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(word: "undo_save_fail", displayWord: "undo_save_fail", dueAt: now.addingTimeInterval(-60))
+    context.insert(vocab)
+    try context.save()
+
+    let snapshot = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .good, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 1_000, at: now
+    ))
+    let afterState = vocab.resolvedFSRSState
+    let afterReps = vocab.reps
+    let afterStability = vocab.stability
+    let afterDueAt = vocab.dueAt
+    #expect(afterState == .review)
+
+    failNextSave = true
+    #expect(!service.undoReview(snapshot))
+    #expect(vocab.resolvedFSRSState == afterState)
+    #expect(vocab.reps == afterReps)
+    #expect(vocab.stability == afterStability)
+    #expect(abs(vocab.dueAt.timeIntervalSince(afterDueAt)) < 0.001)
+    #expect(vocab.reviewLogs.count == 1)
+    #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 1)
+  }
+
+  @Test("延迟撤销评分后统一落盘并取消待记学习时长")
+  @MainActor
+  func deferredUndoReviewPersistsAndCancelsPendingDurationCredit() async throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    var creditedMs = 0
+    let service = ReviewService(
+      context: context,
+      save: { (try? context.save()) != nil },
+      onReviewDurationCredited: { creditedMs += $0 }
+    )
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(word: "undo_deferred", displayWord: "undo_deferred", dueAt: now.addingTimeInterval(-60))
+    context.insert(vocab)
+    try context.save()
+
+    let snapshot = try #require(service.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .good, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 5_000, at: now, deferSave: true
+    ))
+    #expect(vocab.reps == 1)
+    #expect(vocab.reviewLogs.count == 1)
+    #expect(creditedMs == 0)
+
+    #expect(service.undoReview(snapshot, deferSave: true))
+    #expect(vocab.reps == 0)
+    #expect(vocab.resolvedFSRSState == .new)
+    #expect(vocab.reviewLogs.isEmpty)
+
+    try await Task.sleep(for: .milliseconds(260))
+    #expect(creditedMs == 0)
+
+    try context.save()
+    let persistedVocab = try context.fetch(FetchDescriptor<Vocabulary>()).first
+    #expect(persistedVocab?.reps == 0)
+    #expect(persistedVocab?.resolvedFSRSState == .new)
+    #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 0)
+  }
+
+  @Test("仓库层延迟撤销评分并落盘后刷新复习领域版本")
+  @MainActor
+  func repositoryUndoReviewPersistsAndBumpsReviewDomain() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let repository = LearningRepository(
+      context: context,
+      lexiconStore: try LexiconStore(inMemory: true)
+    )
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let vocab = Vocabulary(word: "undo_repo", displayWord: "undo_repo", dueAt: now.addingTimeInterval(-60))
+    context.insert(vocab)
+    try context.save()
+    let reviewStart = repository.reviewVersion
+
+    let snapshot = try #require(repository.submitReviewRecordingUndo(
+      vocabulary: vocab, rating: .good, reviewMode: .contextRecall,
+      contextCaptureId: nil, durationMs: 1_500, at: now, deferSave: true
+    ))
+    #expect(repository.undoReview(snapshot, deferSave: true))
+    #expect(vocab.reps == 0)
+    #expect(vocab.reviewLogs.isEmpty)
+
+    #expect(repository.saveContext(marking: .review))
+    #expect(repository.reviewVersion == reviewStart + 1)
+    #expect(try context.fetchCount(FetchDescriptor<ReviewLog>()) == 0)
+    #expect(try context.fetch(FetchDescriptor<Vocabulary>()).first?.reps == 0)
+  }
+
+  @Test("词书 Again 重试撤销只移除重试项并保留词书原卡片")
+  @MainActor
+  func reviewQueueUndoPlannerRemovesWordbookAgainRetryWithoutLeavingVocabularyCard() throws {
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let entry = LexiconEntry(
+      sourceId: UUID(),
+      word: "retry_undo_word",
+      normalizedWord: "retry_undo_word",
+      meaning: "重试撤销",
+      example: "A retry undo sentence."
+    )
+    let planned = PlannedWordbookItem(entry: entry, sourceName: "IELTS", reason: .sequentialFill)
+    let wordbookItem = ReviewQueueItem.wordbook(planned)
+    let target = Vocabulary(
+      word: "retry_undo_word",
+      displayWord: "retry_undo_word",
+      dueAt: now
+    )
+    let snapshot = ReviewUndoSnapshot(
+      vocabularyID: target.id,
+      logID: UUID(),
+      previousState: FSRSCardState(dueAt: now),
+      previousUpdatedAt: now,
+      rating: .again,
+      durationMs: 1_000
+    )
+    let wordbookEntry = ReviewUndoEntry(
+      snapshot: snapshot,
+      item: wordbookItem,
+      cardIndex: 0,
+      wasRevealed: true,
+      didInsertRetry: true,
+      wasWordbook: true,
+      wasMastered: false,
+      didMaterializeVocabulary: true
+    )
+
+    // 评分 Again 后队列为 [wordbook 原卡片, vocabulary 重试项]；撤销应同时移除重试项并把原卡片放回当前位。
+    let wordbookPlan = ReviewQueueUndoPlanner.plan(
+      queue: [wordbookItem, .vocabulary(target)],
+      entry: wordbookEntry
+    )
+    #expect(wordbookPlan.queue.map(\.id) == [wordbookItem.id])
+    #expect(wordbookPlan.targetIndex == 0)
+
+    // 普通词条 Again 撤销同样只移除末尾重试项，保留原卡片。
+    let vocabItem = ReviewQueueItem.vocabulary(target)
+    let other = Vocabulary(word: "other_retry_word", displayWord: "other_retry_word", dueAt: now)
+    let vocabEntry = ReviewUndoEntry(
+      snapshot: snapshot,
+      item: vocabItem,
+      cardIndex: 0,
+      wasRevealed: true,
+      didInsertRetry: true,
+      wasWordbook: false,
+      wasMastered: false,
+      didMaterializeVocabulary: false
+    )
+    let vocabPlan = ReviewQueueUndoPlanner.plan(
+      queue: [vocabItem, .vocabulary(other), .vocabulary(target)],
+      entry: vocabEntry
+    )
+    #expect(vocabPlan.queue.map(\.id) == [vocabItem.id, "vocab:\(other.id.uuidString)"])
+    #expect(vocabPlan.targetIndex == 0)
+
+    // 队列完成后再撤销：已从队列移除的卡片按原索引补回。
+    let completedEntry = ReviewUndoEntry(
+      snapshot: snapshot,
+      item: wordbookItem,
+      cardIndex: 1,
+      wasRevealed: false,
+      didInsertRetry: false,
+      wasWordbook: true,
+      wasMastered: true,
+      didMaterializeVocabulary: true
+    )
+    let completedPlan = ReviewQueueUndoPlanner.plan(
+      queue: [.vocabulary(target)],
+      entry: completedEntry
+    )
+    #expect(completedPlan.queue.map(\.id) == ["vocab:\(target.id.uuidString)", wordbookItem.id])
+    #expect(completedPlan.targetIndex == 1)
+  }
+
+  @Test("撤销词书首次评分时回滚新建词条并刷新词汇领域版本")
+  @MainActor
+  func discardNewlyMaterializedWordbookVocabularyDeletesAndMarksVocabularyDomain() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let repository = LearningRepository(
+      context: context,
+      lexiconStore: try LexiconStore(inMemory: true)
+    )
+    let now = Date(timeIntervalSince1970: 1_760_000_000)
+    let entry = LexiconEntry(
+      sourceId: UUID(),
+      word: "materialize_undo",
+      normalizedWord: "materialize_undo",
+      meaning: "实例化撤销"
+    )
+    let planned = PlannedWordbookItem(entry: entry, sourceName: "IELTS", reason: .sequentialFill)
+    let materialized = repository.wordbookService.materializeWordbookItem(planned, at: now, deferSave: true)
+    #expect(repository.saveContext(marking: .review))
+    let vocabularyStart = repository.vocabularyVersion
+
+    repository.discardNewlyMaterializedWordbookVocabulary(id: materialized.id)
+    #expect(repository.saveContext(marking: .review))
+    #expect(repository.vocabularyVersion == vocabularyStart + 1)
+    #expect(try context.fetchCount(FetchDescriptor<Vocabulary>()) == 0)
+    #expect(try context.fetchCount(FetchDescriptor<Capture>()) == 0)
+  }
+
   @Test("每日词书选词、离线缓存与首次复习")
   @MainActor
   func dailyWordbookQueueFromCaptureToReview() async throws {
@@ -2131,10 +2598,13 @@ struct LexiContextTests {
       Defaults[.ignoredApps] = prevIgnoredApps
     }
 
-    var currentApp = ClipboardSourceApp(bundleId: "com.apple.Safari", name: "Safari", pid: 201)
+    final class SourceAppBox {
+      var app = ClipboardSourceApp(bundleId: "com.apple.Safari", name: "Safari", pid: 201)
+    }
+    let currentApp = SourceAppBox()
     let clipboard = Clipboard(
       pasteboard: pasteboard,
-      sourceAppProvider: { currentApp }
+      sourceAppProvider: { currentApp.app }
     )
     var events: [ClipboardTextEvent] = []
     clipboard.onNewCopy { events.append($0) }
@@ -2142,7 +2612,7 @@ struct LexiContextTests {
     // 1. 前后应用都未被排除时，快速切换前冲刷并归因到 Safari
     pasteboard.clearContents()
     try #require(pasteboard.setString("ubiquitous", forType: .string))
-    currentApp = ClipboardSourceApp(bundleId: "com.apple.TextEdit", name: "TextEdit", pid: 202)
+    currentApp.app = ClipboardSourceApp(bundleId: "com.apple.TextEdit", name: "TextEdit", pid: 202)
     clipboard.handleApplicationSwitch()
     #expect(events.count == 1)
     #expect(events.first?.text == "ubiquitous")
@@ -2152,7 +2622,7 @@ struct LexiContextTests {
     // 2. 切入已排除应用 Notes 且在切换通知滞后期间写入，绝不能借上一应用 TextEdit 身份放行
     pasteboard.clearContents()
     try #require(pasteboard.setString("copy from excluded Notes", forType: .string))
-    currentApp = ClipboardSourceApp(bundleId: "com.apple.Notes", name: "Notes", pid: 203)
+    currentApp.app = ClipboardSourceApp(bundleId: "com.apple.Notes", name: "Notes", pid: 203)
     clipboard.checkForChangesInPasteboard()
     #expect(events.count == 1)
   }
@@ -2180,6 +2650,889 @@ struct LexiContextTests {
     )
     let outcome = await CaptureCoordinator.shared.processRawEvent(event, sourcePID: nil)
     #expect(outcome == .skipped(.capturePaused))
+  }
+
+  @Test("Margin 外观工具：强调色深浅变体、hex 解析与 Margin 背景数学")
+  @MainActor
+  func marginAppearanceThemeHelpers() throws {
+    // 强调色预设：9 色，每组深浅 variant 不同且均为合法 hex。
+    #expect(LearningTheme.accentPresetSwatches.count == 9)
+    #expect(Set(LearningTheme.accentPresetSwatches.map(\.id)).count == 9)
+    #expect(Set(LearningTheme.accentPresetSwatches.map(\.nameKey)).count == 9)
+    for swatch in LearningTheme.accentPresetSwatches {
+      #expect(swatch.darkHex != swatch.lightHex)
+      #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: swatch.darkHex)) == swatch.darkHex.uppercased())
+      #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: swatch.lightHex)) == swatch.lightHex.uppercased())
+    }
+
+    // 预设强调色按画布明暗自动切换 variant；自定义颜色保持不变；空值回落默认。
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "#49A3B0", isDarkCanvas: true) == "#49A3B0")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "#49A3B0", isDarkCanvas: false) == "#2F7F8C")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "#2F7F8C", isDarkCanvas: true) == "#49A3B0")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: " #D4A359 ", isDarkCanvas: false) == "#9E6E24")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "#123456", isDarkCanvas: true) == "#123456")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "#123456", isDarkCanvas: false) == "#123456")
+    #expect(LearningTheme.resolvedAccentHex(requestedHex: "  ", isDarkCanvas: false) == LearningTheme.defaultAccentHex)
+
+    // 表面感知明暗：玻璃取独立明暗偏好，纯色取皮肤是否为浅色。
+    #expect(LearningTheme.isLightBackdrop(surface: .glass, style: .darkPink, glassUsesLightAppearance: false) == false)
+    #expect(LearningTheme.isLightBackdrop(surface: .glass, style: .darkPink, glassUsesLightAppearance: true) == true)
+    #expect(LearningTheme.isLightBackdrop(surface: .solid, style: .darkPink, glassUsesLightAppearance: true) == false)
+    #expect(LearningTheme.isLightBackdrop(surface: .solid, style: .integratedReading, glassUsesLightAppearance: false) == true)
+
+    // hex 解析：6/8 位、缺省 #、大小写、非法回退。
+    #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: "#49A3B0")) == "#49A3B0")
+    #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: "49a3b0")) == "#49A3B0")
+    #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: "#49A3B080")) == "#49A3B0")
+    let translucent = LearningTheme.nsColor(fromHex: "#49A3B080")
+    #expect(abs(translucent.redComponent - 73.0 / 255) < 0.001)
+    #expect(abs(translucent.greenComponent - 163.0 / 255) < 0.001)
+    #expect(abs(translucent.blueComponent - 176.0 / 255) < 0.001)
+    #expect(abs(translucent.alphaComponent - 128.0 / 255) < 0.001)
+    let invalid = LearningTheme.nsColor(fromHex: "#12ZZ")
+    #expect(abs(invalid.redComponent - 30.0 / 255) < 0.001)
+    #expect(abs(invalid.alphaComponent - 1.0) < 0.001)
+    #expect(LearningTheme.hexString(from: LearningTheme.color(fromHex: "not-a-color")) == LearningTheme.defaultBackgroundTintHex)
+    #expect(abs(LearningTheme.relativeLuminance(ofHex: "#FFFFFF") - 1.0) < 0.0001)
+    #expect(abs(LearningTheme.relativeLuminance(ofHex: "#000000")) < 0.0001)
+    #expect(abs(LearningTheme.relativeLuminance(ofHex: "bad", fallback: 0.42) - 0.42) < 0.0001)
+
+    // Margin 背景默认值（Defaults 与 Theme 常量保持一致）。
+    #expect(LearningTheme.defaultBackgroundBlur == 0.80)
+    #expect(LearningTheme.defaultBackgroundOpacity == 0.35)
+    #expect(LearningTheme.defaultBackgroundTintOpacity == 0.95)
+    #expect(LearningTheme.marginDefaultWindowAlpha == 0.95)
+    #expect(Defaults.Keys.learningWindowSurface.defaultValue == .glass)
+    #expect(Defaults.Keys.learningBackgroundBlur.defaultValue == 0.80)
+    #expect(Defaults.Keys.learningBackgroundOpacity.defaultValue == 0.35)
+    #expect(Defaults.Keys.learningBackgroundTintOpacity.defaultValue == 0.95)
+    #expect(LearningTheme.defaultAccentHex == "#49A3B0")
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: 0.70) == 0.70)
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: 1.5) == 1.0)
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: -0.5) == 0.0)
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: .nan) == 0.95)
+
+    // 有效背景不透明度持久化回落：新键真实写入优先；否则旧键真实写入时沿用旧值；
+    // 两键都未写入时回落到 0.95，而不是旧键注册默认值 0.35。
+    let tintKey = Defaults.Keys.learningBackgroundTintOpacity
+    let legacyKey = Defaults.Keys.learningBackgroundOpacity
+    let preferencesSuite = tintKey.suite
+    let preferencesSuiteName = Defaults.Keys.preferencesSuiteName
+    let previousTint = preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[tintKey.name]
+    let previousLegacy = preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[legacyKey.name]
+    defer {
+      if let previousTint {
+        preferencesSuite.set(previousTint, forKey: tintKey.name)
+      } else {
+        tintKey.reset()
+      }
+      if let previousLegacy {
+        preferencesSuite.set(previousLegacy, forKey: legacyKey.name)
+      } else {
+        legacyKey.reset()
+      }
+    }
+    func isPersisted(_ key: Defaults._AnyKey) -> Bool {
+      preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[key.name] != nil
+    }
+
+    // 新键与旧键都真实写入：新键优先。
+    Defaults[.learningBackgroundTintOpacity] = 0.72
+    Defaults[.learningBackgroundOpacity] = 0.25
+    #expect(isPersisted(tintKey))
+    #expect(isPersisted(legacyKey))
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(newOpacity: nil) == 0.72)
+
+    // 新键未写入、旧键已写入：沿用旧值。
+    tintKey.reset()
+    Defaults[.learningBackgroundOpacity] = 0.25
+    #expect(!isPersisted(tintKey))
+    #expect(isPersisted(legacyKey))
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: nil) == 0.25)
+
+    // 两键都未写入：回落默认 95%，不是旧键默认 35%。
+    tintKey.reset()
+    legacyKey.reset()
+    #expect(!isPersisted(tintKey))
+    #expect(!isPersisted(legacyKey))
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: nil) == LearningTheme.defaultBackgroundTintOpacity)
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(newOpacity: nil) == LearningTheme.defaultBackgroundTintOpacity)
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(newOpacity: nil) != LearningTheme.defaultBackgroundOpacity)
+
+    // 新键写入非有限值：若 UserDefaults 接受并持久化，则回落默认 95%。
+    tintKey.reset()
+    legacyKey.reset()
+    Defaults[.learningBackgroundTintOpacity] = .nan
+    if let storedNaN = preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[tintKey.name] as? NSNumber,
+       storedNaN.doubleValue.isNaN {
+      #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: nil) == LearningTheme.defaultBackgroundTintOpacity)
+    }
+
+    // 显式 newOpacity 覆盖仍优先于任一已写入键。
+    Defaults[.learningBackgroundTintOpacity] = 0.72
+    Defaults[.learningBackgroundOpacity] = 0.25
+    #expect(isPersisted(tintKey))
+    #expect(isPersisted(legacyKey))
+    #expect(LearningTheme.effectiveBackgroundTintOpacity(defaultOpacity: 0.95, newOpacity: 0.60) == 0.60)
+
+    // 连续滑块：模糊 / 不透明度裁剪到 0...1。
+    #expect(LearningTheme.clampedBackgroundBlur(-0.5) == 0)
+    #expect(LearningTheme.clampedBackgroundBlur(0.4) == 0.4)
+    #expect(LearningTheme.clampedBackgroundBlur(1.5) == 1)
+    #expect(LearningTheme.clampedBackgroundOpacity(-0.5) == 0)
+    #expect(LearningTheme.clampedBackgroundOpacity(0.35) == 0.35)
+    #expect(LearningTheme.clampedBackgroundOpacity(1.5) == 1)
+
+    // 模糊强度线性映射 0...1。
+    #expect(LearningTheme.glassBlurAlpha(-1) == 0)
+    #expect(LearningTheme.glassBlurAlpha(0) == 0)
+    #expect(abs(LearningTheme.glassBlurAlpha(0.5) - 0.5) < 0.0001)
+    #expect(abs(LearningTheme.glassBlurAlpha(0.8) - 0.8) < 0.0001)
+    #expect(LearningTheme.glassBlurAlpha(1.5) == 1)
+
+    // 背后模糊仅在玻璃材质且模糊 > 0 时显示；背景色调深度不再隐藏毛玻璃本身。
+    #expect(LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.8, opacity: 0.35))
+    #expect(LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.2, opacity: 0))
+    #expect(LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0.8, opacity: 1.0))
+    #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .solid, blur: 0.8, opacity: 0.35))
+    #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: 0, opacity: 0.35))
+    #expect(!LearningTheme.shouldShowGlassBackdrop(surface: .glass, blur: -0.2, opacity: 0.35))
+
+    // 背景色调层随不透明度联动：0% 完全透明，100% 为不透明画布底色。
+    let clearGlassTint = try #require(NSColor(LearningTheme.backgroundGlassTintFill(isDark: true, opacity: 0)).usingColorSpace(.sRGB))
+    #expect(abs(clearGlassTint.alphaComponent) < 0.001)
+    let deepGlassTint = try #require(NSColor(LearningTheme.backgroundGlassTintFill(isDark: true, opacity: 0.7)).usingColorSpace(.sRGB))
+    #expect(abs(deepGlassTint.alphaComponent - 0.7) < 0.001)
+    let deepLightGlassTint = try #require(NSColor(LearningTheme.backgroundGlassTintFill(isDark: false, opacity: 1.5)).usingColorSpace(.sRGB))
+    #expect(abs(deepLightGlassTint.alphaComponent - 1.0) < 0.001)
+
+    // 自定义背景色启用时使用用户 hex，否则用明暗中性色。
+    let customBase = LearningTheme.glassTintBaseColor(isDark: true, tintHex: "#1E2124", customTintEnabled: true)
+    #expect(LearningTheme.hexString(from: customBase) == "#1E2124")
+    let neutralBase = LearningTheme.glassTintBaseColor(isDark: true, tintHex: "#1E2124", customTintEnabled: false)
+    #expect(LearningTheme.hexString(from: neutralBase) == "#252729")
+
+    // Margin 只有一层着色：窗口 backgroundColor 始终透明，避免双层叠加。
+    #expect(LearningTheme.glassCanvasNSColor(isDark: true, opacity: 0.7).alphaComponent == 0)
+    #expect(LearningTheme.glassCanvasNSColor(isDark: false, opacity: 0).alphaComponent == 0)
+
+    // 窗口模糊材质映射：深色 .hudWindow / 浅色 .contentBackground。
+    #expect(LearningTheme.workspaceMaterial(isDark: true) == .hudWindow)
+    #expect(LearningTheme.workspaceMaterial(isDark: false) == .contentBackground)
+
+    // 纯色表面：Margin 精确颜色（深 #252729 / 浅 #FCFCFD；侧栏 #303437 / #F4F6F8），不透明。
+    let solidDarkCanvas = try #require(NSColor(LearningTheme.solidCanvasBackground(isDark: true)).usingColorSpace(.sRGB))
+    #expect(LearningTheme.hexString(from: LearningTheme.solidCanvasBackground(isDark: true)) == "#252729")
+    #expect(abs(solidDarkCanvas.alphaComponent - 1.0) < 0.001)
+    let solidLightCanvas = try #require(NSColor(LearningTheme.solidCanvasBackground(isDark: false)).usingColorSpace(.sRGB))
+    #expect(LearningTheme.hexString(from: LearningTheme.solidCanvasBackground(isDark: false)) == "#FCFCFD")
+    #expect(abs(solidLightCanvas.alphaComponent - 1.0) < 0.001)
+    let solidDarkSidebar = try #require(NSColor(LearningTheme.solidSidebarBackground(isDark: true)).usingColorSpace(.sRGB))
+    #expect(LearningTheme.hexString(from: LearningTheme.solidSidebarBackground(isDark: true)) == "#303437")
+    #expect(abs(solidDarkSidebar.alphaComponent - 1.0) < 0.001)
+    let solidLightSidebar = try #require(NSColor(LearningTheme.solidSidebarBackground(isDark: false)).usingColorSpace(.sRGB))
+    #expect(LearningTheme.hexString(from: LearningTheme.solidSidebarBackground(isDark: false)) == "#F4F6F8")
+    #expect(abs(solidLightSidebar.alphaComponent - 1.0) < 0.001)
+
+    // 玻璃画布着色：深 #242628 / 浅 #FCFCFD，alpha 为裁剪后的不透明度。
+    #expect(LearningTheme.hexString(from: LearningTheme.canvasGlassTint(isDark: true, opacity: 0.35)) == "#242628")
+    #expect(LearningTheme.hexString(from: LearningTheme.canvasGlassTint(isDark: false, opacity: 0.35)) == "#FCFCFD")
+    let canvasTint = try #require(NSColor(LearningTheme.canvasGlassTint(isDark: true, opacity: 0.35)).usingColorSpace(.sRGB))
+    #expect(abs(canvasTint.alphaComponent - 0.35) < 0.001)
+    let canvasTintClampedLow = try #require(NSColor(LearningTheme.canvasGlassTint(isDark: false, opacity: -0.5)).usingColorSpace(.sRGB))
+    #expect(abs(canvasTintClampedLow.alphaComponent) < 0.001)
+    let canvasTintClampedHigh = try #require(NSColor(LearningTheme.canvasGlassTint(isDark: true, opacity: 1.5)).usingColorSpace(.sRGB))
+    #expect(abs(canvasTintClampedHigh.alphaComponent - 1.0) < 0.001)
+
+    // 玻璃侧栏着色：深 #303437 / 浅 #F4F6F8，alpha = opacity <= 0 ? 0 : min(1, opacity + 0.04)。
+    #expect(LearningTheme.hexString(from: LearningTheme.sidebarGlassTint(isDark: true, opacity: 0.35)) == "#303437")
+    #expect(LearningTheme.hexString(from: LearningTheme.sidebarGlassTint(isDark: false, opacity: 0.35)) == "#F4F6F8")
+    let sidebarTint = try #require(NSColor(LearningTheme.sidebarGlassTint(isDark: true, opacity: 0.35)).usingColorSpace(.sRGB))
+    #expect(abs(sidebarTint.alphaComponent - 0.39) < 0.001)
+    let sidebarTintZero = try #require(NSColor(LearningTheme.sidebarGlassTint(isDark: false, opacity: 0)).usingColorSpace(.sRGB))
+    #expect(abs(sidebarTintZero.alphaComponent) < 0.001)
+    let sidebarTintNegative = try #require(NSColor(LearningTheme.sidebarGlassTint(isDark: true, opacity: -0.2)).usingColorSpace(.sRGB))
+    #expect(abs(sidebarTintNegative.alphaComponent) < 0.001)
+    let sidebarTintNearOne = try #require(NSColor(LearningTheme.sidebarGlassTint(isDark: true, opacity: 0.98)).usingColorSpace(.sRGB))
+    #expect(abs(sidebarTintNearOne.alphaComponent - 1.0) < 0.001)
+    let sidebarTintClampedHigh = try #require(NSColor(LearningTheme.sidebarGlassTint(isDark: false, opacity: 1.5)).usingColorSpace(.sRGB))
+    #expect(abs(sidebarTintClampedHigh.alphaComponent - 1.0) < 0.001)
+
+    // 表面令牌：玻璃模式使用克制的半透明微明度差浮层（既有填充但不实底）；纯色模式保留实色与分层。
+    let previousSurface = Defaults[.learningWindowSurface]
+    let previousStyle = Defaults[.learningVisualStyle]
+    defer {
+      Defaults[.learningWindowSurface] = previousSurface
+      Defaults[.learningVisualStyle] = previousStyle
+    }
+
+    Defaults[.learningWindowSurface] = .glass
+    Defaults[.learningVisualStyle] = .darkPink
+    #expect(!LearningTheme.hasOpaqueSurface(.glass))
+    #expect(!LearningTheme.hasOpaqueWindow(.glass))
+    for color in [
+      LearningTheme.surfaceFill(for: .darkPink),
+      LearningTheme.sidebarSurfaceFill,
+      LearningTheme.surfaceCardFill(for: .darkPink),
+      LearningTheme.cardSurfaceFill(for: .darkPink),
+      LearningTheme.controlSurfaceFill(for: .darkPink),
+      LearningTheme.controlSurfaceFill(for: .darkPink, isHovered: true),
+      LearningTheme.glassCardFill(for: .darkPink),
+      LearningTheme.glassControlFill(for: .darkPink, isHovered: true),
+      LearningTheme.nestedSurfaceFill(for: .darkPink),
+      LearningTheme.nestedSurfaceFill(for: .darkPink, isHovered: true)
+    ] {
+      let resolved = try #require(NSColor(color).usingColorSpace(.sRGB))
+      #expect(resolved.alphaComponent > 0.02 && resolved.alphaComponent < 0.12)
+    }
+
+    Defaults[.learningWindowSurface] = .solid
+    Defaults[.learningVisualStyle] = .darkPink
+    #expect(LearningTheme.hasOpaqueSurface(.solid))
+    #expect(LearningTheme.hasOpaqueWindow(.solid))
+    let solidCanvas = try #require(NSColor(LearningTheme.surfaceFill(for: .darkPink)).usingColorSpace(.sRGB))
+    #expect(abs(solidCanvas.alphaComponent - 1.0) < 0.001)
+    let solidSidebar = try #require(NSColor(LearningTheme.sidebarSurfaceFill).usingColorSpace(.sRGB))
+    #expect(abs(solidSidebar.alphaComponent - 1.0) < 0.001)
+    let solidCard = try #require(NSColor(LearningTheme.cardSurfaceFill(for: .darkPink)).usingColorSpace(.sRGB))
+    #expect(abs(solidCard.alphaComponent - 1.0) < 0.001)
+    let solidControl = try #require(NSColor(LearningTheme.controlSurfaceFill(for: .darkPink, isHovered: true)).usingColorSpace(.sRGB))
+    #expect(solidControl.alphaComponent > 0.05)
+    let solidNested = try #require(NSColor(LearningTheme.nestedSurfaceFill(for: .darkPink, isHovered: true)).usingColorSpace(.sRGB))
+    #expect(solidNested.alphaComponent > 0.05)
+
+    // 统一画布背景：玻璃模式侧栏/列表/详情均透明透出根部唯一背景，纯色模式全部与主画布同色。
+    func alpha(_ color: Color) throws -> CGFloat {
+      try #require(NSColor(color).usingColorSpace(.sRGB)).alphaComponent
+    }
+    #expect(
+      LearningTheme.hexString(from: LearningTheme.sidebarBackground(for: .darkPink))
+        == LearningTheme.hexString(from: LearningTheme.detailCanvasBackground(for: .darkPink))
+    )
+    Defaults[.learningWindowSurface] = .glass
+    Defaults[.learningVisualStyle] = .darkPink
+    #expect(abs(try alpha(LearningTheme.sidebarBackground(for: .darkPink))) < 0.001)
+    #expect(abs(try alpha(LearningTheme.listColumnBackground(for: .darkPink))) < 0.001)
+    #expect(abs(try alpha(LearningTheme.detailCanvasBackground(for: .darkPink))) < 0.001)
+
+    Defaults[.learningWindowSurface] = .solid
+    let expectedSolidHexes: [(LearningVisualStyle, String)] = [
+      (LearningVisualStyle.darkPink, "#252729"),
+      (LearningVisualStyle.integratedReading, "#FCFCFD")
+    ]
+    for (style, expectedHex) in expectedSolidHexes {
+      Defaults[.learningVisualStyle] = style
+      let sidebarHex = LearningTheme.hexString(from: LearningTheme.sidebarBackground(for: style))
+      #expect(sidebarHex == expectedHex)
+      #expect(LearningTheme.hexString(from: LearningTheme.listColumnBackground(for: style)) == expectedHex)
+      #expect(LearningTheme.hexString(from: LearningTheme.detailCanvasBackground(for: style)) == expectedHex)
+      #expect(abs(try alpha(LearningTheme.sidebarBackground(for: style)) - 1.0) < 0.001)
+    }
+  }
+
+  @Test("自定义强调色按当前皮肤解析并随深浅背景切换 variant")
+  @MainActor
+  func customAccentResolvesPerStyle() {
+    let previousHex = Defaults[.learningAccentHex]
+    let previousEnabled = Defaults[.learningCustomAccentEnabled]
+    let previousSurface = Defaults[.learningWindowSurface]
+    defer {
+      Defaults[.learningAccentHex] = previousHex
+      Defaults[.learningCustomAccentEnabled] = previousEnabled
+      Defaults[.learningWindowSurface] = previousSurface
+    }
+
+    // 纯色材质下明暗基调由皮肤决定（.darkPink → 深色，.integratedReading → 浅色）。
+    Defaults[.learningWindowSurface] = .solid
+
+    Defaults[.learningCustomAccentEnabled] = false
+    Defaults[.learningAccentHex] = "#123456"
+    #expect(LearningTheme.activeAccentHex(for: .darkPink) == nil)
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryAccent(for: .darkPink)) == "#49A3B0")
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryAccent(for: .integratedReading)) == "#2F7F8C")
+
+    Defaults[.learningCustomAccentEnabled] = true
+    Defaults[.learningAccentHex] = "#49A3B0"
+    #expect(LearningTheme.activeAccentHex(for: .darkPink) == "#49A3B0")
+    #expect(LearningTheme.activeAccentHex(for: .integratedReading) == "#2F7F8C")
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryAccent(for: .darkPink)) == "#49A3B0")
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryAccent(for: .integratedReading)) == "#2F7F8C")
+
+    Defaults[.learningAccentHex] = "#123456"
+    #expect(LearningTheme.activeAccentHex(for: .darkPink) == "#123456")
+    #expect(LearningTheme.activeAccentHex(for: .integratedReading) == "#123456")
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryAccent(for: .integratedReading)) == "#123456")
+  }
+
+  @Test("枚举 rawValue 保持英文稳定值，导航顺序与快捷键编号固定")
+  @MainActor
+  func enumRawValuesAndNavigationOrderingAreStable() {
+    #expect(SettingsV2Tab.allCases.map(\.rawValue) == ["general", "capture", "learning", "reviewAndData"])
+    #expect(VocabularyFilter.allCases.map(\.rawValue) == ["all", "unmatched", "due", "matched", "mastered"])
+    #expect(VocabularySortOption.allCases.map(\.rawValue) == ["recent", "encounters", "dueDate", "alphabetical"])
+    #expect(VocabularyDateMode.allCases.map(\.rawValue) == ["byDay", "all"])
+    #expect(IntegratedReadingDetailTab.allCases.map(\.rawValue) == ["words", "examples", "archive"])
+    #expect(BatchExtractScope.allCases.map(\.rawValue) == ["currentScope", "allHistory"])
+    #expect(StatisticsActivityPeriod.allCases.map(\.rawValue) == ["today", "month", "lastSevenDays"])
+    #expect(SpeechAccent.allCases.map(\.rawValue) == ["us", "uk"])
+    #expect(LearningVisualStyle.allCases.map(\.rawValue) == ["obsidianJade", "auroraPinkGlass", "integratedReading"])
+    #expect(Set(LearningWindowSurface.allCases.map(\.rawValue)) == ["glass", "solid"])
+    #expect(LearningWindowSurface.allCases.count == 2)
+    #expect(
+      SidebarBottomWidget.allCases.map(\.rawValue)
+        == ["dailyStudyGoal", "streak", "reviewSummary", "currentWordbook"]
+    )
+    #expect(Defaults.Keys.sidebarBottomWidgets.defaultValue == [.dailyStudyGoal])
+    #expect(SidebarBottomWidget.dailyStudyGoal.displayName == NSLocalizedString("Today's Goal", comment: ""))
+    #expect(SidebarBottomWidget.streak.displayName == NSLocalizedString("Study Streak", comment: ""))
+    #expect(SidebarBottomWidget.reviewSummary.displayName == NSLocalizedString("Today's To-Do", comment: ""))
+    #expect(SidebarBottomWidget.currentWordbook.displayName == NSLocalizedString("Current Wordbook", comment: ""))
+
+    #expect(MainNavigationSection.allCases.map(\.rawValue) == ["vocabulary", "newWords", "dailyReview", "lexicons", "statistics", "settings"])
+    #expect(MainNavigationSection.allCases.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6])
+    #expect(MainNavigationSection.allCases.map(\.studyTrackingIdentifier) == ["词汇库", "今日新词", "日常复习", "词库管理", "学习统计", "偏好设置"])
+    #expect(MainNavigationSection.SidebarGroup.learningFlow.sections == [.vocabulary, .wordbook, .review])
+    #expect(MainNavigationSection.SidebarGroup.resources.sections == [.lexicons])
+
+    #expect(SpeechAccent.resolve("us") == .us)
+    #expect(SpeechAccent.resolve("uk") == .uk)
+    #expect(SpeechAccent.resolve("en-US") == .us)
+    #expect(SpeechAccent.resolve("en-gb") == .uk)
+    #expect(SpeechAccent.resolve("fr-FR") == nil)
+    #expect(SpeechAccent.us.languageCode == "en-US")
+    #expect(SpeechAccent.uk.languageCode == "en-GB")
+  }
+
+  @Test("侧栏底部组件偏好支持多选、按固定顺序规范化并在本地持久化")
+  @MainActor
+  func sidebarBottomWidgetPreferencePersistsLocally() {
+    let key = Defaults.Keys.sidebarBottomWidgets
+    let preferencesSuite = key.suite
+    let preferencesSuiteName = Defaults.Keys.preferencesSuiteName
+    let previousStored = preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[key.name]
+    let previousLegacy = preferencesSuite.string(forKey: "sidebarBottomWidget")
+    defer {
+      if let previousStored {
+        preferencesSuite.set(previousStored, forKey: key.name)
+      } else {
+        key.reset()
+      }
+      if let previousLegacy {
+        preferencesSuite.set(previousLegacy, forKey: "sidebarBottomWidget")
+      } else {
+        preferencesSuite.removeObject(forKey: "sidebarBottomWidget")
+      }
+    }
+
+    key.reset()
+    #expect(Defaults[.sidebarBottomWidgets] == [.dailyStudyGoal])
+    #expect(Defaults[.sidebarBottomWidgets] == key.defaultValue)
+
+    // 一次可勾选多张卡片，展示顺序始终按枚举固定顺序，与勾选先后无关。
+    Defaults[.sidebarBottomWidgets] = [.currentWordbook, .reviewSummary, .dailyStudyGoal, .reviewSummary]
+    let stored = preferencesSuite.persistentDomain(forName: preferencesSuiteName)?[key.name] as? [String]
+    #expect(stored == ["currentWordbook", "reviewSummary", "dailyStudyGoal", "reviewSummary"])
+    #expect(
+      SidebarBottomWidget.normalized(Defaults[.sidebarBottomWidgets])
+        == [.dailyStudyGoal, .reviewSummary, .currentWordbook]
+    )
+
+    // 空数组表示不显示任何卡片（隐藏侧栏底部组件）。
+    Defaults[.sidebarBottomWidgets] = []
+    #expect(SidebarBottomWidget.normalized(Defaults[.sidebarBottomWidgets]).isEmpty)
+    key.reset()
+    #expect(Defaults[.sidebarBottomWidgets] == [.dailyStudyGoal])
+
+    // 旧版单选键迁移：隐藏 -> 空数组，单卡 -> 对应数组，未知值回落默认。
+    preferencesSuite.removeObject(forKey: key.name)
+    preferencesSuite.set("hidden", forKey: "sidebarBottomWidget")
+    Defaults.Keys.migrateLegacySidebarBottomWidgetIfNeeded()
+    #expect(Defaults[.sidebarBottomWidgets].isEmpty)
+    #expect(preferencesSuite.object(forKey: "sidebarBottomWidget") == nil)
+
+    preferencesSuite.removeObject(forKey: key.name)
+    preferencesSuite.set("reviewSummary", forKey: "sidebarBottomWidget")
+    Defaults.Keys.migrateLegacySidebarBottomWidgetIfNeeded()
+    #expect(Defaults[.sidebarBottomWidgets] == [.reviewSummary])
+
+    #expect(SidebarBottomWidget.migratedSelection(fromLegacyRawValue: nil) == [.dailyStudyGoal])
+    #expect(SidebarBottomWidget.migratedSelection(fromLegacyRawValue: "unknown-widget") == [.dailyStudyGoal])
+    #expect(SidebarBottomWidget(rawValue: "hidden") == nil)
+    #expect(SidebarBottomWidget(rawValue: "unknown-widget") == nil)
+  }
+
+  @Test("语音偏好在本地持久化并随系统语音切换同步口音")
+  @MainActor
+  func speechPreferencesPersistLocally() {
+    let service = SpeechSynthesizerService.shared
+    defer {
+      service.setPreferredAccent(.us)
+      service.setPreferredVoice(nil)
+    }
+
+    service.setPreferredAccent(.us)
+    service.setPreferredVoice(nil)
+    #expect(Defaults[.speechAccent] == .us)
+    #expect(Defaults[.speechVoiceIdentifier] == nil)
+
+    service.setPreferredAccent(.uk)
+    #expect(Defaults[.speechAccent] == .uk)
+    #expect(service.preferredAccent == .uk)
+
+    if let voice = SpeechSynthesizerService.availableVoices().first(where: { $0.language.hasPrefix("en-US") }) {
+      service.setPreferredVoice(voice.identifier)
+      #expect(Defaults[.speechVoiceIdentifier] == voice.identifier)
+      #expect(service.preferredAccent == .us)
+
+      service.setPreferredAccent(.uk)
+      #expect(service.preferredVoiceIdentifier == nil)
+      #expect(Defaults[.speechVoiceIdentifier] == nil)
+    }
+
+    let names = ["Daniel", "Samantha", "Karen", "Moira", "Rishi", "Tessa", "Fred"]
+    let isKnownSystemVoice = SpeechSynthesizerService.availableVoices().allSatisfy { voice in
+      voice.language.hasPrefix("en") && !names.isEmpty
+    }
+    #expect(isKnownSystemVoice)
+  }
+
+  @Test("CLI INSTALL.json 解析完整与可选字段")
+  func cliInstallMetadataParsesValidAndOptionalFields() throws {
+    let full = Data("""
+    {
+      "name": "ric",
+      "version": "0.2.4",
+      "prefix": "/Users/test/.local",
+      "binary": "ric",
+      "resourceBundle": "ric_RiC.bundle",
+      "installedAt": "2026-12-19T00:00:00Z"
+    }
+    """.utf8)
+    let parsed = try #require(CLIInstallMetadata.parse(full))
+    #expect(parsed.name == "ric")
+    #expect(parsed.version == "0.2.4")
+    #expect(parsed.prefix == "/Users/test/.local")
+    #expect(parsed.binary == "ric")
+    #expect(parsed.resourceBundle == "ric_RiC.bundle")
+    #expect(parsed.installedAt == "2026-12-19T00:00:00Z")
+
+    let minimal = Data("""
+    {"name":"ric","version":"0.2.4","prefix":"/tmp/ric"}
+    """.utf8)
+    let minimalParsed = try #require(CLIInstallMetadata.parse(minimal))
+    #expect(minimalParsed.name == "ric")
+    #expect(minimalParsed.version == "0.2.4")
+    #expect(minimalParsed.prefix == "/tmp/ric")
+    #expect(minimalParsed.binary == nil)
+    #expect(minimalParsed.resourceBundle == nil)
+    #expect(minimalParsed.installedAt == nil)
+  }
+
+  @Test("CLI INSTALL.json 拒绝缺失字段、错误名称与损坏 JSON")
+  func cliInstallMetadataRejectsInvalidInput() {
+    #expect(CLIInstallMetadata.parse(Data("{\"name\":\"ric\",\"prefix\":\"/tmp/ric\"}".utf8)) == nil)
+    #expect(CLIInstallMetadata.parse(Data("{\"name\":\"ric\",\"version\":\"\",\"prefix\":\"/tmp/ric\"}".utf8)) == nil)
+    let invalidNameJSON = Data(
+      "{\"name\":\"other\",\"version\":\"0.2.4\",\"prefix\":\"/tmp/ric\"}".utf8
+    )
+    #expect(CLIInstallMetadata.parse(invalidNameJSON) == nil)
+    #expect(CLIInstallMetadata.parse(Data("{not json".utf8)) == nil)
+    #expect(CLIInstallMetadata.parse(Data("[]".utf8)) == nil)
+  }
+
+  @Test("CLI 推导受管与未受管安装状态")
+  func cliInstallationDerivesManagedAndUnmanagedState() throws {
+    let metadata = Data("""
+    {
+      "name": "ric",
+      "version": "0.2.4",
+      "prefix": "/Users/test/.local",
+      "binary": "ric",
+      "resourceBundle": "ric_RiC.bundle",
+      "installedAt": "2026-12-19T00:00:00Z"
+    }
+    """.utf8)
+
+    let managed = CLIIntegration.deriveInstallation(
+      executablePath: "/Users/test/.local/bin/ric",
+      resolvedBinaryPath: "/Users/test/.local/bin/ric",
+      metadataPath: "/Users/test/.local/share/ric/INSTALL.json",
+      metadataData: metadata,
+      observedVersion: "0.2.3",
+      skillPath: nil,
+      skillExists: true,
+      appVersion: "0.2.4"
+    )
+    #expect(managed.kind == .managed)
+    #expect(managed.prefix == "/Users/test/.local")
+    #expect(managed.version == "0.2.4")
+    #expect(managed.installedAt == "2026-12-19T00:00:00Z")
+    #expect(managed.resolvedBinaryPath == "/Users/test/.local/bin/ric")
+    #expect(managed.metadataPath == "/Users/test/.local/share/ric/INSTALL.json")
+    #expect(managed.skillPath == "/Users/test/.local/share/ric/SKILL.md")
+    #expect(managed.skillExists)
+    #expect(managed.versionComparison == .matches)
+
+    let customSkill = CLIIntegration.deriveInstallation(
+      executablePath: "/Users/test/.local/bin/ric",
+      resolvedBinaryPath: "/Users/test/.local/bin/ric",
+      metadataPath: "/Users/test/.local/share/ric/INSTALL.json",
+      metadataData: metadata,
+      observedVersion: "0.2.4",
+      skillPath: "/custom/ric/SKILL.md",
+      skillExists: false,
+      appVersion: "0.2.4"
+    )
+    #expect(customSkill.kind == .managed)
+    #expect(customSkill.skillPath == "/custom/ric/SKILL.md")
+    #expect(!customSkill.skillExists)
+
+    let unmanaged = CLIIntegration.deriveInstallation(
+      executablePath: "/opt/homebrew/bin/ric",
+      resolvedBinaryPath: "/opt/homebrew/bin/ric",
+      metadataPath: nil,
+      metadataData: nil,
+      observedVersion: "0.2.4",
+      skillPath: nil,
+      skillExists: false,
+      appVersion: "0.2.4"
+    )
+    #expect(unmanaged.kind == .unmanaged)
+    #expect(unmanaged.prefix == "/opt/homebrew")
+    #expect(unmanaged.version == "0.2.4")
+    #expect(unmanaged.installedAt == nil)
+    #expect(unmanaged.metadataPath == nil)
+    #expect(unmanaged.versionComparison == .matches)
+
+    let corruptMetadata = CLIIntegration.deriveInstallation(
+      executablePath: "/Users/test/.local/bin/ric",
+      resolvedBinaryPath: "/Users/test/.local/bin/ric",
+      metadataPath: nil,
+      metadataData: Data("{not json".utf8),
+      observedVersion: "0.2.3",
+      skillPath: nil,
+      skillExists: false,
+      appVersion: "0.2.4"
+    )
+    #expect(corruptMetadata.kind == .unmanaged)
+    #expect(corruptMetadata.prefix == "/Users/test/.local")
+    #expect(corruptMetadata.version == "0.2.3")
+    #expect(corruptMetadata.installedAt == nil)
+    #expect(corruptMetadata.versionComparison == .differs(installed: "0.2.3", app: "0.2.4"))
+  }
+
+  @Test("CLI 版本比较识别一致、差异与未知")
+  func cliVersionComparisonHandlesMatchesDiffersUnknown() {
+    #expect(CLIIntegration.deriveVersionComparison(installed: "0.2.4", appVersion: "0.2.4") == .matches)
+    #expect(
+      CLIIntegration.deriveVersionComparison(installed: "0.2.3", appVersion: "0.2.4")
+        == .differs(installed: "0.2.3", app: "0.2.4")
+    )
+    #expect(CLIIntegration.deriveVersionComparison(installed: nil, appVersion: "0.2.4") == .unknown)
+    #expect(CLIIntegration.deriveVersionComparison(installed: "0.2.4", appVersion: nil) == .unknown)
+    #expect(CLIIntegration.deriveVersionComparison(installed: "not-a-version", appVersion: "0.2.4") == .unknown)
+  }
+
+  @Test("CLI doctor 信封解析成功、失败与非法输入")
+  func cliDoctorEnvelopeParsesSuccessFailureAndInvalid() {
+    let successJSON = Data("""
+    {"ok":true,"command":"doctor","data":{"initialized":true,"valid":true,"learningValid":true,\
+    "lexiconValid":true,"learningSchemaVersion":"1.0.0","lexiconSchemaVersion":1,\
+    "vocabularyCount":12,"warnings":["lock held"],"writeLockHeld":true}}
+    """.utf8)
+    switch CLIIntegration.parseDoctorEnvelope(successJSON) {
+    case .success(let envelope):
+      #expect(envelope.ok)
+      #expect(envelope.command == "doctor")
+      let data = envelope.data
+      #expect(data?.initialized == true)
+      #expect(data?.valid == true)
+      #expect(data?.learningValid == true)
+      #expect(data?.lexiconValid == true)
+      #expect(data?.learningSchemaVersion == "1.0.0")
+      #expect(data?.lexiconSchemaVersion == 1)
+      #expect(data?.vocabularyCount == 12)
+      #expect(data?.warnings == ["lock held"])
+      #expect(data?.writeLockHeld == true)
+      #expect(data?.dataDirectory == nil)
+      #expect(data?.learningDatabasePath == nil)
+      #expect(data?.captureCount == nil)
+      #expect(data?.learningProblem == nil)
+      #expect(data?.lexiconProblem == nil)
+      #expect(data?.dataDirectoryExists == nil)
+      #expect(data?.pendingLexiconTransitions == nil)
+      #expect(envelope.error == nil)
+    case .invalid(let message):
+      Issue.record("合法 doctor 信封不应解析失败：\(message)")
+    }
+
+    let failureJSON = Data("""
+    {"ok":false,"command":"doctor","error":{"code":"DATABASE_NOT_INITIALIZED",\
+    "message":"Database is not initialized","hint":"Run ric init"}}
+    """.utf8)
+    switch CLIIntegration.parseDoctorEnvelope(failureJSON) {
+    case .success(let envelope):
+      #expect(!envelope.ok)
+      #expect(envelope.command == "doctor")
+      #expect(envelope.data == nil)
+      #expect(envelope.error?.code == "DATABASE_NOT_INITIALIZED")
+      #expect(envelope.error?.message == "Database is not initialized")
+      #expect(envelope.error?.hint == "Run ric init")
+    case .invalid(let message):
+      Issue.record("失败 doctor 信封仍应是可解析的信封：\(message)")
+    }
+
+    let invalidPayloads = [
+      "not json",
+      "[]",
+      "{\"command\":\"doctor\",\"data\":{}}"
+    ]
+    for raw in invalidPayloads {
+      switch CLIIntegration.parseDoctorEnvelope(Data(raw.utf8)) {
+      case .invalid:
+        break
+      case .success(let envelope):
+        Issue.record("非法 doctor 输出不应解析成功：\(raw) -> \(envelope)")
+      }
+    }
+  }
+
+  @Test("CLI PATH 辅助函数去重、展开与目录匹配")
+  func cliPathHelpersDeduplicateExpandAndMatch() {
+    #expect(CLIIntegration.deduplicatedPathEntries("/a:/b::/a:/c/") == ["/a", "/b", "/c/"])
+    #expect(CLIIntegration.deduplicatedPathEntries(" /a : /b :/a: ") == ["/a", "/b"])
+    #expect(CLIIntegration.expandPathEntry("~/.local/bin", homeDirectory: "/Users/test") == "/Users/test/.local/bin")
+    #expect(
+      CLIIntegration.isDirectoryOnPath(
+        "/Users/test/.local/bin",
+        pathValue: "/usr/bin:/Users/test/.local/bin/:/bin",
+        homeDirectory: "/Users/test"
+      )
+    )
+    #expect(
+      CLIIntegration.isDirectoryOnPath(
+        "~/.local/bin",
+        pathValue: "/opt/homebrew/bin:~/.local/bin",
+        homeDirectory: "/Users/test"
+      )
+    )
+    #expect(
+      !CLIIntegration.isDirectoryOnPath(
+        "/Users/test/.local/bin",
+        pathValue: "/usr/bin:/bin",
+        homeDirectory: "/Users/test"
+      )
+    )
+    #expect(
+      !CLIIntegration.isDirectoryOnPath(
+        "/Users/test/.local/bin",
+        pathValue: "/usr/bin:/Users/test/.local/bin-extra",
+        homeDirectory: "/Users/test"
+      )
+    )
+  }
+
+  @Test("CLI 候选可执行路径保持顺序且不重复")
+  func cliCandidateExecutablePathsRespectOrderAndUniqueness() {
+    let candidates = CLIIntegration.candidateExecutablePaths(
+      homeDirectory: "/Users/test",
+      pathValue: "/usr/bin:/Users/test/.local/bin:/usr/bin:/opt/homebrew/bin"
+    )
+    #expect(
+      Array(candidates.prefix(3)) == [
+        "/Users/test/.local/bin/ric",
+        "/opt/homebrew/bin/ric",
+        "/usr/local/bin/ric"
+      ]
+    )
+    #expect(candidates.contains("/usr/bin/ric"))
+    #expect(Set(candidates).count == candidates.count)
+    #expect(candidates.allSatisfy { $0.hasSuffix("/ric") })
+  }
+
+  @Test("CLI 二进制版本解析与前缀推断")
+  func cliBinaryVersionParsingAndPrefixInference() {
+    #expect(CLIIntegration.parseBinaryVersion("ric 0.2.4\n") == "0.2.4")
+    #expect(CLIIntegration.parseBinaryVersion("0.2.4") == "0.2.4")
+    #expect(CLIIntegration.parseBinaryVersion("ric version unknown") == nil)
+    #expect(CLIIntegration.parseBinaryVersion("") == nil)
+
+    #expect(CLIIntegration.inferPrefix(fromExecutablePath: "/Users/test/.local/bin/ric") == "/Users/test/.local")
+    #expect(CLIIntegration.inferPrefix(fromExecutablePath: "/opt/homebrew/bin/ric") == "/opt/homebrew")
+    #expect(CLIIntegration.inferPrefix(fromExecutablePath: "/Applications/ric") == nil)
+  }
+
+  @Test("CLI 安装、升级、卸载、诊断与 PATH 导出命令模板")
+  func cliCommandTemplatesMatchScriptsAndFlags() {
+    #expect(CLIIntegration.installCommand() == "scripts/install-ric-cli.sh")
+    #expect(CLIIntegration.upgradeCommand() == "scripts/install-ric-cli.sh")
+    #expect(CLIIntegration.uninstallCommand() == "scripts/uninstall-ric-cli.sh")
+
+    let doctor = CLIIntegration.doctorCommand(executablePath: "/Users/test/.local/bin/ric")
+    #expect(doctor.contains("doctor --json"))
+
+    let exportCommand = CLIIntegration.pathExportCommand(
+      binDirectory: "$HOME/.local/bin",
+      homeDirectory: "/Users/test"
+    )
+    #expect(exportCommand.contains("export PATH="))
+    #expect(exportCommand.contains("$HOME/.local/bin"))
+  }
+
+  @Test("菜单栏最近捕获：来源去重与副标题优先级")
+  func recentCapturePresentationDeduplicatesSourceAndPrioritizesSubtitle() {
+    // 来源应用与命中词库同名（中英/大小写/首尾空白差异）时只显示一处。
+    let sameSource = RecentCapturePresentation(
+      word: "ambiguous",
+      sourceAppName: "  大学英语六级 (CET-6) ",
+      matchedLexiconName: "大学英语六级 (CET-6)",
+      meaning: "adj. 模棱两可的",
+      contextSentence: "The clause remained ambiguous."
+    )
+    #expect(sameSource.word == "ambiguous")
+    #expect(sameSource.lexiconName == "大学英语六级 (CET-6)")
+    #expect(sameSource.sourceAppName == nil)
+    #expect(sameSource.subtitle == "adj. 模棱两可的")
+    #expect(sameSource.isPlaceholderSubtitle == false)
+
+    let caseInsensitive = RecentCapturePresentation(
+      word: "resilient",
+      sourceAppName: "cet-6 (college english test band 6)",
+      matchedLexiconName: "CET-6 (College English Test Band 6)",
+      meaning: nil,
+      contextSentence: "Local ecosystems proved resilient."
+    )
+    #expect(caseInsensitive.lexiconName == "CET-6 (College English Test Band 6)")
+    #expect(caseInsensitive.sourceAppName == nil)
+
+    // 应用与词库不同：只展示一个优先级来源徽章；副标题释义优先于原句，清理换行。
+    let meaningFirst = RecentCapturePresentation(
+      word: "ephemeral",
+      sourceAppName: "Safari",
+      matchedLexiconName: "IELTS Core Vocabulary (IELTS)",
+      meaning: "adj. 短暂的，\n转瞬即逝的",
+      contextSentence: "The beauty of cherry blossoms is ephemeral."
+    )
+    #expect(meaningFirst.lexiconName == "IELTS Core Vocabulary (IELTS)")
+    #expect(meaningFirst.sourceAppName == "Safari")
+    #expect(meaningFirst.subtitle == "adj. 短暂的， 转瞬即逝的")
+    #expect(meaningFirst.isPlaceholderSubtitle == false)
+
+    // 释义缺失：回退到原句；空释义不视为有效释义。
+    let sentenceFallback = RecentCapturePresentation(
+      word: "serendipity",
+      sourceAppName: "Safari",
+      matchedLexiconName: nil,
+      meaning: "   \n  ",
+      contextSentence: "Finding that edition was pure\nserendipity."
+    )
+    #expect(sentenceFallback.lexiconName == nil)
+    #expect(sentenceFallback.sourceAppName == "Safari")
+    #expect(sentenceFallback.subtitle == "Finding that edition was pure serendipity.")
+    #expect(sentenceFallback.isPlaceholderSubtitle == false)
+
+    // 均缺失：使用弱化占位文案；空白来源不生成徽章。
+    let placeholder = RecentCapturePresentation(
+      word: "verisimilitude",
+      sourceAppName: "  ",
+      matchedLexiconName: nil,
+      meaning: nil,
+      contextSentence: "  "
+    )
+    #expect(placeholder.lexiconName == nil)
+    #expect(placeholder.sourceAppName == nil)
+    #expect(placeholder.subtitle == NSLocalizedString("No definition yet", comment: ""))
+    #expect(placeholder.isPlaceholderSubtitle == true)
+  }
+
+  @Test("菜单栏最近捕获：内置词库折叠为短徽章且不改变既有字段")
+  func recentCaptureShortLexiconBadge() {
+    let presentation = RecentCapturePresentation(
+      word: "frequency",
+      sourceAppName: "Safari",
+      matchedLexiconName: "CET-6 (College English Test Band 6)",
+      meaning: "n. 频率，频数",
+      contextSentence: nil
+    )
+    // 既有 lexiconName 语义保持不变，短名仅在展示层派生。
+    #expect(presentation.lexiconName == "CET-6 (College English Test Band 6)")
+    #expect(presentation.lexiconBadge == "CET-6")
+    #expect(RecentCapturePresentation.shortLexiconBadge(for: "大学英语六级 (CET-6)") == "CET-6")
+    #expect(RecentCapturePresentation.shortLexiconBadge(for: "  CET4 ") == "CET-4")
+    #expect(RecentCapturePresentation.shortLexiconBadge(for: "My Local Deck (Custom)") == "Custom")
+    #expect(RecentCapturePresentation.shortLexiconBadge(for: "My Local Deck") == "My Local Deck")
+    #expect(RecentCapturePresentation.shortLexiconBadge(for: "   ") == "   ")
+  }
+
+  @Test("菜单栏今日待复习与侧栏角标同一 DailyReviewPlan 口径")
+  @MainActor
+  func menuBarTodayDueMatchesDailyReviewPlan() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    for index in 0..<6 {
+      context.insert(Vocabulary(
+        word: "due\(index)",
+        displayWord: "due\(index)",
+        fsrsState: index < 4 ? .review : .new,
+        dueAt: now.addingTimeInterval(-60)
+      ))
+    }
+    try context.save()
+
+    let service = ReviewService(context: context, save: { (try? context.save()) != nil })
+    let statistics = StatisticsService(context: context)
+    // 全库到期 6 个；今日计划受每日额度限制只排 3 个（与侧栏角标一致）。
+    #expect(statistics.menuCounts(now: now).due == 6)
+    let plan = service.dailyReviewPlan(dailyNewLimit: 1, dailyReviewLimit: 2, now: now)
+    #expect(plan.cards.count == 3)
+    #expect(plan.deferredCount == 3)
+    // 额度全部用完后今日待复习归零，但全库到期数不变。
+    let exhausted = service.dailyReviewPlan(dailyNewLimit: 0, dailyReviewLimit: 0, now: now)
+    #expect(exhausted.cards.isEmpty)
+    #expect(statistics.menuCounts(now: now).due == 6)
+  }
+
+  @Test("主 CTA 前景按强调色线性亮度自动选择高对比黑白")
+  func primaryCTAForegroundChoosesHighContrastColor() throws {
+    // 玫瑰雾浅亮底：深墨文字；深玫红与深青：白字。
+    #expect(LearningTheme.prefersDarkForeground(onHex: "#D982B5") == true)
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryCTAForeground(forAccentHex: "#D982B5")) == "#0A1214")
+    #expect(LearningTheme.prefersDarkForeground(onHex: "#A64D83") == false)
+    #expect(LearningTheme.hexString(from: LearningTheme.primaryCTAForeground(forAccentHex: "#A64D83")) == "#FFFFFF")
+    #expect(LearningTheme.prefersDarkForeground(onHex: "#49A3B0") == true)
+    #expect(LearningTheme.prefersDarkForeground(onHex: "#2F7F8C") == false)
+    // 线性亮度与近感知亮度在中间调上应有可验证差异（#49A3B0 线性化后低于 sRGB 均值）。
+    #expect(LearningTheme.linearRelativeLuminance(ofHex: "#49A3B0") < LearningTheme.relativeLuminance(ofHex: "#49A3B0"))
+    #expect(abs(LearningTheme.linearRelativeLuminance(ofHex: "#FFFFFF") - 1.0) < 0.0001)
+    #expect(abs(LearningTheme.linearRelativeLuminance(ofHex: "#000000")) < 0.0001)
+  }
+
+  @Test("动效统一遵循减弱动态效果：动画解析与过渡缩放/位移退化")
+  @MainActor
+  func motionRespectsReduceMotion() throws {
+    #expect(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: true) == nil)
+    #expect(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: false) != nil)
+    #expect(LearningMotion.resolve(ReviewSessionMotion.answerReveal, reduceMotion: true) == nil)
+    #expect(LearningMotion.resolve(ReviewSessionMotion.answerReveal, reduceMotion: false) != nil)
+
+    #expect(LearningMotion.transitionScale(0.94, reduceMotion: true) == 1)
+    #expect(LearningMotion.transitionScale(0.94, reduceMotion: false) == 0.94)
+    #expect(LearningMotion.transitionOffsetY(6, reduceMotion: true) == 0)
+    #expect(LearningMotion.transitionOffsetY(6, reduceMotion: false) == 6)
+
+    // 过渡辅助函数在两种无障碍设置下都可安全构造。
+    _ = LearningMotion.scaleFadeTransition(reduceMotion: true)
+    _ = LearningMotion.scaleFadeTransition(reduceMotion: false)
+    _ = LearningMotion.scaleFadeTransition(scale: 0.985, reduceMotion: true)
+    _ = LearningMotion.scaleFadeTransition(scale: 0.985, reduceMotion: false)
+    _ = LearningMotion.offsetFadeTransition(offsetY: 6, reduceMotion: true)
+    _ = LearningMotion.offsetFadeTransition(offsetY: 6, reduceMotion: false)
+    _ = LearningMotion.edgeFadeTransition(edge: .top, reduceMotion: true)
+    _ = LearningMotion.edgeFadeTransition(edge: .top, reduceMotion: false)
   }
 
 }

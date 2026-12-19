@@ -65,7 +65,8 @@ enum Accessibility {
           let focusedObject else {
       return nil
     }
-    let element = focusedObject as! AXUIElement
+    // AX 属性在极少数应用中可能返回非 AXUIElement 的 CF 对象；先用 typeID 校验类型再取值，避免盲目强转崩溃。
+    guard let element = Self.asAXElement(focusedObject) else { return nil }
     AXUIElementSetMessagingTimeout(element, 0.25)
     var focusedPID: pid_t = 0
     guard AXUIElementGetPid(element, &focusedPID) == .success, focusedPID == sourcePID else { return nil }
@@ -125,7 +126,7 @@ enum Accessibility {
           let focusedObject else {
       return (nil, windowTitle)
     }
-    let element = focusedObject as! AXUIElement
+    guard let element = Self.asAXElement(focusedObject) else { return (nil, windowTitle) }
     AXUIElementSetMessagingTimeout(element, 0.25)
     var focusedPID: pid_t = 0
     guard AXUIElementGetPid(element, &focusedPID) == .success, focusedPID == sourcePID else {
@@ -172,7 +173,7 @@ enum Accessibility {
           let value else {
       return nil
     }
-    let axValue = value as! AXValue
+    guard let axValue = Self.asAXValue(value) else { return nil }
     guard AXValueGetType(axValue) == .cfRange else { return nil }
     var cfRange = CFRange()
     guard AXValueGetValue(axValue, .cfRange, &cfRange), cfRange.location >= 0, cfRange.length >= 0 else {
@@ -217,6 +218,18 @@ enum Accessibility {
           let focusedWindow else {
       return nil
     }
-    return readStringAttribute(focusedWindow as! AXUIElement, attribute: kAXTitleAttribute as CFString)
+    guard let window = Self.asAXElement(focusedWindow) else { return nil }
+    return readStringAttribute(window, attribute: kAXTitleAttribute as CFString)
+  }
+
+  /// AX API 返回的 CFTypeRef 在类型异常时不能直接强转；先核对 typeID 再安全下转型。
+  private nonisolated static func asAXElement(_ value: CFTypeRef) -> AXUIElement? {
+    guard CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    return unsafeDowncast(value, to: AXUIElement.self)
+  }
+
+  private nonisolated static func asAXValue(_ value: CFTypeRef) -> AXValue? {
+    guard CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+    return unsafeDowncast(value, to: AXValue.self)
   }
 }

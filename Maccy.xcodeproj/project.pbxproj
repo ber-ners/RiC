@@ -95,6 +95,7 @@
 		C40000000000000000000114 /* StudyTimeTracker+Persistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000115 /* StudyTimeTracker+Persistence.swift */; };
 		C40000000000000000000116 /* LearningDesignBackdrops.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000117 /* LearningDesignBackdrops.swift */; };
 		C40000000000000000000118 /* LearningDesignComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000119 /* LearningDesignComponents.swift */; };
+		C400000000000000000001A0 /* LearningMotionPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = C400000000000000000001A1 /* LearningMotionPrimitives.swift */; };
 		C40000000000000000000120 /* CSVColumnMappingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000121 /* CSVColumnMappingSheet.swift */; };
 		C40000000000000000000122 /* LexiconBookCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000123 /* LexiconBookCard.swift */; };
 		C40000000000000000000124 /* LexiconCardDragSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000125 /* LexiconCardDragSupport.swift */; };
@@ -142,6 +143,8 @@
 		A1B2C3D40000000000020033 /* VocabularyExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000010033 /* VocabularyExporter.swift */; };
 		C40000000000000000000212 /* AppUpdateCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000214 /* AppUpdateCoordinator.swift */; };
 		C40000000000000000000213 /* AppUpdateInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000215 /* AppUpdateInstaller.swift */; };
+		C40000000000000000000216 /* CLIIntegrationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000217 /* CLIIntegrationService.swift */; };
+		C40000000000000000000218 /* CLISettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40000000000000000000219 /* CLISettingsSection.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -267,6 +270,7 @@
 		C40000000000000000000115 /* StudyTimeTracker+Persistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StudyTimeTracker+Persistence.swift"; path = "Models/Learning/StudyTimeTracker+Persistence.swift"; sourceTree = "<group>"; };
 		C40000000000000000000117 /* LearningDesignBackdrops.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LearningDesignBackdrops.swift"; path = "Views/Learning/LearningDesignBackdrops.swift"; sourceTree = "<group>"; };
 		C40000000000000000000119 /* LearningDesignComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LearningDesignComponents.swift"; path = "Views/Learning/LearningDesignComponents.swift"; sourceTree = "<group>"; };
+		C400000000000000000001A1 /* LearningMotionPrimitives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LearningMotionPrimitives.swift"; path = "Views/Learning/LearningMotionPrimitives.swift"; sourceTree = "<group>"; };
 		C40000000000000000000121 /* CSVColumnMappingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CSVColumnMappingSheet.swift"; path = "Views/Learning/LexiconManagement/CSVColumnMappingSheet.swift"; sourceTree = "<group>"; };
 		C40000000000000000000123 /* LexiconBookCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LexiconBookCard.swift"; path = "Views/Learning/LexiconManagement/LexiconBookCard.swift"; sourceTree = "<group>"; };
 		C40000000000000000000125 /* LexiconCardDragSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LexiconCardDragSupport.swift"; path = "Views/Learning/LexiconManagement/LexiconCardDragSupport.swift"; sourceTree = "<group>"; };
@@ -314,6 +318,8 @@
 		A1B2C3D40000000000010033 /* VocabularyExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VocabularyExporter.swift"; path = "LearningCore/Review/VocabularyExporter.swift"; sourceTree = "<group>"; };
 		C40000000000000000000214 /* AppUpdateCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppUpdateCoordinator.swift"; path = "Update/AppUpdateCoordinator.swift"; sourceTree = "<group>"; };
 		C40000000000000000000215 /* AppUpdateInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppUpdateInstaller.swift"; path = "Update/AppUpdateInstaller.swift"; sourceTree = "<group>"; };
+		C40000000000000000000217 /* CLIIntegrationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CLIIntegrationService.swift"; path = "Views/Learning/Settings/CLIIntegrationService.swift"; sourceTree = "<group>"; };
+		C40000000000000000000219 /* CLISettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CLISettingsSection.swift"; path = "Views/Learning/Settings/CLISettingsSection.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -489,6 +495,7 @@
 				A1B2C3D4000000000001001F /* LearningDesignSystem.swift */,
 				C40000000000000000000117 /* LearningDesignBackdrops.swift */,
 				C40000000000000000000119 /* LearningDesignComponents.swift */,
+				C400000000000000000001A1 /* LearningMotionPrimitives.swift */,
 				C40000000000000000000121 /* CSVColumnMappingSheet.swift */,
 				C40000000000000000000123 /* LexiconBookCard.swift */,
 				C40000000000000000000125 /* LexiconCardDragSupport.swift */,
@@ -532,6 +539,8 @@
 				C40000000000000000000207 /* LearningSettingsPage.swift */,
 				C40000000000000000000209 /* ReviewDataSettingsPage.swift */,
 				C40000000000000000000211 /* AppUpdateSettingsSection.swift */,
+				C40000000000000000000217 /* CLIIntegrationService.swift */,
+				C40000000000000000000219 /* CLISettingsSection.swift */,
 				A1B2C3D40000000000010032 /* AppUpdateService.swift */,
 				A1B2C3D40000000000010033 /* VocabularyExporter.swift */,
 				C40000000000000000000214 /* AppUpdateCoordinator.swift */,
@@ -760,6 +769,7 @@
 				C40000000000000000000114 /* StudyTimeTracker+Persistence.swift in Sources */,
 				C40000000000000000000116 /* LearningDesignBackdrops.swift in Sources */,
 				C40000000000000000000118 /* LearningDesignComponents.swift in Sources */,
+				C400000000000000000001A0 /* LearningMotionPrimitives.swift in Sources */,
 				C40000000000000000000120 /* CSVColumnMappingSheet.swift in Sources */,
 				C40000000000000000000122 /* LexiconBookCard.swift in Sources */,
 				C40000000000000000000124 /* LexiconCardDragSupport.swift in Sources */,
@@ -803,6 +813,8 @@
 				C40000000000000000000206 /* LearningSettingsPage.swift in Sources */,
 				C40000000000000000000208 /* ReviewDataSettingsPage.swift in Sources */,
 				C40000000000000000000210 /* AppUpdateSettingsSection.swift in Sources */,
+				C40000000000000000000216 /* CLIIntegrationService.swift in Sources */,
+				C40000000000000000000218 /* CLISettingsSection.swift in Sources */,
 				A1B2C3D40000000000020032 /* AppUpdateService.swift in Sources */,
 				A1B2C3D40000000000020033 /* VocabularyExporter.swift in Sources */,
 				C40000000000000000000212 /* AppUpdateCoordinator.swift in Sources */,
@@ -1129,7 +1141,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1145,7 +1157,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.4;
+				MARKETING_VERSION = 0.3.0;
 				OTHER_LDFLAGS = "-lsqlite3";
 				PRODUCT_BUNDLE_IDENTIFIER = com.lexicontext.app;
 				PRODUCT_MODULE_NAME = Maccy;
@@ -1167,7 +1179,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1183,7 +1195,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.4;
+				MARKETING_VERSION = 0.3.0;
 				OTHER_LDFLAGS = "-lsqlite3";
 				PRODUCT_BUNDLE_IDENTIFIER = com.lexicontext.app;
 				PRODUCT_MODULE_NAME = Maccy;

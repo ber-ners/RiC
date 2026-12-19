@@ -10,6 +10,7 @@ struct ReviewDataSettingsPage: View {
   var onRefreshDailyReview: (() -> Void)? = nil
 
   @Environment(\.learningVisualStyle) private var visualStyle
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   // A. 复习计划（不重复配置每日新词上限，该项仅在「学习」页）
   @Default(.dailyReviewLimit) private var dailyReviewLimit
@@ -39,9 +40,14 @@ struct ReviewDataSettingsPage: View {
   @State private var exportFormat: LearningExportFormat = .json
   @State private var exportStatus: (ok: Bool, message: String, exportedURL: URL?)? = nil
 
+  // D. 语音与发音
+  @State private var speech = SpeechSynthesizerService.shared
+  @State private var availableVoices: [SpeechVoiceOption] = SpeechSynthesizerService.availableVoices()
+  @State private var previewCounter: Int = 0
+
   private static let backupDateFormatter: DateFormatter = {
     let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "zh_CN")
+    formatter.locale = Locale.current
     formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
     return formatter
   }()
@@ -49,11 +55,13 @@ struct ReviewDataSettingsPage: View {
   var body: some View {
     SettingsPageScrollContainer {
       reviewPlanSection
+      voiceSection
       studyTimerSection
       localDataAndBackupSection
     }
     .onAppear {
       refreshBackups()
+      availableVoices = SpeechSynthesizerService.availableVoices()
     }
     .alert("Schedule restore from this backup?", isPresented: $showRestoreConfirmAlert) {
       Button("Cancel", role: .cancel) {
@@ -85,7 +93,7 @@ struct ReviewDataSettingsPage: View {
     ) {
       if let onStartReview {
         Button("Review Due Words", action: onStartReview)
-          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.sectionAccent(for: visualStyle)))
+          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.primaryAccent(for: visualStyle)))
       }
     } content: {
       SettingsStepperRow(
@@ -100,7 +108,7 @@ struct ReviewDataSettingsPage: View {
 
       HStack {
         Text("Study Intensity")
-          .font(.system(size: 13, weight: .medium))
+          .font(LearningFont.pt13Medium)
         Spacer()
         Picker("Study Intensity", selection: $reviewIntensity) {
           ForEach(ReviewIntensity.allCases) { level in
@@ -141,7 +149,7 @@ struct ReviewDataSettingsPage: View {
 
         HairlineProgressBar(
           progress: loadProgress,
-          tint: loadProgress >= 1.0 ? LearningTheme.amber : LearningTheme.sectionAccent(for: visualStyle),
+          tint: loadProgress >= 1.0 ? LearningTheme.warningOrange : LearningTheme.primaryAccent(for: visualStyle),
           height: 4
         )
       }
@@ -166,10 +174,10 @@ struct ReviewDataSettingsPage: View {
     return VStack(alignment: .leading, spacing: 3) {
       Text(label)
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       Text(value)
-        .font(.system(size: 14, weight: .semibold).monospacedDigit())
-        .foregroundStyle(highlightWarning ? LearningTheme.amber : .primary)
+        .font(LearningFont.pt14Semibold.monospacedDigit())
+        .foregroundStyle(highlightWarning ? LearningTheme.warningOrange : .primary)
       Text(detail)
         .font(.caption2)
         .foregroundStyle(.tertiary)
@@ -181,6 +189,205 @@ struct ReviewDataSettingsPage: View {
     .overlay(
       shape.strokeBorder(LearningTheme.nestedSurfaceBorder(for: visualStyle), lineWidth: 0.75)
     )
+  }
+
+  // MARK: - A2. 语音与发音
+
+  private var preferredVoiceBinding: Binding<String?> {
+    Binding(
+      get: { speech.preferredVoiceIdentifier },
+      set: { newValue in
+        speech.setPreferredVoice(newValue)
+        previewVoice()
+      }
+    )
+  }
+
+  private var voiceSection: some View {
+    let isPreviewing = speech.isSpeaking && (speech.activeToken?.hasPrefix("settings:voice:") ?? false)
+
+    return SettingsSectionCard(
+      NSLocalizedString("Voice & Pronunciation", comment: "")
+    ) {
+      SettingsStatusPill(
+        text: speech.isSpeaking ? NSLocalizedString("Speaking", comment: "") : currentVoiceDisplayName,
+        tone: speech.isSpeaking ? .accent : .neutral,
+        systemImage: speech.isSpeaking ? "speaker.wave.2.fill" : "speaker.wave.2"
+      )
+    } content: {
+      SettingsRow(
+        title: NSLocalizedString("Default Accent", comment: ""),
+        subtitle: NSLocalizedString(
+          "Used for word and sentence playback when no specific voice is chosen.",
+          comment: ""
+        )
+      ) {
+        HStack(spacing: 8) {
+          Picker("Default Accent", selection: Binding(
+            get: { speech.preferredAccent },
+            set: { newAccent in
+              speech.setPreferredAccent(newAccent)
+              previewVoice()
+            }
+          )) {
+            ForEach(SpeechAccent.allCases) { accent in
+              Text(accent.displayName).tag(accent)
+            }
+          }
+          .labelsHidden()
+          .pickerStyle(.segmented)
+          .frame(width: 210)
+
+          Button {
+            openSpokenContentSettings()
+          } label: {
+            Image(systemName: "slider.horizontal.3")
+              .font(LearningFont.pt11p5Medium)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+              .frame(width: 28, height: 28)
+              .background(
+                LearningTheme.controlSurfaceFill(for: visualStyle),
+                in: RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+              )
+              .overlay(
+                RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
+                  .strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+              )
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(MarginPressButtonStyle())
+          .help(NSLocalizedString("Open System Spoken Content Settings", comment: ""))
+          .accessibilityLabel(NSLocalizedString("Open System Spoken Content Settings", comment: ""))
+        }
+      }
+
+      SettingsRowDivider()
+
+      SettingsRow(
+        title: NSLocalizedString("System Voice", comment: ""),
+        subtitle: NSLocalizedString(
+          "Choose an English voice installed on this Mac. Additional voices can be downloaded in System Settings → Accessibility → Spoken Content.",
+          comment: ""
+        )
+      ) {
+        Picker("System Voice", selection: preferredVoiceBinding) {
+          Text(defaultVoiceOptionTitle).tag(nil as String?)
+          ForEach(voiceOptionsForPicker) { voice in
+            Text(voicePickerTitle(voice)).tag(Optional(voice.identifier))
+          }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .frame(width: 230, alignment: .trailing)
+      }
+
+      SettingsRowDivider()
+
+      HStack(spacing: 10) {
+        Button {
+          withAnimation(LearningMotion.resolve(LearningMotion.press, reduceMotion: reduceMotion)) {
+            togglePreviewVoice()
+          }
+        } label: {
+          Label(
+            isPreviewing
+              ? NSLocalizedString("Stop Speaking", comment: "")
+              : NSLocalizedString("Preview Pronunciation", comment: ""),
+            systemImage: isPreviewing ? "stop.fill" : "speaker.wave.2.fill"
+          )
+          .fixedSize()
+        }
+        .buttonStyle(
+          LearningGlassPillButtonStyle(
+            tint: isPreviewing ? LearningTheme.sectionAccent(for: visualStyle) : nil
+          )
+        )
+
+        Text(verbatim: "“\(previewSampleSentence)”")
+          .font(LearningFont.pt12p5Medium)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          .lineLimit(1)
+          .truncationMode(.tail)
+
+        Spacer(minLength: 0)
+      }
+      .padding(.vertical, 6)
+    }
+  }
+
+  private var defaultVoiceOptionTitle: String {
+    String(
+      format: NSLocalizedString("System Default (%@)", comment: ""),
+      SpeechSynthesizerService.defaultVoiceName(for: speech.preferredAccent)
+    )
+  }
+
+  private var currentVoiceDisplayName: String {
+    if let identifier = speech.preferredVoiceIdentifier,
+       let voice = availableVoices.first(where: { $0.identifier == identifier }) {
+      return voice.name
+    }
+    return SpeechSynthesizerService.defaultVoiceName(for: speech.preferredAccent)
+  }
+
+  private var previewSampleSentence: String {
+    "Hello, welcome to Recall in Context."
+  }
+
+  /// 当前口音下可选的系统英文语音（不含拟声/特殊效果语音），并确保系统默认语音始终在列。
+  private var voiceOptionsForPicker: [SpeechVoiceOption] {
+    var options = availableVoices.filter {
+      $0.language.hasPrefix(speech.preferredAccent.languageCode)
+    }
+    if let defaultIdentifier = SpeechSynthesizerService.defaultVoiceIdentifier(for: speech.preferredAccent),
+       !options.contains(where: { $0.identifier == defaultIdentifier }) {
+      let defaultName = SpeechSynthesizerService.defaultVoiceName(for: speech.preferredAccent)
+      options.insert(
+        SpeechVoiceOption(
+          identifier: defaultIdentifier,
+          name: defaultName,
+          language: speech.preferredAccent.languageCode,
+          quality: 1
+        ),
+        at: 1
+      )
+    }
+    return options
+  }
+
+  private func voicePickerTitle(_ voice: SpeechVoiceOption) -> String {
+    let qualityTag: String
+    switch voice.quality {
+    case 3: qualityTag = NSLocalizedString("Premium", comment: "")
+    case 2: qualityTag = NSLocalizedString("Enhanced", comment: "")
+    default: qualityTag = NSLocalizedString("Standard", comment: "")
+    }
+    return "\(voice.name) · \(qualityTag)"
+  }
+
+  private func previewVoice() {
+    previewCounter &+= 1
+    let token = "settings:voice:\(previewCounter)"
+    speech.toggleSpeak(
+      previewSampleSentence,
+      accent: speech.preferredAccent,
+      rate: SpeechSynthesizerService.normalRate,
+      token: token
+    )
+  }
+
+  private func openSpokenContentSettings() {
+    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.universalaccess?SpokenContent") {
+      NSWorkspace.shared.open(url)
+    }
+  }
+
+  private func togglePreviewVoice() {
+    if speech.isSpeaking && (speech.activeToken?.hasPrefix("settings:voice:") ?? false) {
+      speech.stop()
+    } else {
+      previewVoice()
+    }
   }
 
   // MARK: - B. 学习计时
@@ -217,7 +424,8 @@ struct ReviewDataSettingsPage: View {
       SettingsRowDivider()
 
       SettingsRow(
-        title: NSLocalizedString("Auto-Pause After Inactivity", comment: "")
+        title: NSLocalizedString("Auto-Pause After Inactivity", comment: ""),
+        indentLevel: 1
       ) {
         Picker("Auto-Pause After Inactivity", selection: $autoStudyIdleThresholdSeconds) {
           Text("60 sec").tag(60)
@@ -237,27 +445,27 @@ struct ReviewDataSettingsPage: View {
         HStack(alignment: .firstTextBaseline) {
           VStack(alignment: .leading, spacing: 2) {
             Text("Study Time Today")
-              .font(.system(size: 13, weight: .medium))
+              .font(LearningFont.pt13Medium)
             Text(String(format: "Goal: %@ min", String(describing: dailyStudyMinutesGoal)))
               .font(.caption2)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           }
 
           Spacer()
 
           Text(formatStudyDuration(seconds: totalSeconds))
-            .font(.system(size: 15, weight: .bold).monospacedDigit())
-            .foregroundStyle(.primary)
+            .font(LearningFont.pt15Bold.monospacedDigit())
+            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
 
           SubtleTagPill(
             "\(percentage)%",
-            tint: progress >= 1.0 ? Color(red: 0.34, green: 0.72, blue: 0.52) : LearningTheme.sectionAccent(for: visualStyle)
+            tint: progress >= 1.0 ? LearningTheme.pomodoroGreen : LearningTheme.primaryAccent(for: visualStyle)
           )
         }
 
         HairlineProgressBar(
           progress: progress,
-          tint: progress >= 1.0 ? Color(red: 0.34, green: 0.72, blue: 0.52) : LearningTheme.sectionAccent(for: visualStyle),
+          tint: progress >= 1.0 ? LearningTheme.pomodoroGreen : LearningTheme.primaryAccent(for: visualStyle),
           height: 5
         )
       }
@@ -307,8 +515,8 @@ struct ReviewDataSettingsPage: View {
 
       SettingsRow(title: NSLocalizedString("Local Database Size", comment: "")) {
         Text(Storage.shared.size)
-          .font(.system(size: 13, weight: .semibold).monospacedDigit())
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt13Semibold.monospacedDigit())
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
       }
 
       SettingsRowDivider()
@@ -316,7 +524,7 @@ struct ReviewDataSettingsPage: View {
       SettingsRow(title: NSLocalizedString("Last Backup", comment: ""), subtitle: String(format: "%@ backups", String(describing: availableBackups.count))) {
         Text(latestBackupDateText)
           .font(.caption.monospacedDigit())
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       }
 
       SettingsRowDivider()
@@ -357,7 +565,7 @@ struct ReviewDataSettingsPage: View {
         HStack(spacing: 8) {
           Label(String(format: "Restore scheduled for next launch: %@", String(describing: pendingRestoreName)), systemImage: "arrow.uturn.backward.circle.fill")
             .font(.caption)
-            .foregroundStyle(LearningTheme.amber)
+            .foregroundStyle(LearningTheme.warningOrange)
           Spacer()
           Button("Cancel Schedule") {
             Storage.shared.cancelScheduledRestore()
@@ -376,7 +584,7 @@ struct ReviewDataSettingsPage: View {
           systemImage: backupStatus.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
         )
         .font(.caption)
-        .foregroundStyle(backupStatus.ok ? Color(red: 0.34, green: 0.72, blue: 0.52) : LearningTheme.coral)
+        .foregroundStyle(backupStatus.ok ? LearningTheme.pomodoroGreen : LearningTheme.coral)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.bottom, 8)
       }
@@ -386,7 +594,7 @@ struct ReviewDataSettingsPage: View {
           if availableBackups.isEmpty {
             Text("No backups yet.")
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
               .padding(.vertical, 6)
           } else {
             ForEach(availableBackups) { backup in
@@ -427,7 +635,7 @@ struct ReviewDataSettingsPage: View {
             systemImage: exportStatus.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
           )
           .font(.caption)
-          .foregroundStyle(exportStatus.ok ? Color(red: 0.34, green: 0.72, blue: 0.52) : LearningTheme.coral)
+          .foregroundStyle(exportStatus.ok ? LearningTheme.pomodoroGreen : LearningTheme.coral)
 
           Spacer()
 
@@ -448,9 +656,9 @@ struct ReviewDataSettingsPage: View {
     let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
     let kindTint: Color = {
       switch backup.kind {
-      case .manual: return LearningTheme.sectionAccent(for: visualStyle)
+      case .manual: return LearningTheme.primaryAccent(for: visualStyle)
       case .preRestore: return LearningTheme.softBlue
-      case .corrupted: return LearningTheme.amber
+      case .corrupted: return LearningTheme.warningOrange
       }
     }()
 
@@ -460,14 +668,14 @@ struct ReviewDataSettingsPage: View {
           SubtleTagPill(backup.kind.displayName, tint: kindTint)
           Text(Self.backupDateFormatter.string(from: backup.createdAt))
             .font(.caption.monospacedDigit())
-            .foregroundStyle(.primary)
+            .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           Text("· \(backup.formattedSize)")
             .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         }
         Text(backup.fileName)
           .font(.system(.caption2, design: .monospaced))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
           .lineLimit(1)
           .truncationMode(.middle)
       }
@@ -483,7 +691,7 @@ struct ReviewDataSettingsPage: View {
         restoreTargetBackup = backup
         showRestoreConfirmAlert = true
       }
-      .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.amber))
+      .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.warningOrange))
     }
     .padding(9)
     .background(LearningTheme.nestedSurfaceFill(for: visualStyle), in: shape)

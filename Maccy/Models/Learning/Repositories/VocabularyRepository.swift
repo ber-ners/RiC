@@ -1,4 +1,3 @@
-import Defaults
 import Foundation
 import SwiftData
 
@@ -13,6 +12,44 @@ protocol LexiconMatching: Sendable {
 }
 
 extension LexiconMatcher: LexiconMatching {}
+
+/// 某一天有活动（捕获或新建）的词条计数，供日期选择器与 CLI 使用。
+public struct ActiveVocabularyDay: Identifiable, Hashable, Sendable {
+  public let date: Date
+  public let count: Int
+  public let unmatchedCount: Int
+
+  public init(date: Date, count: Int, unmatchedCount: Int = 0) {
+    self.date = date
+    self.count = count
+    self.unmatchedCount = unmatchedCount
+  }
+
+  public var id: Date { date }
+}
+
+/// 批量短语拆词的结果；App 层保留 `LearningRepository.BatchPhraseExtractionResult` 类型别名。
+public struct PhraseExtractionResult: Sendable, Equatable {
+  public let processedPhraseCount: Int
+  public let extractedWordCount: Int
+  public let matchedWordCount: Int
+  public let deletedOriginalCount: Int
+  public let firstExtractedVocabularyId: UUID?
+
+  public init(
+    processedPhraseCount: Int,
+    extractedWordCount: Int,
+    matchedWordCount: Int,
+    deletedOriginalCount: Int,
+    firstExtractedVocabularyId: UUID?
+  ) {
+    self.processedPhraseCount = processedPhraseCount
+    self.extractedWordCount = extractedWordCount
+    self.matchedWordCount = matchedWordCount
+    self.deletedOriginalCount = deletedOriginalCount
+    self.firstExtractedVocabularyId = firstExtractedVocabularyId
+  }
+}
 
 private extension Array {
   func chunked(into size: Int) -> [[Element]] {
@@ -46,6 +83,8 @@ final class VocabularyRepository {
   private let enabledLexiconDescriptorsProvider: () -> [LexiconSourceDescriptor]
   private let makeMatcher: (LexiconStore) -> any LexiconMatching
   private let save: () -> Bool
+  private let filterCodeTokensProvider: () -> Bool
+  private let capturePolicyProvider: () -> CapturePolicyMode
   private var pendingCaptureRollbacks: [() -> Void] = []
   var onAutoAIEnrichmentNeeded: ((Vocabulary) -> Void)?
 
@@ -54,6 +93,8 @@ final class VocabularyRepository {
     lexiconStore: LexiconStore,
     enabledLexiconDescriptorsProvider: @escaping () -> [LexiconSourceDescriptor],
     save: @escaping () -> Bool,
+    filterCodeTokensProvider: @escaping () -> Bool = { true },
+    capturePolicyProvider: @escaping () -> CapturePolicyMode = { .allEnglishWords },
     makeMatcher: @escaping (LexiconStore) -> any LexiconMatching = { LexiconMatcher(store: $0) }
   ) {
     self.context = context
@@ -61,6 +102,8 @@ final class VocabularyRepository {
     self.enabledLexiconDescriptorsProvider = enabledLexiconDescriptorsProvider
     self.makeMatcher = makeMatcher
     self.save = save
+    self.filterCodeTokensProvider = filterCodeTokensProvider
+    self.capturePolicyProvider = capturePolicyProvider
   }
 
   /// 写入与保存之间不跨 await，因此失败的批次只会回滚本批次，不会带上其他任务的改动。
@@ -257,9 +300,13 @@ final class VocabularyRepository {
     }
   }
 
+  // 不能直接简化为 `save()`：仅 LearningRepository 的 persistContext 会 settle/rollback；
+  // RiCDatabase（CLI）的 save 闭包与测试注入的 save 不负责 settleCaptureChanges，
+  // 因此这里仍需在保存后统一 settle，并在失败时回滚本批次捕获。
   private func saveCaptureChanges() -> Bool {
     let saved = save()
     settleCaptureChanges(saved: saved)
+    if !saved { context.rollback() }
     return saved
   }
 
@@ -273,8 +320,13 @@ final class VocabularyRepository {
     if let existing = findVocabulary(byKey: canonicalKey) {
       rememberBeforeCapture(existing)
       let normalizedSentence = candidate.contextSentence?.trimmingCharacters(in: .whitespacesAndNewlines)
-      let duplicateSentence = normalizedSentence != nil && existing.captures.contains {
-        $0.contextSentence?.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(normalizedSentence!) == .orderedSame
+      let duplicateSentence: Bool
+      if let normalizedSentence {
+        duplicateSentence = existing.captures.contains {
+          $0.contextSentence?.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(normalizedSentence) == .orderedSame
+        }
+      } else {
+        duplicateSentence = false
       }
 
       existing.encounterCount += 1
@@ -369,9 +421,12 @@ final class VocabularyRepository {
     let canonicalKey = (matchResult?.entry.normalizedWord ?? cleanedWord).lowercased()
     let sentenceTrimmed = contextSentence?.trimmingCharacters(in: .whitespacesAndNewlines)
     let validSentence = sentenceTrimmed?.isEmpty == false ? sentenceTrimmed : nil
-    let resolvedAppName = (sourceAppName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
-      ? sourceAppName!
-      : NSLocalizedString("Add Manually", comment: "")
+    let resolvedAppName: String
+    if let sourceAppName, !sourceAppName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      resolvedAppName = sourceAppName
+    } else {
+      resolvedAppName = NSLocalizedString("Add Manually", comment: "")
+    }
 
     if let existing = findVocabulary(byKey: canonicalKey) {
       rememberBeforeCapture(existing)
@@ -528,10 +583,13 @@ final class VocabularyRepository {
   func batchExtractUnmatchedPhrases(
     vocabularies: [Vocabulary]? = nil,
     deleteOriginals: Bool = true,
-    filterCodeTokens: Bool = Defaults[.filterCodeTokens]
-  ) async -> LearningRepository.BatchPhraseExtractionResult {
-    func emptyResult() -> LearningRepository.BatchPhraseExtractionResult {
-      LearningRepository.BatchPhraseExtractionResult(
+    filterCodeTokens: Bool? = nil,
+    dryRun: Bool = false
+  ) async -> PhraseExtractionResult {
+    let shouldFilterCodeTokens = filterCodeTokens ?? filterCodeTokensProvider()
+    let capturePolicy = capturePolicyProvider()
+    func emptyResult() -> PhraseExtractionResult {
+      PhraseExtractionResult(
         processedPhraseCount: 0, extractedWordCount: 0, matchedWordCount: 0,
         deletedOriginalCount: 0, firstExtractedVocabularyId: nil
       )
@@ -567,7 +625,7 @@ final class VocabularyRepository {
 
       let extractedCandidates = CaptureFilterPipeline.extractVocabularyCandidates(
         from: syntheticCandidate,
-        filterCodeTokens: filterCodeTokens
+        filterCodeTokens: shouldFilterCodeTokens
       )
       guard !extractedCandidates.isEmpty else { continue }
 
@@ -579,13 +637,32 @@ final class VocabularyRepository {
           contextSentence: wordCandidate.contextSentence,
           sources: sources
         )
-        if Defaults[.capturePolicyMode] == .lexiconOnly && wordMatch == nil { continue }
+        if capturePolicy == .lexiconOnly && wordMatch == nil { continue }
         pairs.append((wordCandidate, wordMatch))
       }
       guard !pairs.isEmpty else { continue }
       operations.append(PhraseExtractionOperation(targetID: vocab.id, pairs: pairs))
     }
     guard !operations.isEmpty else { return emptyResult() }
+
+    if dryRun {
+      var extractedKeys = Set<String>()
+      var matchedKeys = Set<String>()
+      for operation in operations {
+        for pair in operation.pairs {
+          let canonicalKey = (pair.match?.entry.normalizedWord ?? pair.candidate.lemma ?? pair.candidate.normalizedWord).lowercased()
+          extractedKeys.insert(canonicalKey)
+          if pair.match != nil { matchedKeys.insert(canonicalKey) }
+        }
+      }
+      return PhraseExtractionResult(
+        processedPhraseCount: operations.count,
+        extractedWordCount: extractedKeys.count,
+        matchedWordCount: matchedKeys.count,
+        deletedOriginalCount: deleteOriginals ? operations.count : 0,
+        firstExtractedVocabularyId: nil
+      )
+    }
 
     // 阶段二：按有界批次写入；每批在 mutation→save 窗口内不挂起，写入/删除同批提交。
     var processedPhraseCount = 0
@@ -635,7 +712,7 @@ final class VocabularyRepository {
       guard chunkProcessed > 0 || chunkDeleted > 0 else { continue }
       guard commitChunk() else {
         // 本批已回滚；只返回此前确实提交成功的批次数据。
-        return LearningRepository.BatchPhraseExtractionResult(
+        return PhraseExtractionResult(
           processedPhraseCount: processedPhraseCount,
           extractedWordCount: extractedKeys.count,
           matchedWordCount: matchedKeys.count,
@@ -657,7 +734,7 @@ final class VocabularyRepository {
       onAutoAIEnrichmentNeeded?(vocab)
     }
 
-    return LearningRepository.BatchPhraseExtractionResult(
+    return PhraseExtractionResult(
       processedPhraseCount: processedPhraseCount,
       extractedWordCount: extractedKeys.count,
       matchedWordCount: matchedKeys.count,
@@ -753,6 +830,99 @@ final class VocabularyRepository {
     vocabulary.primaryCaptureId = capture.id
     vocabulary.updatedAt = .now
     _ = save()
+  }
+
+  /// 更新可编辑字段；nil 表示保持原值，`clear*` 用于显式清空可选字段。
+  @discardableResult
+  func updateVocabulary(
+    _ vocabulary: Vocabulary,
+    displayWord: String? = nil,
+    phonetic: String? = nil,
+    partOfSpeech: String? = nil,
+    meaning: String? = nil,
+    customNote: String? = nil,
+    lexiconTags: [String]? = nil,
+    appendContextSentence: String? = nil,
+    clearPhonetic: Bool = false,
+    clearPartOfSpeech: Bool = false,
+    clearMeaning: Bool = false,
+    clearNote: Bool = false
+  ) -> Bool {
+    var changed = false
+    if let displayWord {
+      let trimmed = displayWord.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !trimmed.isEmpty, trimmed != vocabulary.displayWord {
+        vocabulary.displayWord = trimmed
+        changed = true
+      }
+    }
+    if let phonetic {
+      vocabulary.phonetic = phonetic
+      changed = true
+    } else if clearPhonetic {
+      vocabulary.phonetic = nil
+      changed = true
+    }
+    if let partOfSpeech {
+      vocabulary.partOfSpeech = partOfSpeech
+      changed = true
+    } else if clearPartOfSpeech {
+      vocabulary.partOfSpeech = nil
+      changed = true
+    }
+    if let meaning {
+      vocabulary.meaning = meaning
+      changed = true
+    } else if clearMeaning {
+      vocabulary.meaning = nil
+      changed = true
+    }
+    if let customNote {
+      let trimmed = customNote.trimmingCharacters(in: .whitespacesAndNewlines)
+      vocabulary.customNote = trimmed.isEmpty ? nil : trimmed
+      changed = true
+    } else if clearNote {
+      vocabulary.customNote = nil
+      changed = true
+    }
+    if let lexiconTags {
+      let normalized = lexiconTags.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+      if normalized != vocabulary.lexiconTags {
+        vocabulary.lexiconTags = normalized
+        changed = true
+      }
+    }
+    if let appendContextSentence {
+      let trimmed = appendContextSentence.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !trimmed.isEmpty {
+        let duplicate = vocabulary.captures.contains {
+          $0.contextSentence?.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(trimmed) == .orderedSame
+        }
+        if !duplicate {
+          let capture = Capture(
+            surfaceForm: vocabulary.displayWord,
+            rawText: vocabulary.displayWord,
+            contextSentence: trimmed,
+            contextStatus: .manualAdded,
+            captureMode: .manualInput,
+            sourceAppName: NSLocalizedString("Fill In Manually", comment: ""),
+            capturedAt: .now,
+            vocabulary: vocabulary
+          )
+          context.insert(capture)
+          vocabulary.captures.append(capture)
+          if vocabulary.primaryCaptureId == nil {
+            vocabulary.primaryCaptureId = capture.id
+          }
+          changed = true
+        }
+      }
+    }
+    guard changed else { return true }
+    vocabulary.updatedAt = .now
+    let saved = save()
+    if !saved { context.rollback() }
+    return saved
   }
 
   func deleteVocabulary(_ vocabulary: Vocabulary, deferSave: Bool = false) {

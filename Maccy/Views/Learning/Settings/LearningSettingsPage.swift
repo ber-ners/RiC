@@ -76,7 +76,8 @@ struct LearningSettingsPage: View {
 
       if learningSourceWordbookEnabled {
         SettingsRow(
-          title: NSLocalizedString("Current Wordbook", comment: "")
+          title: NSLocalizedString("Current Wordbook", comment: ""),
+          indentLevel: 1
         ) {
           Picker("Current Wordbook", selection: Binding(
             get: { selectedBookID },
@@ -211,12 +212,12 @@ struct LearningSettingsPage: View {
         DisclosureGroup(NSLocalizedString("Data Sent to DeepSeek", comment: "")) {
           Text("Candidate words, definitions, yesterday's captures, sentence excerpts and source app names only — no local database files or private information.")
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 4)
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
         .padding(.bottom, 6)
       }
     }
@@ -234,8 +235,8 @@ struct LearningSettingsPage: View {
         .frame(width: 14)
 
       Text("\(index + 1)")
-        .font(.system(size: 11, weight: .bold).monospacedDigit())
-        .foregroundStyle(LearningTheme.sectionAccent(for: visualStyle))
+        .font(LearningFont.pt11Bold.monospacedDigit())
+        .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
         .frame(width: 20, height: 20)
         .background(
           Circle().fill(LearningTheme.accentBadgeFill(for: visualStyle))
@@ -243,10 +244,10 @@ struct LearningSettingsPage: View {
 
       HStack(spacing: 6) {
         Text(item.title)
-          .font(.system(size: 13, weight: .medium))
-          .foregroundStyle(.primary)
+          .font(LearningFont.pt13Medium)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         if aiUnavailableNote {
-          SubtleTagPill("No API Key", tint: LearningTheme.amber)
+          SubtleTagPill("No API Key", tint: LearningTheme.warningOrange)
         }
       }
 
@@ -257,7 +258,7 @@ struct LearningSettingsPage: View {
           movePriority(from: index, offset: -1)
         } label: {
           Image(systemName: "chevron.up")
-            .font(.system(size: 10, weight: .semibold))
+            .font(LearningFont.pt10Semibold)
             .frame(width: 22, height: 22)
         }
         .buttonStyle(.plain)
@@ -269,7 +270,7 @@ struct LearningSettingsPage: View {
           movePriority(from: index, offset: 1)
         } label: {
           Image(systemName: "chevron.down")
-            .font(.system(size: 10, weight: .semibold))
+            .font(LearningFont.pt10Semibold)
             .frame(width: 22, height: 22)
         }
         .buttonStyle(.plain)
@@ -286,7 +287,7 @@ struct LearningSettingsPage: View {
     .overlay(
       shape.strokeBorder(
         isDragging
-          ? LearningTheme.sectionAccent(for: visualStyle).opacity(0.6)
+          ? LearningTheme.primaryAccent(for: visualStyle).opacity(0.6)
           : LearningTheme.nestedSurfaceBorder(for: visualStyle),
         lineWidth: 0.75
       )
@@ -298,7 +299,7 @@ struct LearningSettingsPage: View {
     var list = WordSelectionPriority.normalized(wordSelectionPriorities)
     let target = index + offset
     guard list.indices.contains(index), list.indices.contains(target) else { return }
-    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.reflow, reduceMotion: reduceMotion)) {
       list.swapAt(index, target)
       updatePriorities(list)
     }
@@ -428,7 +429,7 @@ struct LearningSettingsPage: View {
             systemImage: status.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
           )
           .font(.caption)
-          .foregroundStyle(status.ok ? Color(red: 0.34, green: 0.72, blue: 0.52) : LearningTheme.coral)
+          .foregroundStyle(status.ok ? LearningTheme.pomodoroGreen : LearningTheme.coral)
           .fixedSize(horizontal: false, vertical: true)
         }
 

@@ -151,8 +151,18 @@ final class StatisticsService {
   }
 
   func computeSourceAndTagInsights(for day: Date, calendar: Calendar) async throws -> SourceAndTagInsights {
-    let start = calendar.startOfDay(for: day)
-    guard let end = calendar.date(byAdding: .day, value: 1, to: start) else {
+    try await computeSourceAndTagInsights(from: day, through: day, calendar: calendar)
+  }
+
+  /// 按自然日闭区间聚合来源应用与词库标签洞察（用于全局日/周/月周期）。
+  func computeSourceAndTagInsights(
+    from startDay: Date,
+    through endDay: Date,
+    calendar: Calendar
+  ) async throws -> SourceAndTagInsights {
+    let start = calendar.startOfDay(for: startDay)
+    let endStart = calendar.startOfDay(for: max(startDay, endDay))
+    guard let end = calendar.date(byAdding: .day, value: 1, to: endStart) else {
       return SourceAndTagInsights(topSourceApps: [], fullSentenceCaptureRate: 0, topLexiconTags: [])
     }
     return try await Self.readInsights(from: context.container, start: start, end: end)

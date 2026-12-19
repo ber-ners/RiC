@@ -7,86 +7,28 @@ import Translation
 #endif
 
 extension VocabularyDetailPane {
-  // MARK: - Dual-Style Detail Layouts
+  // MARK: - Unified Margin Reading Layout (All 3 Skins)
 
-  /// 风格 1：黑粉工作台（深灰卡片与粉色高亮）
-  func obsidianCardsLayout(collocations: [String], dictLines: [String]) -> some View {
-    VStack(alignment: .leading, spacing: 14) {
-      // Card 1: 词头 + 音标发音 + 核心释义 + AI 解析 + 个人笔记
-      VStack(alignment: .leading, spacing: 16) {
-        headerSection
-
-        Rectangle()
-          .fill(LearningTheme.columnSeparatorColor(for: visualStyle))
-          .frame(height: 1)
-
-        meaningAndNoteSection
-      }
-      .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: 20)
-
-      // Card 2: 多词短语/对话的单词提取与逐词解释卡
-      if hasExtractedWordsContent {
-        extractedWordsSection(showTitleHeader: true)
-          .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: 18)
-      }
-
-      // Card 3: 语境例句与常用搭配卡
-      VStack(alignment: .leading, spacing: 14) {
-        contextSentencesSection
-
-        if !collocations.isEmpty {
-          Rectangle()
-            .fill(LearningTheme.columnSeparatorColor(for: visualStyle))
-            .frame(height: 1)
-          collocationsSection(phrases: collocations)
-        }
-      }
-      .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: 18)
-
-      // Card 4: 同族关联词、系统词典参考与学习档案
-      VStack(alignment: .leading, spacing: 14) {
-        if !relatedWords.isEmpty {
-          relatedWordsSection
-          Rectangle()
-            .fill(LearningTheme.columnSeparatorColor(for: visualStyle))
-            .frame(height: 1)
-        }
-
-        if !dictLines.isEmpty {
-          systemDictionarySection(formattedLines: dictLines)
-          Rectangle()
-            .fill(LearningTheme.columnSeparatorColor(for: visualStyle))
-            .frame(height: 1)
-        }
-
-        learningArchiveDisclosure
-      }
-      .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: 18)
-    }
-    .frame(maxWidth: 780, alignment: .leading)
-    .padding(.horizontal, 24)
-    .padding(.vertical, 20)
-    .frame(maxWidth: .infinity, alignment: .center)
-  }
-
-  /// 风格 2：精读一体工作台（纯净白单面板阅读面 + 轻量下划线标签切换「逐词解释 / 语境例句 / 词族与档案」）
-  func integratedReadingLayout(collocations: [String], dictLines: [String]) -> some View {
+  /// 统一 Margin 阅读工作台：纸面式单面板结构 + 轻量下划线标签切换「逐词解释 / 语境例句 / 词族与档案」。
+  /// 全部颜色、细线、表面与强调色均由 `LearningTheme.*(for: visualStyle)` 驱动。
+  func detailReadingLayout(collocations: [String], dictLines: [String]) -> some View {
     let activeTab = resolvedIntegratedTab
+    let hairline = LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06)
 
     return VStack(alignment: .leading, spacing: 18) {
       headerSection
 
       Rectangle()
-        .fill(LearningTheme.columnSeparatorColor(for: .integratedReading))
-        .frame(height: 1)
+        .fill(hairline)
+        .frame(height: LearningTheme.thinBorderWidth)
 
       meaningAndNoteSection
 
       // 轻量标签切换栏
-      integratedReadingTabBar(activeTab: activeTab)
+      detailTabBar(activeTab: activeTab)
         .padding(.top, 4)
 
-      // 标签内容区（直接铺在纯净白阅读面上，无多层嵌套卡片割裂感）
+      // 标签内容区：直接铺在单一阅读画布上，无多层嵌套卡片割裂感
       Group {
         switch activeTab {
         case .words:
@@ -96,8 +38,8 @@ extension VocabularyDetailPane {
             contextSentencesSection
             if !collocations.isEmpty {
               Rectangle()
-                .fill(LearningTheme.columnSeparatorColor(for: .integratedReading))
-                .frame(height: 1)
+                .fill(hairline)
+                .frame(height: LearningTheme.thinBorderWidth)
               collocationsSection(phrases: collocations)
             }
           }
@@ -106,21 +48,21 @@ extension VocabularyDetailPane {
             if !relatedWords.isEmpty {
               relatedWordsSection
               Rectangle()
-                .fill(LearningTheme.columnSeparatorColor(for: .integratedReading))
-                .frame(height: 1)
+                .fill(hairline)
+                .frame(height: LearningTheme.thinBorderWidth)
             }
             if !dictLines.isEmpty {
               systemDictionarySection(formattedLines: dictLines)
               Rectangle()
-                .fill(LearningTheme.columnSeparatorColor(for: .integratedReading))
-                .frame(height: 1)
+                .fill(hairline)
+                .frame(height: LearningTheme.thinBorderWidth)
             }
             learningArchiveExpandedContent(showHeader: true)
           }
         }
       }
       .transition(.opacity)
-      .animation(LearningMotion.resolve(LearningMotion.page, reduceMotion: reduceMotion), value: activeTab)
+      .animation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion), value: activeTab)
     }
     .frame(maxWidth: 760, alignment: .leading)
     .padding(.horizontal, 32)
@@ -128,23 +70,28 @@ extension VocabularyDetailPane {
     .frame(maxWidth: .infinity, alignment: .center)
   }
 
-  func integratedReadingTabBar(activeTab: IntegratedReadingDetailTab) -> some View {
+  func detailTabBar(activeTab: IntegratedReadingDetailTab) -> some View {
     let tabs = availableIntegratedTabs
-    let accent = LearningTheme.sectionAccent(for: .integratedReading)
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let hairline = LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.055)
 
     return VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 22) {
         ForEach(tabs) { tab in
           let isSelected = activeTab == tab
           Button {
-            withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+            withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
               integratedTab = tab
             }
           } label: {
             VStack(spacing: 9) {
-              Text(integratedTabTitle(for: tab))
+              Text(detailTabTitle(for: tab))
                 .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
-                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                .foregroundStyle(
+                  isSelected
+                    ? LearningTheme.primaryText(for: visualStyle)
+                    : LearningTheme.secondaryText(for: visualStyle)
+                )
 
               ZStack {
                 Color.clear.frame(height: 2.5)
@@ -159,18 +106,18 @@ extension VocabularyDetailPane {
             .fixedSize()
             .contentShape(Rectangle())
           }
-          .buttonStyle(.plain)
+          .buttonStyle(MarginPressButtonStyle())
         }
         Spacer(minLength: 8)
       }
 
       Rectangle()
-        .fill(LearningTheme.columnSeparatorColor(for: .integratedReading))
-        .frame(height: 1)
+        .fill(hairline)
+        .frame(height: LearningTheme.thinBorderWidth)
     }
   }
 
-  func integratedTabTitle(for tab: IntegratedReadingDetailTab) -> String {
+  func detailTabTitle(for tab: IntegratedReadingDetailTab) -> String {
     switch tab {
     case .words:
       let count = phraseBreakdowns.count
@@ -183,16 +130,17 @@ extension VocabularyDetailPane {
     }
   }
 
-  // MARK: - 1. Word Header (Dual Style: Dark Pink / Integrated Reading)
+  // MARK: - 1. Word Header (Unified Margin Style)
 
   var headerSection: some View {
     let isLongTitle = vocabulary.displayWord.count > 24 || vocabulary.displayWord.contains(" ")
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
 
     return VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .top, spacing: 12) {
         Text(vocabulary.displayWord)
           .font(.system(size: isSentence ? 20 : (isLongTitle ? 24 : 30), weight: .bold, design: .rounded))
-          .foregroundStyle(.primary)
+          .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
           .lineLimit(isSentence ? nil : 3)
           .fixedSize(horizontal: false, vertical: true)
           .textSelection(.enabled)
@@ -205,51 +153,33 @@ extension VocabularyDetailPane {
             copyVocabularyCard()
           } label: {
             Image(systemName: copiedFeedback ? "checkmark" : "doc.on.doc")
-              .font(.system(size: 11.5, weight: .medium))
-              .foregroundStyle(copiedFeedback ? LearningTheme.sectionAccent(for: visualStyle) : .secondary)
-              .frame(width: 28, height: 28)
-              .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                  .fill(LearningTheme.controlSurfaceFill(for: visualStyle))
-              )
-              .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                  .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: 0.75)
-              )
+              .font(LearningFont.pt11p5Medium)
+              .foregroundStyle(copiedFeedback ? accent : LearningTheme.secondaryText(for: visualStyle))
+              .modifier(VocabularyIconButtonChrome(visualStyle: visualStyle))
           }
-          .buttonStyle(.plain)
+          .buttonStyle(MarginPressButtonStyle())
           .accessibilityLabel("Copy Entry & Primary Example")
 
           if vocabulary.isMastered {
-            SubtleTagPill("Mastered", tint: LearningTheme.sectionAccent(for: visualStyle), systemImage: "checkmark.circle.fill")
+            SubtleTagPill("Mastered", tint: accent, systemImage: "checkmark.circle.fill")
           } else {
             Button("Mark as Mastered") {
               repository.markAsMastered(vocabulary)
             }
-            .buttonStyle(.plain)
-            .font(.system(size: 12.5, weight: .semibold))
-            .foregroundStyle(
-              visualStyle.isDarkCanvas
-                ? LearningTheme.primaryCTAForeground(for: .dark)
-                : Color.primary.opacity(0.86)
-            )
+            .buttonStyle(MarginPressButtonStyle())
+            .font(LearningFont.pt12p5Semibold)
+            .foregroundStyle(LearningTheme.accentBadgeForeground(for: visualStyle))
             .padding(.horizontal, 13)
             .padding(.vertical, 6.5)
             .background(
-              RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(
-                  visualStyle.isDarkCanvas
-                    ? LearningTheme.darkAccent
-                    : LearningTheme.controlSurfaceFill(for: .integratedReading)
-                )
+              RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
+                .fill(LearningTheme.accentBadgeFill(for: visualStyle))
             )
             .overlay(
-              RoundedRectangle(cornerRadius: 8, style: .continuous)
+              RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
                 .strokeBorder(
-                  visualStyle.isDarkCanvas
-                    ? Color.clear
-                    : LearningTheme.controlSurfaceBorder(for: .integratedReading),
-                  lineWidth: 0.75
+                  LearningTheme.primaryAccent(for: visualStyle).opacity(0.08),
+                  lineWidth: LearningTheme.thinBorderWidth
                 )
             )
             .fixedSize()
@@ -282,22 +212,14 @@ extension VocabularyDetailPane {
             }
             Divider()
             Button("Delete Word", role: .destructive) {
-              saveDebounceTask?.cancel()
+              flushDraftsImmediately()
               onDelete()
             }
           } label: {
             Image(systemName: "ellipsis")
-              .font(.system(size: 11.5, weight: .semibold))
-              .foregroundStyle(.secondary)
-              .frame(width: 28, height: 28)
-              .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                  .fill(LearningTheme.controlSurfaceFill(for: visualStyle))
-              )
-              .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                  .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: 0.75)
-              )
+              .font(LearningFont.pt11p5Semibold)
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+              .modifier(VocabularyIconButtonChrome(visualStyle: visualStyle))
           }
           .menuStyle(.borderlessButton)
           .menuIndicator(.hidden)
@@ -315,7 +237,7 @@ extension VocabularyDetailPane {
         if let phonetic = vocabulary.phonetic, !phonetic.isEmpty {
           Text("/\(Self.compactPhonetic(phonetic))/")
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .textSelection(.enabled)
         }
 
@@ -323,7 +245,7 @@ extension VocabularyDetailPane {
         if !metaParts.isEmpty {
           Text(metaParts.joined(separator: " · "))
             .font(.caption.weight(.medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
             .textSelection(.enabled)
         }
       }
@@ -346,4 +268,34 @@ extension VocabularyDetailPane {
     return parts
   }
 
+}
+
+/// 详情页头部的 28pt 图标按钮外观：Margin 控件表面 + 细线描边 + 悬停高亮。
+private struct VocabularyIconButtonChrome: ViewModifier {
+  let visualStyle: LearningVisualStyle
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var isHovered = false
+
+  func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
+    content
+      .frame(width: 28, height: 28)
+      .background(
+        shape.fill(LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isHovered))
+      )
+      .overlay(
+        shape.strokeBorder(
+          isHovered
+            ? LearningTheme.sectionAccent(for: visualStyle).opacity(0.14)
+            : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.06),
+          lineWidth: LearningTheme.thinBorderWidth
+        )
+      )
+      .contentShape(shape)
+      .onHover { hovering in
+        withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
+          isHovered = hovering
+        }
+      }
+  }
 }

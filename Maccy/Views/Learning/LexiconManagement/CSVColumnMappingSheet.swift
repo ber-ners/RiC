@@ -10,6 +10,7 @@ struct CSVColumnMappingSheet: View {
   let onConfirm: (LexiconColumnMapping) -> Void
   let onCancel: () -> Void
 
+  @Environment(\.learningVisualStyle) private var visualStyle
   @State var wordCol: String = ""
   @State var phoneticCol: String = ""
   @State var posCol: String = ""
@@ -21,11 +22,16 @@ struct CSVColumnMappingSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text(String(format: "Configure CSV/TSV Column Mapping: %@", String(describing: fileName)))
+      Text(String(format: NSLocalizedString("Configure CSV/TSV Column Mapping: %@", comment: ""), String(describing: fileName)))
         .font(.headline)
+        .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
       Text("Specify the header column for each study field:")
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+
+      Rectangle()
+        .fill(LearningTheme.hairline(for: visualStyle))
+        .frame(height: LearningTheme.thinBorderWidth)
 
       Form {
         Picker("Word Column (Required)", selection: $wordCol) {
@@ -77,6 +83,7 @@ struct CSVColumnMappingSheet: View {
     }
     .padding(20)
     .frame(width: 440)
+    .tint(LearningTheme.primaryAccent(for: visualStyle))
     .onAppear {
       wordCol = headers.first { ["word", "headword", "term"].contains($0.lowercased()) } ?? headers.first ?? ""
       phoneticCol = headers.first { ["phonetic", "ipa"].contains($0.lowercased()) } ?? ""

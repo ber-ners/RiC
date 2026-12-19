@@ -11,6 +11,7 @@ import Translation
 struct ManualLexiconBindSheet: View {
   let vocabulary: Vocabulary
   @Environment(\.dismiss) var dismiss
+  @Environment(\.learningVisualStyle) var visualStyle
   @State var apiKeyStore = DeepSeekAPIKeyStore.shared
   @State var repository = LearningRepository.shared
   @State var speech = SpeechSynthesizerService.shared
@@ -19,6 +20,10 @@ struct ManualLexiconBindSheet: View {
   @State var searchTask: Task<Void, Never>?
 
   var body: some View {
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+
     VStack(spacing: 12) {
       HStack {
         Text(
@@ -27,8 +32,10 @@ struct ManualLexiconBindSheet: View {
             : String(format: "Switch Lexicon Match for “%@”", String(describing: vocabulary.displayWord))
         )
         .font(.headline)
+        .foregroundStyle(primaryText)
         Spacer()
         Button("Close") { dismiss() }
+          .buttonStyle(LearningGlassPillButtonStyle())
       }
 
       LearningSearchField(placeholder: NSLocalizedString("Search enabled lexicons…", comment: ""), text: $query)
@@ -45,17 +52,18 @@ struct ManualLexiconBindSheet: View {
               HStack(spacing: 6) {
                 Text(item.entry.word)
                   .font(.headline)
+                  .foregroundStyle(primaryText)
                 if let p = item.entry.phonetic, !p.isEmpty {
                   Text("/\(p)/")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                 }
-                SubtleTagPill(item.sourceName, tint: LearningTheme.accent)
+                SubtleTagPill(item.sourceName, tint: accent)
               }
               if let m = item.entry.meaning, !m.isEmpty {
                 Text(m.replacingOccurrences(of: "\\n", with: "\n"))
                   .font(.caption)
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(secondaryText)
                   .fixedSize(horizontal: false, vertical: true)
               }
             }
@@ -66,16 +74,15 @@ struct ManualLexiconBindSheet: View {
               } label: {
                 Image(systemName: isPlaying ? "stop.fill" : "speaker.wave.1")
                   .font(.caption)
+                  .foregroundStyle(isPlaying ? accent : secondaryText)
               }
-              .buttonStyle(.bordered)
-              .controlSize(.small)
+              .buttonStyle(LearningGlassPillButtonStyle(tint: isPlaying ? accent : nil))
 
               Button("Bind") {
                 repository.vocabularyRepository.bindLexiconEntry(item.entry, sourceName: item.sourceName, to: vocabulary)
                 dismiss()
               }
-              .buttonStyle(.borderedProminent)
-              .controlSize(.small)
+              .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: LearningTheme.itemCornerRadius))
             }
           }
           .padding(.vertical, 4)

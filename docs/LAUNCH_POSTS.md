@@ -4,8 +4,8 @@ Ready-to-adapt drafts for community launch. Replace `<...>` placeholders and att
 
 社区发布用草稿。发帖前替换 `<...>` 占位符，并附上 `docs/images/` 中的一两张截图。
 
-- Project / 项目主页：https://github.com/ber-ners/LexiContext
-- Download / 下载：https://github.com/ber-ners/LexiContext/releases/latest
+- Project / 项目主页：https://github.com/ber-ners/RiC
+- Download / 下载：https://github.com/ber-ners/RiC/releases/latest
 
 > These are drafts only — posting to external communities is intentionally left to the maintainer.
 > 这些只是草稿，发布到外部社区由维护者本人完成。
@@ -29,8 +29,8 @@ Ready-to-adapt drafts for community launch. Replace `<...>` placeholders and att
 - 数据默认全在本地：`~/Library/Application Support/LexiContext/` 下的 SQLite，无需账号、无需 API Key。需要 Anki 的话可以导出 Anki 兼容 TSV 或 Markdown 复习笔记。
 - AI 增强（DeepSeek）是可选且默认关闭的，密钥存 Keychain。
 
-GitHub：https://github.com/ber-ners/LexiContext
-Release：https://github.com/ber-ners/LexiContext/releases/latest
+GitHub：https://github.com/ber-ners/RiC
+Release：https://github.com/ber-ners/RiC/releases/latest
 
 MIT 协议，欢迎 issue / PR。我自己是开发者，第一次发，轻拍。
 
@@ -59,8 +59,8 @@ MIT 协议，欢迎 issue / PR。我自己是开发者，第一次发，轻拍�
 
 仓库里放了 1.2 MB 的首屏动图，30 秒看完整个流程；完整宣传视频在 GitHub Releases 和项目官网。
 
-GitHub：https://github.com/ber-ners/LexiContext
-下载：https://github.com/ber-ners/LexiContext/releases/latest
+GitHub：https://github.com/ber-ners/RiC
+下载：https://github.com/ber-ners/RiC/releases/latest
 
 macOS 14+ / Swift 6 / MIT。数据在你的机器上，也在你手里。
 
@@ -87,8 +87,8 @@ What it does:
 
 Screenshots are in the repo under `docs/images/`.
 
-Repo: https://github.com/ber-ners/LexiContext
-Download: https://github.com/ber-ners/LexiContext/releases/latest
+Repo: https://github.com/ber-ners/RiC
+Download: https://github.com/ber-ners/RiC/releases/latest
 
 Disclosure: I'm the developer. Happy to answer questions about the implementation — the whole thing is on GitHub.
 
@@ -118,7 +118,7 @@ Why it might be useful for this sub:
 - **No lock-in**: Anki-compatible TSV and Markdown export; MIT licensed and open source.
 - Optional AI enrichment exists but is off by default — nothing is sent anywhere unless you trigger it.
 
-It's free and open source: https://github.com/ber-ners/LexiContext
-Releases: https://github.com/ber-ners/LexiContext/releases/latest
+It's free and open source: https://github.com/ber-ners/RiC
+Releases: https://github.com/ber-ners/RiC/releases/latest
 
 Disclosure: I made it. Not selling anything — just curious whether other people find the "review in the original sentence" idea as useful as I did, and happy to hear criticism about the learning workflow.

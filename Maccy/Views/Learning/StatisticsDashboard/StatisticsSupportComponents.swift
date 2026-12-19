@@ -4,29 +4,76 @@ import SwiftUI
 
 struct ActivityCalendarLayout: Layout {
   let weekCount: Int
+  /// 可用高度约束（含月份标签行与所有日格行）；nil 表示仅按宽度自适应。
+  var maxHeight: CGFloat? = nil
 
-  let weekdayWidth: CGFloat = 26
-  let weekdayGap: CGFloat = 9
-  let monthHeight: CGFloat = 18
-  let dayGap: CGFloat = 4
+  let weekdayWidth: CGFloat = 24
+  let weekdayGap: CGFloat = 8
+  let monthHeight: CGFloat = 16
+  let maxCell: CGFloat = 24
 
   var gridInset: CGFloat { weekdayWidth + weekdayGap }
 
-  func cellSize(for width: CGFloat) -> CGFloat {
+  /// 日格间距随格子缩放，最小 2pt，避免小尺寸下过于稀疏。
+  func dayGap(for cell: CGFloat) -> CGFloat {
+    max(2, cell * 0.18)
+  }
+
+  private func requiredWidth(for cell: CGFloat) -> CGFloat {
     let columnCount = max(1, weekCount)
-    let gaps = CGFloat(columnCount - 1) * dayGap
-    return min(24, max(0, (width - gridInset - gaps) / CGFloat(columnCount)))
+    let gap = dayGap(for: cell)
+    return gridInset + CGFloat(columnCount) * cell + CGFloat(max(0, columnCount - 1)) * gap
+  }
+
+  private func requiredHeight(for cell: CGFloat) -> CGFloat {
+    let gap = dayGap(for: cell)
+    return monthHeight + 7 * cell + 6 * gap
+  }
+
+  func cellSize(for width: CGFloat) -> CGFloat {
+    cellSize(for: width, availableHeight: maxHeight)
+  }
+
+  /// 同时受宽度与高度约束的最大单元格边长。
+  func cellSize(for width: CGFloat, availableHeight: CGFloat?) -> CGFloat {
+    let width = max(0, width)
+    let heightLimit = availableHeight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+
+    func fits(_ cell: CGFloat) -> Bool {
+      guard requiredWidth(for: cell) <= width + 0.01 else { return false }
+      if let heightLimit, requiredHeight(for: cell) > heightLimit + 0.01 { return false }
+      return true
+    }
+
+    // 单调约束：二分求 0...maxCell 内最大可用格子。
+    var low: CGFloat = 0
+    var high: CGFloat = maxCell
+    if fits(high) { return high }
+    for _ in 0..<18 {
+      let mid = (low + high) / 2
+      if fits(mid) {
+        low = mid
+      } else {
+        high = mid
+      }
+    }
+    return low
   }
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let idealWidth = gridInset + CGFloat(max(1, weekCount)) * 18 + CGFloat(max(0, weekCount - 1)) * dayGap
+    let idealCell: CGFloat = 18
+    let idealWidth = requiredWidth(for: idealCell)
     let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? idealWidth
-    return CGSize(width: width, height: monthHeight + 7 * cellSize(for: width) + 6 * dayGap)
+    let heightLimit = proposal.height.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? maxHeight
+    let cell = cellSize(for: width, availableHeight: heightLimit)
+    return CGSize(width: width, height: requiredHeight(for: cell))
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    let cell = cellSize(for: bounds.width)
-    let rowStep = cell + dayGap
+    let availableHeight = bounds.height > 0 ? bounds.height : maxHeight
+    let cell = cellSize(for: bounds.width, availableHeight: availableHeight)
+    let gap = dayGap(for: cell)
+    let rowStep = cell + gap
     let columnStep = max(rowStep, (bounds.width - gridInset - cell) / CGFloat(max(1, weekCount - 1)))
 
     for subview in subviews {
@@ -57,13 +104,57 @@ struct ActivityCalendarLayout: Layout {
   }
 }
 
+/// 指标单元格标签：语义色圆点 + 次级文字（Margin 风格）。
+struct StatisticsMetricLabel: View {
+  let text: String
+  var tint: Color = .secondary
+
+  @Environment(\.learningVisualStyle) private var visualStyle
+
+  var body: some View {
+    HStack(spacing: 5) {
+      Circle()
+        .fill(tint)
+        .frame(width: 5, height: 5)
+      Text(text)
+        .font(.caption)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+        .lineLimit(1)
+    }
+  }
+}
+
+/// 指标条嵌套表面卡片：hairline 细边 + nestedOverlay 填充。
+struct StatisticsMetricCardModifier: ViewModifier {
+  @Environment(\.learningVisualStyle) private var visualStyle
+
+  func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
+    content
+      .padding(.horizontal, 12)
+      .padding(.vertical, 9)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(shape.fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.05)))
+      .overlay(
+        shape.strokeBorder(LearningTheme.hairline(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
+      )
+  }
+}
+
+extension View {
+  func statisticsMetricCard() -> some View {
+    modifier(StatisticsMetricCardModifier())
+  }
+}
+
 /// 独立更新学习时长单元格，避免整个统计页与 Swift Charts 每秒重建。
 struct StudyDurationCell: View {
   let label: String
   let baseSeconds: Int
   var liveSince: Date? = nil
   var includesLiveTime = true
-  @Environment(\.accessibilityReduceMotion) var reduceMotion
+  var tint: Color = LearningTheme.accent
+  @Environment(\.learningVisualStyle) var visualStyle
   @State var studyTracker = StudyTimeTracker.shared
 
   var body: some View {
@@ -74,19 +165,15 @@ struct StudyDurationCell: View {
     }
     let total = baseSeconds + liveSeconds
     VStack(alignment: .leading, spacing: 4) {
-      Text(label)
-        .font(.caption)
-        .foregroundStyle(.secondary)
+      StatisticsMetricLabel(text: label, tint: tint)
+      // 1Hz 实时秒数直接刷新文本，不做逐秒数字翻牌动画，避免持续离屏合成。
       Text(StatisticsDashboardView.formatDurationText(seconds: total))
-        .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
-        .foregroundStyle(.primary)
-        .contentTransition(.numericText())
-        .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: total)
+        .font(StatisticsDashboardView.metricValueFont)
+        .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         .lineLimit(1)
         .minimumScaleFactor(0.8)
     }
-    .padding(.horizontal, 14)
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .statisticsMetricCard()
   }
 }
 
@@ -113,45 +200,54 @@ struct DirectionalSlideTransition: Transition {
   }
 }
 
-struct SourceContentHeightKey: PreferenceKey {
-  static let defaultValue: [Date: CGFloat] = [:]
-
-  static func reduce(value: inout [Date: CGFloat], nextValue: () -> [Date: CGFloat]) {
-    value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-  }
-}
-
 struct DayChevronButton: View {
   let systemImage: String
   let accessibilityLabel: String
   let isEnabled: Bool
   let action: () -> Void
 
+  @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @State var isHovered = false
 
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: LearningTheme.smallCornerRadius, style: .continuous)
     Button(action: action) {
       Image(systemName: systemImage)
-        .font(.system(size: 10, weight: .semibold))
-        .frame(width: 22, height: 22)
+        .font(LearningFont.pt10Semibold)
+        .frame(width: 24, height: 24)
         .background(
-          Color.primary.opacity(isEnabled && isHovered ? 0.10 : 0.05),
-          in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+          shape.fill(
+            isEnabled
+              ? LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: isHovered)
+              : LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.03)
+          )
         )
-        .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .overlay(
+          shape.strokeBorder(
+            LearningTheme.hairline(for: visualStyle, elevated: isHovered && isEnabled),
+            lineWidth: LearningTheme.thinBorderWidth
+          )
+        )
+        .contentShape(shape)
     }
     .buttonStyle(DayChevronPressStyle(isEnabled: isEnabled, reduceMotion: reduceMotion))
     .foregroundStyle(isEnabled ? (isHovered ? .primary : .secondary) : .quaternary)
     .disabled(!isEnabled)
     .accessibilityLabel(accessibilityLabel)
     .onHover { hovering in
-      withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
-        isHovered = hovering
-      }
+      isHovered = hovering
     }
-    .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isEnabled)
+    .animation(
+      LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion),
+      value: DayChevronVisualState(isHovered: isHovered, isEnabled: isEnabled)
+    )
   }
+}
+
+private struct DayChevronVisualState: Hashable {
+  let isHovered: Bool
+  let isEnabled: Bool
 }
 
 struct DayChevronPressStyle: ButtonStyle {
@@ -161,7 +257,7 @@ struct DayChevronPressStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .scaleEffect(!reduceMotion && isEnabled && configuration.isPressed ? 0.92 : 1.0)
-      .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: configuration.isPressed)
+      .animation(LearningMotion.resolve(LearningMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
   }
 }
 

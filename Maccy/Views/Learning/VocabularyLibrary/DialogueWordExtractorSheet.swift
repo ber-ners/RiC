@@ -28,6 +28,7 @@ struct DialogueWordExtractorSheet: View {
   let onSaved: (UUID?) -> Void
 
   @Environment(\.dismiss) var dismiss
+  @Environment(\.learningVisualStyle) var visualStyle
   @State var apiKeyStore = DeepSeekAPIKeyStore.shared
   @State var repository = LearningRepository.shared
   @State var speech = SpeechSynthesizerService.shared
@@ -53,11 +54,16 @@ struct DialogueWordExtractorSheet: View {
   }
 
   var body: some View {
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
+    let secondaryText = LearningTheme.secondaryText(for: visualStyle)
+    let primaryText = LearningTheme.primaryText(for: visualStyle)
+
     VStack(alignment: .leading, spacing: 14) {
       HStack(alignment: .firstTextBaseline) {
         VStack(alignment: .leading, spacing: 3) {
           Text("Dialogue / Text Word Breakdown")
             .font(.headline)
+            .foregroundStyle(primaryText)
         }
         Spacer()
         Button("Paste from Clipboard") {
@@ -68,8 +74,7 @@ struct DialogueWordExtractorSheet: View {
             topicSummary = nil
           }
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
+        .buttonStyle(LearningGlassPillButtonStyle())
 
         Button("Close") {
           speech.stop()
@@ -77,6 +82,7 @@ struct DialogueWordExtractorSheet: View {
           aiTask?.cancel()
           dismiss()
         }
+        .buttonStyle(LearningGlassPillButtonStyle())
         .keyboardShortcut(.cancelAction)
       }
 
@@ -84,20 +90,24 @@ struct DialogueWordExtractorSheet: View {
       VStack(alignment: .leading, spacing: 6) {
         TextEditor(text: $dialogueText)
           .font(.callout)
+          .foregroundStyle(primaryText)
           .scrollContentBackground(.hidden)
           .scrollIndicators(.hidden)
           .frame(minHeight: 86, maxHeight: 132)
           .padding(8)
-          .background(LearningTheme.surfaceBackground, in: RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous))
+          .background(
+            LearningTheme.controlSurfaceFill(for: visualStyle),
+            in: RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
+          )
           .overlay(
             RoundedRectangle(cornerRadius: LearningTheme.itemCornerRadius, style: .continuous)
-              .strokeBorder(Color.accentColor.opacity(0.32), lineWidth: 1)
+              .strokeBorder(LearningTheme.controlSurfaceBorder(for: visualStyle), lineWidth: LearningTheme.thinBorderWidth)
           )
           .overlay(alignment: .topLeading) {
             if dialogueText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
               Text("Paste an English dialogue, e.g.:\nAlice: How did the negotiation go?\nBob: We reached a compromise.")
                 .font(.callout)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(secondaryText.opacity(0.7))
                 .padding(.horizontal, 13)
                 .padding(.vertical, 10)
                 .allowsHitTesting(false)
@@ -106,11 +116,11 @@ struct DialogueWordExtractorSheet: View {
 
         HStack(spacing: 8) {
           if let summary = topicSummary, !summary.isEmpty {
-            SubtleTagPill(String(format: "Context topic: %@", String(describing: summary)), tint: .indigo, systemImage: "sparkles")
+            SubtleTagPill(String(format: "Context topic: %@", String(describing: summary)), tint: LearningTheme.indigo, systemImage: "sparkles")
           } else {
             Text(String(format: "Detected %@ learnable content words", String(describing: items.count)))
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
           }
 
           Spacer()
@@ -129,14 +139,12 @@ struct DialogueWordExtractorSheet: View {
                 Label("AI Word-by-Word Breakdown", systemImage: "sparkles")
               }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.indigo)
-            .controlSize(.small)
+            .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.indigo))
             .disabled(isAnalyzingAI || dialogueText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
           } else {
             Text("Configure a DeepSeek API key for AI breakdown")
               .font(.caption2)
-              .foregroundStyle(.tertiary)
+              .foregroundStyle(secondaryText.opacity(0.75))
           }
         }
 
@@ -161,7 +169,7 @@ struct DialogueWordExtractorSheet: View {
               .controlSize(.small)
             Text("Extracting words…")
               .font(.caption)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(secondaryText)
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if items.isEmpty {
@@ -181,21 +189,22 @@ struct DialogueWordExtractorSheet: View {
                 WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 4) {
                   Text(item.word)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(primaryText)
                   if item.surfaceForm.caseInsensitiveCompare(item.word) != .orderedSame {
                     Text("(\(item.surfaceForm))")
                       .font(.caption2)
-                      .foregroundStyle(.tertiary)
+                      .foregroundStyle(secondaryText.opacity(0.75))
                   }
                   if let p = item.phonetic, !p.isEmpty {
                     Text("/\(p)/")
                       .font(.caption2)
-                      .foregroundStyle(.secondary)
+                      .foregroundStyle(secondaryText)
                   }
                   if let pos = item.partOfSpeech, !pos.isEmpty {
-                    SubtleTagPill(pos, tint: .secondary)
+                    SubtleTagPill(pos, tint: secondaryText)
                   }
                   if let source = item.sourceName, !source.isEmpty {
-                    SubtleTagPill(source, tint: item.isAIExplanation ? .indigo : LearningTheme.accent)
+                    SubtleTagPill(source, tint: item.isAIExplanation ? LearningTheme.indigo : LearningTheme.accent)
                   }
                   if item.alreadyCollected {
                     SubtleTagPill("Collected", tint: LearningTheme.accent)
@@ -205,25 +214,25 @@ struct DialogueWordExtractorSheet: View {
                 if let meaning = item.meaning, !meaning.isEmpty {
                   Text(meaning)
                     .font(.callout)
-                    .foregroundStyle(.primary.opacity(0.88))
+                    .foregroundStyle(primaryText.opacity(0.88))
                     .fixedSize(horizontal: false, vertical: true)
                 } else {
                   Text("Not in the local lexicon")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(secondaryText.opacity(0.75))
                 }
 
                 if let note = item.usageNote, !note.isEmpty {
                   Text(note)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if let sentence = item.contextSentence, !sentence.isEmpty {
                   Text(String(format: "Sentence: %@", String(describing: sentence)))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 }
               }
@@ -241,10 +250,10 @@ struct DialogueWordExtractorSheet: View {
               } label: {
                 Image(systemName: isPlaying ? "stop.fill" : "speaker.wave.2")
                   .font(.caption)
-                  .foregroundStyle(isPlaying ? Color.accentColor : .secondary)
+                  .foregroundStyle(isPlaying ? accent : secondaryText)
                   .frame(width: 24, height: 24)
               }
-              .buttonStyle(.plain)
+              .buttonStyle(MarginPressButtonStyle())
               .accessibilityLabel(String(format: "Speak %@", String(describing: item.word)))
             }
             .padding(.vertical, 6)
@@ -265,8 +274,7 @@ struct DialogueWordExtractorSheet: View {
               selectedIds = Set(items.map(\.id))
             }
           }
-          .buttonStyle(.bordered)
-          .controlSize(.small)
+          .buttonStyle(LearningGlassPillButtonStyle())
         }
 
         Spacer()
@@ -274,8 +282,7 @@ struct DialogueWordExtractorSheet: View {
         Button(String(format: "Collect Selected Words (%@)", String(describing: selectedCount))) {
           saveSelectedWords()
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.small)
+        .buttonStyle(LearningPrimaryCTAButtonStyle(cornerRadius: LearningTheme.itemCornerRadius))
         .disabled(selectedCount == 0)
       }
     }

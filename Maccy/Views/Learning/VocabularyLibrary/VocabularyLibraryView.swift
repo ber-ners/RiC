@@ -42,9 +42,12 @@ fileprivate struct VocabularyFilterSnapshot: Sendable {
 struct VocabularyLibraryView: View {
   @Binding var selectedVocabularyId: UUID?
   @Binding var requestedDate: Date?
+  @Binding var searchFocusRequest: Int
 
   @Environment(\.learningVisualStyle) var visualStyle
   @Environment(\.accessibilityReduceMotion) var reduceMotion
+  @Default(.learningWindowSurface) private var windowSurface
+  @Default(.learningGlassUsesLightAppearance) private var glassUsesLightAppearance
   @State var apiKeyStore = DeepSeekAPIKeyStore.shared
   @State var repository = LearningRepository.shared
   @State var speech = SpeechSynthesizerService.shared
@@ -58,6 +61,8 @@ struct VocabularyLibraryView: View {
   @State var searchText: String = ""
   @State var selectedFilter: VocabularyFilter = .all
   @State var sortOption: VocabularySortOption = .recent
+  @State var pendingDeleteVocabulary: Vocabulary? = nil
+  @Namespace var listSelectionNamespace
 
   // 独立查词收录弹窗、对话拆词精讲弹窗、手动绑定词库弹窗、单条拆词弹窗 & 批量整理未匹配短语弹窗
   @State var showQuickCaptureSheet: Bool = false
@@ -74,10 +79,25 @@ struct VocabularyLibraryView: View {
 
   init(
     selectedVocabularyId: Binding<UUID?> = .constant(nil),
-    requestedDate: Binding<Date?> = .constant(nil)
+    requestedDate: Binding<Date?> = .constant(nil),
+    searchFocusRequest: Binding<Int> = .constant(0)
   ) {
     self._selectedVocabularyId = selectedVocabularyId
     self._requestedDate = requestedDate
+    self._searchFocusRequest = searchFocusRequest
+  }
+
+  /// 消费顶栏搜索聚焦请求：递增本地 token 并复位绑定，避免再次进入词库时重复自动聚焦。
+  private func consumeSearchFocusRequestIfNeeded() {
+    guard searchFocusRequest > 0 else { return }
+    searchFocusRequestToken &+= 1
+    searchFocusRequest = 0
+  }
+
+  /// 显式读取材质/明暗偏好，让弹层的背景与配色方案随设置变化刷新。
+  private var sheetColorScheme: ColorScheme {
+    _ = (windowSurface, glassUsesLightAppearance)
+    return LearningTheme.prefersLightBackdropText(for: visualStyle) ? .light : .dark
   }
 
   var calendar: Calendar { Calendar.current }
@@ -102,8 +122,10 @@ struct VocabularyLibraryView: View {
   @State var cachedScopedMissingMeaningVocabs: [Vocabulary] = []
   @State var cachedTrailingMetaByVocabId: [UUID: String] = [:]
   @State var searchDebounceTask: Task<Void, Never>? = nil
-  /// 记录上一次已滚动到的条目，避免同一选择重复触发 scrollTo 布局。
-  @State var lastScrolledVocabularyId: UUID? = nil
+  /// 低条目数引导提示：测量词表内容高度，让提示在剩余空白区域内居中。
+  @State var lowCountRowsHeight: CGFloat = 0
+  /// 顶栏搜索按钮触发聚焦：递增给 `LearningSearchField` 驱动 `@FocusState`。
+  @State var searchFocusRequestToken: Int = 0
   /// 日历柱状图按版本缓存：全量聚合不在弹层弹出动画期间同步执行。
   @State var calendarLoadTask: Task<Void, Never>? = nil
   @State var calendarDaysVersion: Int = -1
@@ -417,17 +439,22 @@ struct VocabularyLibraryView: View {
           calendarActiveDays: calendarActiveDays,
           displayedVocabularyId: selectedVocab?.id,
           scopedUnmatchedPhraseCount: scopedUnmatchedPhrases.count,
+          allUnmatchedPhraseCount: allUnmatchedPhrases.count,
           scopedMissingMeaningVocabs: scopedMissingMeaningVocabs,
           hasConfiguredAI: hasConfiguredAI
         )
+        // 仅让左栏选中指示（胶囊 matchedGeometry + 行高亮）响应选择动画，
+        // 详情面板重算、列表过滤与 scrollTo 不进入动画事务。
+        .animation(
+          LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion),
+          value: selectedVocab?.id
+        )
         .background(LearningTheme.listColumnBackground(for: visualStyle))
       } right: {
-        ZStack {
-          rightDetailStage(selectedVocab: selectedVocab, collectedVocabMap: collectedVocabMap)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .background(visualStyle.isGlassAmbient ? Color.clear : LearningTheme.detailCanvasBackground(for: visualStyle))
+        rightDetailStage(selectedVocab: selectedVocab, collectedVocabMap: collectedVocabMap)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .clipped()
+          .background(LearningTheme.detailCanvasBackground(for: visualStyle))
         // 选择动画由行点击处的 withAnimation 显式驱动；此处不再叠加 value 动画，避免与详情面板 transition 冲突。
       }
     }
@@ -436,8 +463,7 @@ struct VocabularyLibraryView: View {
       if let vocab = selectedVocab {
         Group {
           Button("") {
-            let token = "word:\(vocab.id.uuidString):\(speech.preferredAccent.rawValue)"
-            speech.toggleSpeak(vocab.displayWord, accent: speech.preferredAccent, rate: SpeechSynthesizerService.normalRate, token: token)
+            speakVocabulary(vocab)
           }
           .keyboardShortcut("r", modifiers: .command)
 
@@ -456,56 +482,48 @@ struct VocabularyLibraryView: View {
         .accessibilityHidden(true)
       }
     }
-    .toolbar {
-      if isBatchEnrichingAI {
-        ToolbarItem(placement: .automatic) {
-          Button {
-            batchAITask?.cancel()
-            batchAITask = nil
-            isBatchEnrichingAI = false
-          } label: {
-            HStack(spacing: 5) {
-              ProgressView()
-                .controlSize(.small)
-              Text("Stop AI Fill-In")
-            }
-          }
+    // 列表键盘操作：↑/↓ 切换选中条目、Space 朗读选中词、⌘⌫ 删除选中词（输入框聚焦时由监视器自动放行）。
+    .background {
+      VocabularyKeyboardMonitor(
+        onMove: { delta in
+          moveVocabularySelection(by: delta, in: filtered)
+        },
+        onSpeak: {
+          guard let vocab = selectedVocab else { return false }
+          speakVocabulary(vocab)
+          return true
+        },
+        onDelete: {
+          guard let vocab = selectedVocab else { return false }
+          requestDeleteVocabulary(vocab)
+          return true
         }
-      } else if hasConfiguredAI && !scopedMissingMeaningVocabs.isEmpty {
-        ToolbarItem(placement: .automatic) {
-          Button {
-            startBatchAIEnrichment(for: scopedMissingMeaningVocabs)
-          } label: {
-            Label(String(format: "AI Fill-In (%@)", String(describing: scopedMissingMeaningVocabs.count)), systemImage: "sparkles")
-          }
-        }
+      )
+    }
+    .confirmationDialog(
+      pendingDeleteVocabulary.map {
+        String(format: NSLocalizedString("Delete “%@”?", comment: ""), String(describing: $0.displayWord))
+      } ?? NSLocalizedString("Delete Word", comment: ""),
+      isPresented: Binding(
+        get: { pendingDeleteVocabulary != nil },
+        set: { if !$0 { pendingDeleteVocabulary = nil } }
+      ),
+      titleVisibility: .visible,
+      presenting: pendingDeleteVocabulary
+    ) { vocab in
+      Button("Delete Word", role: .destructive) {
+        performDeleteVocabulary(vocab)
       }
-      if autoExtractWordsFromPhrases && !allUnmatchedPhrases.isEmpty {
-        ToolbarItem(placement: .automatic) {
-          Button {
-            showBatchExtractSheet = true
-          } label: {
-            Label("Sort Phrases", systemImage: "wand.and.stars")
-          }
-        }
+      Button("Cancel", role: .cancel) {
+        pendingDeleteVocabulary = nil
       }
-      ToolbarItem(placement: .automatic) {
-        Button {
-          dialogueExtractorInitialText = ""
-          showDialogueExtractorSheet = true
-        } label: {
-          Label("Dialogue Word Extraction", systemImage: "text.word.spacing")
-        }
-      }
-      ToolbarItem(placement: .primaryAction) {
-        Button {
-          showQuickCaptureSheet = true
-        } label: {
-          Image(systemName: "plus")
-        }
-        .keyboardShortcut("n", modifiers: .command)
-        .accessibilityLabel("Collect Word")
-      }
+    } message: { vocab in
+      Text(
+        String(
+          format: NSLocalizedString("This will delete “%@” from your vocabulary. This action cannot be undone.", comment: ""),
+          String(describing: vocab.displayWord)
+        )
+      )
     }
     .sheet(isPresented: $showQuickCaptureSheet) {
       QuickCaptureWordSheet(
@@ -522,7 +540,7 @@ struct VocabularyLibraryView: View {
       )
       .background(LearningCanvasBackdrop(style: visualStyle))
       .environment(\.learningVisualStyle, visualStyle)
-      .preferredColorScheme(visualStyle.preferredColorScheme)
+      .preferredColorScheme(sheetColorScheme)
     }
     .sheet(isPresented: $showDialogueExtractorSheet) {
       DialogueWordExtractorSheet(initialText: dialogueExtractorInitialText) { firstVocabId in
@@ -535,7 +553,7 @@ struct VocabularyLibraryView: View {
       }
       .background(LearningCanvasBackdrop(style: visualStyle))
       .environment(\.learningVisualStyle, visualStyle)
-      .preferredColorScheme(visualStyle.preferredColorScheme)
+      .preferredColorScheme(sheetColorScheme)
     }
     .sheet(isPresented: $showBatchExtractSheet) {
       BatchExtractPhrasesSheet(
@@ -551,13 +569,13 @@ struct VocabularyLibraryView: View {
       }
       .background(LearningCanvasBackdrop(style: visualStyle))
       .environment(\.learningVisualStyle, visualStyle)
-      .preferredColorScheme(visualStyle.preferredColorScheme)
+      .preferredColorScheme(sheetColorScheme)
     }
     .sheet(item: $bindingTargetVocabulary) { vocab in
       ManualLexiconBindSheet(vocabulary: vocab)
         .background(LearningCanvasBackdrop(style: visualStyle))
         .environment(\.learningVisualStyle, visualStyle)
-        .preferredColorScheme(visualStyle.preferredColorScheme)
+        .preferredColorScheme(sheetColorScheme)
     }
     .sheet(item: $extractTargetVocabulary) { vocab in
       ExtractWordsFromPhraseSheet(vocabulary: vocab) { firstAddedId, deletedOriginal in
@@ -569,12 +587,13 @@ struct VocabularyLibraryView: View {
       }
       .background(LearningCanvasBackdrop(style: visualStyle))
       .environment(\.learningVisualStyle, visualStyle)
-      .preferredColorScheme(visualStyle.preferredColorScheme)
+      .preferredColorScheme(sheetColorScheme)
     }
     .onAppear {
       reloadVocabularies()
       applyRequestedDateIfNeeded(requestedDate)
       syncDateScopeForExternalSelectionIfNeeded(vocabId: selectedVocabularyId, all: cachedVocabularies)
+      consumeSearchFocusRequestIfNeeded()
     }
     // 只有词汇/捕获域提交才重建工作台；评分、词库与统计保存不再触发全量刷新。
     .onChange(of: repository.vocabularyVersion) {
@@ -597,6 +616,9 @@ struct VocabularyLibraryView: View {
     }
     .onChange(of: selectedVocabularyId) { _, newId in
       syncDateScopeForExternalSelectionIfNeeded(vocabId: newId, all: cachedVocabularies)
+    }
+    .onChange(of: searchFocusRequest) { _, _ in
+      consumeSearchFocusRequestIfNeeded()
     }
     .onDisappear {
       searchDebounceTask?.cancel()

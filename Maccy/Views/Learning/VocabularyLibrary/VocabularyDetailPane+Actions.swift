@@ -41,7 +41,7 @@ extension VocabularyDetailPane {
     let trimmed = newSentenceText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return }
     repository.vocabularyRepository.addContextSentence(trimmed, to: vocabulary)
-    withAnimation(LearningMotion.resolve(LearningMotion.snappy, reduceMotion: reduceMotion)) {
+    withAnimation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion)) {
       newSentenceText = ""
       showAddSentenceField = false
     }
@@ -53,10 +53,8 @@ extension VocabularyDetailPane {
     syncedVocabularyId = vocabulary.id
     meaningDraft = vocabulary.meaning ?? ""
     noteDraft = vocabulary.customNote ?? ""
-    cachedExtractableWords = CaptureFilterPipeline.extractContentEnglishWords(
-      from: vocabulary.displayWord,
-      contextSentence: vocabulary.primaryCapture?.contextSentence
-    )
+    // 不在选词主线程同步跑 NLTagger 拆词；改由 loadWordReferencesAndCandidates 在后台计算后回填。
+    cachedExtractableWords = []
   }
 
   func scheduleDebouncedSave() {
@@ -94,9 +92,10 @@ extension VocabularyDetailPane {
     VStack(alignment: .leading, spacing: 2) {
       Text(label)
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
       Text(value)
         .font(.caption.weight(.medium).monospacedDigit())
+        .foregroundStyle(LearningTheme.primaryText(for: visualStyle))
         .lineLimit(1)
     }
   }

@@ -6,6 +6,8 @@
 
 [English](README.md) · **简体中文**
 
+[![CI](https://github.com/ber-ners/RiC/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/ber-ners/RiC/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/ber-ners/RiC?style=flat-square&color=6366F1)](https://github.com/ber-ners/RiC/releases/latest)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111827?style=flat-square&logo=apple&logoColor=white)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white)
 ![FSRS](https://img.shields.io/badge/间隔重复-FSRS-EC4899?style=flat-square)
@@ -14,12 +16,12 @@
 
 <br/>
 
-<img src="docs/images/vocabulary-workbench.png" alt="RiC 词汇库界面（粉雾玻璃主题）" width="880"/>
+<img src="docs/images/vocabulary-workbench.png" alt="RiC 词汇库界面（磨砂玻璃主题）" width="880"/>
 
 <br/><sub><i>划词收录 → 本地查词 → FSRS 原句复习</i></sub>
 
 <p align="center">
-  <a href="https://github.com/ber-ners/LexiContext/releases/latest">在 GitHub Releases / 项目官网观看完整演示视频</a>
+  <a href="https://github.com/ber-ners/RiC/releases/latest">在 GitHub Releases / 项目官网观看完整演示视频</a>
   · 仓库仅保留轻量截图，避免克隆体积膨胀
 </p>
 
@@ -48,12 +50,12 @@ RiC 是一款本地优先的 macOS 菜单栏英语学习工具。阅读时遇到
 <tr>
 <td width="58%" valign="top">
 
-1. **下载安装或源码构建**：从 [GitHub Releases](https://github.com/ber-ners/LexiContext/releases/latest) 下载最新 `.dmg` / `.zip` 安装包，或在 Xcode 中自行构建运行（参见[从源码构建](#从源码构建)）。Release 附带 `SHA256SUMS.txt`，可在下载目录运行 `shasum -a 256 -c SHA256SUMS.txt` 校验。
+1. **下载安装或源码构建**：从 [GitHub Releases](https://github.com/ber-ners/RiC/releases/latest) 下载最新 `.dmg` / `.zip` 安装包，或在 Xcode 中自行构建运行（参见[从源码构建](#从源码构建)）。Release 附带 `SHA256SUMS.txt`，可在下载目录运行 `shasum -a 256 -c SHA256SUMS.txt` 校验。
 2. **安装词库**：点击菜单栏图标或按 `⌘⇧E` 打开学习窗口，进入「词库管理」启用内置 ECDICT 词库或导入自定义词库。
 3. **阅读中捕获**：在其他应用中选中英文并按 `⌘⇧L` 划词收录（需在「系统设置 → 隐私与安全性 → 辅助功能」中授权 RiC）；开启「剪贴板监听」后，也可直接按 `⌘C` 复制，符合过滤规则的文本会自动收录。
 4. **查词与复习**：从菜单栏弹窗随时快速查词，在「词汇库」查看释义与原句，或进入「原句复习」练习到期词条。按住 `⌥` 点击菜单栏图标可一键暂停或恢复捕获。
 
-收录短语和句子时默认保留整段文本。偏好设置改为左侧固定垂直居中的图标导航，包含「设置 / 捕获 / 词库 / 复习计划」四页，各页独立滚动。可在「设置」修改快捷键、外观与检查更新；在「捕获」开启自动拆词、调整收录规则、配置应用黑白名单、自定义正则表达式、内置内容过滤与敏感剪贴板类型（UTI）豁免。
+收录短语和句子时默认保留整段文本。设置现为独立双栏浮动窗口（`⌘,`），左侧图标导航包含「外观 / 快捷键 / 捕获 / 词库 / 复习计划 / 集成 / 关于」七个分组（并保留主窗口内嵌回退）。可在「外观」定制明暗基调、玻璃/纯色与强调色；在「捕获」开启自动拆词、调整收录规则、配置应用黑白名单、自定义正则表达式、内置内容过滤与敏感剪贴板类型（UTI）豁免；在「集成」查看本地 `ric` CLI 状态与诊断；在「关于」检查更新。
 
 </td>
 <td width="42%" align="center" valign="middle">
@@ -65,11 +67,33 @@ RiC 是一款本地优先的 macOS 菜单栏英语学习工具。阅读时遇到
 
 ### 发布完整性与签名
 
-Release 由 [`release.yml`](.github/workflows/release.yml) 在 `macos-26` 上自动构建：先校验 tag 与工程 `MARKETING_VERSION` 一致、跑完测试，再发布 `.zip`、`.dmg` 与 `SHA256SUMS.txt`。配置稳定签名密钥后，各版本复用同一 Developer ID 签名，macOS 会保留已授予的「辅助功能」权限；若回退到 ad-hoc 签名，更新后可能需要重新授权。安全边界见 [SECURITY.md](SECURITY.md)，数据处理见 [PRIVACY.md](PRIVACY.md)。
+Release 由 [`release.yml`](.github/workflows/release.yml) 在 `macos-26` 上自动构建（预构建产物面向 Apple Silicon / `arm64`，Intel Mac 请从源码构建）：先校验 tag 与工程 `MARKETING_VERSION` 一致、跑完测试与本地化校验、打印应用签名 `designated requirement`，再发布 `.zip`、`.dmg` 与 `SHA256SUMS.txt`。本项目有意采用**稳定的自签证书（`RiC Code Signing`）**而非付费 Apple Developer ID / 公证，既保持开源零门槛，又保证跨版本签名身份不变，使 macOS 保留已授予的「辅助功能」权限并支持应用内更新签名校验。首次打开时因未公证可能触发 Gatekeeper 提示——请右键 `RiC.app` → **打开**（或在「系统设置 → 隐私与安全性 → 仍要打开」放行），或在终端执行：
+
+```sh
+xattr -d com.apple.quarantine /Applications/RiC.app
+```
+
+从 master 手动运行时默认仅演练签名和打包。发布须使用 v0.2.4 的签名证书。安全边界见 [SECURITY.md](SECURITY.md)，数据处理见 [PRIVACY.md](PRIVACY.md)。
 
 ### 应用内更新
 
-「设置 → 版本与更新」可手动检查新版本；可选的自动检查默认关闭，开启后按启动时 / 每天 / 每周运行，并在 GitHub 限流时按本地冷却间隔跳过检查。发现新版本后可选择「下载并校验」或「自动安装」：安装包限制 256 MB，按 GitHub Release 公布的 SHA-256 摘要校验，解压后的 app 还必须通过 macOS 代码签名校验才会原子替换当前版本（支持回滚）。若安装目录不可写，RiC 会转为提供手动下载方案，绝不请求管理员密码。
+「设置 → 版本与更新」可手动检查新版本；可选的自动检查默认关闭，开启后按启动时 / 每天 / 每周运行，并在 GitHub 限流时按本地冷却间隔跳过检查。发现新版本后可选择「下载并校验」或「自动安装」：安装包限制 256 MB，按 GitHub Release 公布的 SHA-256 摘要校验，解压后的 app 还必须通过 macOS 代码签名校验才会分步替换当前版本（支持回滚）。若安装目录不可写，RiC 会转为提供手动下载方案，绝不请求管理员密码。
+
+### Agent CLI（`ric`）
+
+仓库还提供原生、本地优先的 Agent CLI（`ric`），输出结构化 JSON、无第三方依赖。它复用应用自身的匹配、收录、FSRS、统计与导出逻辑，无需应用运行即可离线使用，支持查词、保留语境的收录、筛选、复习、掌握度/统计、导出、校验备份、词库管理与 JSON/NDJSON 批处理。
+
+```sh
+scripts/install-ric-cli.sh          # 本地安装到 ~/.local，无需 sudo
+export PATH="$HOME/.local/bin:$PATH"
+ric version && ric doctor
+ric lexicon lookup ephemeral
+ric vocab capture ephemeral --context "Cherry blossoms are ephemeral." --source-app Safari
+ric review queue --limit 10 --fields cardCount,dueTotal,cards
+ric schema                          # 机器可读的命令/选项/错误契约
+```
+
+读取与 dry-run 单独执行、以及全部为读取/dry-run 的批次以只读方式打开数据库；含真实写入的混合批次则整批使用单一读写会话。写入前做 schema 预检、使用本地锁串行化、失败回滚，并在成功后通知运行中的应用刷新。Agent 使用说明见 [`SKILL.md`](SKILL.md)，命令与 JSON 参考见 [`docs/CLI.md`](docs/CLI.md)，安装、更新、卸载与 App/CLI 版本兼容见 [`docs/INSTALL_AND_UPDATE.md`](docs/INSTALL_AND_UPDATE.md)。独立的只读 [`ric-mcp`](ric-mcp/README.md) 服务仍可用于只需只读访问的 MCP 客户端。
 
 ---
 
@@ -106,23 +130,23 @@ Release 由 [`release.yml`](.github/workflows/release.yml) 在 `macos-26` 上自
 </p>
 
 ### 三套工作台视觉主题
-可在左侧导航栏底部随时切换：**粉雾玻璃**（顶部主图）、**黑粉工作台**与浅色的**精读一体工作台**。
+可在左侧导航栏底部随时切换：**磨砂玻璃**（窗口级背景模糊 + 冷灰着色，顶部主图）、**曜石深色**（炭灰画布、冷白文字与青色强调）与浅色的**纸感浅色**（纯净白画布配深青强调）。
 
 <table>
 <tr>
 <td align="center" width="50%">
-  <img src="docs/images/theme-dark-pink.png" alt="黑粉工作台主题"/>
-  <br/><sub><b>黑粉工作台（深色高对比）</b></sub>
+  <img src="docs/images/theme-dark-pink.png" alt="曜石深色主题"/>
+  <br/><sub><b>曜石深色（炭灰高对比）</b></sub>
 </td>
 <td align="center" width="50%">
-  <img src="docs/images/theme-light-reading.png" alt="精读一体工作台浅色主题"/>
-  <br/><sub><b>精读一体工作台（浅色专注阅读）</b></sub>
+  <img src="docs/images/theme-light-reading.png" alt="纸感浅色主题"/>
+  <br/><sub><b>纸感浅色（浅色专注阅读）</b></sub>
 </td>
 </tr>
 </table>
 
 ### v0.2.2 之后更新亮点
-- **经过校验的自更新**：手动或可选自动检查更新（默认关闭），SHA-256 与代码签名双重校验、原子替换并支持回滚，全程不提权。
+- **经过校验的自更新**：手动或可选自动检查更新（默认关闭），SHA-256 与代码签名双重校验、分步替换并支持回滚，全程不提权。
 - **纵向设置与界面打磨**：四页签图标导航、各页独立滚动；每日词书进度移至独立页并统一收进「词书设置」菜单；学习档案标题栏整行可点；月度柱状图基于完整词汇历史统计。
 - **存储与捕获提速**：有上限并按内存成本回收的图标缓存、更轻量的备份校验与清理、有界正则缓存及预计算排序键，覆盖划词过滤、词库匹配、每日词书选词与学习统计。
 - **更流畅的界面**：复习评分延迟到切卡动画后合并落盘、菜单栏弹窗复用宿主视图、统一动画签名与更轻量的合成方式，并全程遵循「减弱动态效果」。
@@ -169,8 +193,11 @@ xcodebuild -project Maccy.xcodeproj -scheme Maccy -configuration Debug -destinat
 # 运行 Xcode 单元测试
 xcodebuild -project Maccy.xcodeproj -scheme Maccy -destination 'platform=macOS' -only-testing:MaccyTests test
 
-# 运行 SwiftPM 核心测试（swift-testing）
+# 运行 SwiftPM 核心与 CLI 测试（swift-testing）
 swift test
+
+# 构建 Agent CLI（或使用 scripts/install-ric-cli.sh 本地安装）
+swift build -c release --product ric
 
 # 在已登录的 macOS 桌面会话中运行菜单栏 UI 测试
 xcodebuild -project Maccy.xcodeproj -scheme Maccy -destination 'platform=macOS' -only-testing:MaccyUITests -parallel-testing-enabled NO test
