@@ -145,6 +145,18 @@ final class VocabularyRepository {
       guard let id = capture.vocabulary?.id else { continue }
       if result[id] == nil { result[id] = capture.capturedAt }
     }
+    // 兼容无 Capture 记录的词条：与 captureDays(for:) / isVocabulary(_:activeOn:) 一致，按 createdAt 归属当天。
+    var vocabDescriptor = FetchDescriptor<Vocabulary>(
+      predicate: #Predicate { $0.createdAt >= start && $0.createdAt < end },
+      sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+    )
+    vocabDescriptor.fetchLimit = max(1, limit)
+    let createdVocabs = (try? context.fetch(vocabDescriptor)) ?? []
+    for vocabulary in createdVocabs {
+      if vocabulary.captures.isEmpty && result[vocabulary.id] == nil {
+        result[vocabulary.id] = vocabulary.createdAt
+      }
+    }
     return result
   }
 

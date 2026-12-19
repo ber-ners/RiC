@@ -109,6 +109,7 @@ extension VocabularyLibraryView {
         )
       } else if dateScope.isAll && sortOption == .recent {
         let groups = cachedDayGroups
+        let groupItemIDs = groups.flatMap { $0.items.map(\.id) }
         GeometryReader { proxy in
           ScrollViewReader { scrollProxy in
             ScrollView {
@@ -157,18 +158,19 @@ extension VocabularyLibraryView {
             .onPreferenceChange(LowCountRowsHeightKey.self) { height in
               if abs(height - lowCountRowsHeight) > 0.5 { lowCountRowsHeight = height }
             }
-            .onChange(of: selectedVocabularyId) { _, newId in
-              guard let newId else { return }
-              // 选择动画仅由行自身的选中指示驱动；scrollTo 在无动画事务中执行，避免把列表布局卷入动画。
-              var transaction = Transaction()
-              transaction.animation = nil
-              withTransaction(transaction) {
-                scrollProxy.scrollTo(newId)
-              }
+            .onAppear {
+              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: groupItemIDs)
+            }
+            .onChange(of: pendingScrollToVocabularyId) { _, _ in
+              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: groupItemIDs)
+            }
+            .onChange(of: groupItemIDs) { _, newIDs in
+              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: newIDs)
             }
           }
         }
       } else {
+        let filteredIDs = filtered.map(\.id)
         GeometryReader { proxy in
           ScrollViewReader { scrollProxy in
             ScrollView {
@@ -202,17 +204,41 @@ extension VocabularyLibraryView {
             .onPreferenceChange(LowCountRowsHeightKey.self) { height in
               if abs(height - lowCountRowsHeight) > 0.5 { lowCountRowsHeight = height }
             }
-            .onChange(of: selectedVocabularyId) { _, newId in
-              guard let newId else { return }
-              var transaction = Transaction()
-              transaction.animation = nil
-              withTransaction(transaction) {
-                scrollProxy.scrollTo(newId)
-              }
+            .onAppear {
+              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: filteredIDs)
+            }
+            .onChange(of: pendingScrollToVocabularyId) { _, _ in
+              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: filteredIDs)
+            }
+            .onChange(of: filteredIDs) { _, newIDs in
+              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: newIDs)
             }
           }
         }
       }
+    }
+  }
+
+  /// 复用待滚动定位逻辑：兼容首次挂载与 LazyVStack 数据切换后的布局时序，无动画居中定位并清空状态。
+  private func schedulePendingScrollIfReady(
+    using scrollProxy: ScrollViewProxy,
+    visibleIDs: [UUID]
+  ) {
+    guard let targetId = pendingScrollToVocabularyId,
+          visibleIDs.contains(targetId) else {
+      return
+    }
+    pendingScrollTask?.cancel()
+    pendingScrollTask = Task { @MainActor in
+      await Task.yield()
+      guard !Task.isCancelled, pendingScrollToVocabularyId == targetId else { return }
+      var transaction = Transaction()
+      transaction.animation = nil
+      withTransaction(transaction) {
+        scrollProxy.scrollTo(targetId, anchor: .center)
+      }
+      pendingScrollToVocabularyId = nil
+      pendingScrollTask = nil
     }
   }
 
