@@ -13,6 +13,8 @@ enum ReviewSessionMotion {
   static let undo: Animation = LearningMotion.reviewCardEnter.speed(1.4)
   /// 答案分段展开：缩短淡入上移时长。
   static let answerReveal: Animation = LearningMotion.answerReveal.speed(1.2)
+  /// 答案分段错峰步进（40ms），4 段累计最大延迟 120ms，保持轻快不拖尾。
+  static let answerRevealStaggerStep: Double = 0.04
   /// 完成态徽章落位：收敛柔和回弹。
   static let completion: Animation = LearningMotion.softSpring.speed(1.2)
   static let morph: Animation = LearningMotion.morph.speed(1.15)
@@ -391,24 +393,62 @@ struct ReviewCardTransition: Transition {
 struct ReviewStaggeredReveal<Content: View>: View {
   var delay: Double = 0
   var animation: Animation = ReviewSessionMotion.answerReveal
-  var offsetY: CGFloat = 6
+  var offsetY: CGFloat = 7
+  var identity: String? = nil
   let reduceMotion: Bool
   @ViewBuilder var content: () -> Content
   @State private var isVisible = false
 
+  private var clampedDelay: Double {
+    min(max(delay, 0), 0.12)
+  }
+
+  private var resolvedOffsetY: CGFloat {
+    LearningMotion.transitionOffsetY(offsetY, reduceMotion: reduceMotion)
+  }
+
   var body: some View {
     content()
       .opacity(isVisible || reduceMotion ? 1 : 0)
-      .offset(y: isVisible || reduceMotion ? 0 : offsetY)
+      .offset(y: isVisible || reduceMotion ? 0 : resolvedOffsetY)
       .onAppear {
-        guard !reduceMotion else {
-          isVisible = true
-          return
-        }
-        withAnimation(LearningMotion.resolve(animation.delay(delay), reduceMotion: reduceMotion)) {
-          isVisible = true
+        startReveal()
+      }
+      .onChange(of: identity) { _, _ in
+        restartReveal()
+      }
+      .onChange(of: reduceMotion) { _, newValue in
+        if newValue {
+          var transaction = Transaction()
+          transaction.animation = nil
+          withTransaction(transaction) {
+            isVisible = true
+          }
         }
       }
+  }
+
+  private func startReveal() {
+    guard !reduceMotion else {
+      var transaction = Transaction()
+      transaction.animation = nil
+      withTransaction(transaction) {
+        isVisible = true
+      }
+      return
+    }
+    withAnimation(LearningMotion.resolve(animation.delay(clampedDelay), reduceMotion: reduceMotion)) {
+      isVisible = true
+    }
+  }
+
+  private func restartReveal() {
+    var transaction = Transaction()
+    transaction.animation = nil
+    withTransaction(transaction) {
+      isVisible = false
+    }
+    startReveal()
   }
 }
 

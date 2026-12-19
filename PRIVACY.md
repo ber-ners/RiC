@@ -28,6 +28,9 @@ RiC 是一款本地优先的 macOS 菜单栏应用。本文逐项说明它读取
 A follow-up menu-bar popover layout refresh (332 pt wide, fixed three-part header/list/footer layout with a non-scrolling status/overview header so capture state and stats are never clipped by list scrolling, content-driven height capped for the list viewport, up to 25 recent captures fetchable and scrollable through the capped viewport, icon-only footer with open-window/preferences/quit buttons, no Recent Captures title row) is also UI-only: it reads the same existing local data, adds no network request, permission, new data flow or statistics calculation change.
 菜单栏弹窗的进一步布局刷新（宽度 332pt、固定三段式 Header/列表/Footer，状态与概览置于不随列表滚动而被裁剪的顶栏，高度由内容驱动且列表视口有上限，可加载并滚动浏览最多 25 条最近捕获，底栏仅保留打开窗口/设置/退出图标按钮，移除「最近捕获」标题行）也仅为界面调整：读取相同的既有本地数据，不新增网络请求、权限、数据流或统计计算变化。
 
+> Appearance-switch circular reveal, hover tilt/spotlight and review answer stagger are local UI motion only. The circular reveal captures a transient in-memory snapshot of the current window content (no screen-recording permission, no files written) and discards it when the animation ends or the window resizes/closes; all motion is disabled when Reduce Motion is enabled. No data flow or permission changed.
+> 外观切换的圆形扩散揭示、悬停倾斜/探照光与复习答案错开淡入均为本地界面动效。圆形扩散仅在内存中临时截取当前窗口内容快照（不申请录屏权限、不写入文件），并在动画结束或窗口缩放/关闭时丢弃；开启「减弱动态效果」时全部动效关闭。不涉及数据流或权限变化。
+
 ## 1. Clipboard listening / 剪贴板监听
 
 - **Trigger:** **Clipboard Monitoring** (`passiveClipboardCaptureEnabled`) is **enabled by default** and can be toggled off at any time in **Settings → Capture**. When enabled, RiC polls the system pasteboard `changeCount` (at the configurable `clipboardCheckInterval`, default `0.5s`) and processes new plain-text copies. Internal fallback copies from `⌘⇧L` (guarded during the `⌘C` fallback and snapshot restore) and copies attributed to RiC itself are excluded to avoid loops.

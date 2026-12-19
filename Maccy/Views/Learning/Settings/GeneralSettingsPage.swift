@@ -332,7 +332,12 @@ struct GeneralSettingsPage: View {
   }
 
   private func applyTone(isLight: Bool) {
-    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+    // 仅在明暗基调实际变化时使用圆形扩散揭示，避免重复点击已选项闪烁。
+    guard isLight != isLightTone else { return }
+    LearningCircularReveal.perform(
+      in: NSApp.keyWindow ?? NSApp.mainWindow,
+      reduceMotion: reduceMotion
+    ) {
       glassUsesLightAppearance = isLight
       visualStyle = isLight ? .integratedReading : .darkPink
     }
@@ -370,8 +375,12 @@ struct GeneralSettingsPage: View {
   }
 
   private func applySurface(_ surface: LearningWindowSurface) {
+    guard surface != windowSurface else { return }
     let lightTone = isLightTone
-    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+    LearningCircularReveal.perform(
+      in: NSApp.keyWindow ?? NSApp.mainWindow,
+      reduceMotion: reduceMotion
+    ) {
       windowSurface = surface
       if surface == .glass {
         // 遗留玻璃皮肤归一化为对应的纯色皮肤，保留当前明暗基调。
@@ -559,7 +568,10 @@ struct GeneralSettingsPage: View {
   }
 
   private func resetAllAppearanceDefaults() {
-    withAnimation(LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion)) {
+    LearningCircularReveal.perform(
+      in: NSApp.keyWindow ?? NSApp.mainWindow,
+      reduceMotion: reduceMotion
+    ) {
       visualStyle = .darkPink
       glassUsesLightAppearance = false
       windowSurface = .glass

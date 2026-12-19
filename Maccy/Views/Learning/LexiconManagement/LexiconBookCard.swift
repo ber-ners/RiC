@@ -176,6 +176,10 @@ struct LexiconBookCard: View {
   var body: some View {
     cardContent
       .frame(maxWidth: .infinity, alignment: .leading)
+      .marginHoverTiltLight(
+        maxTiltDegrees: 2.8,
+        cornerRadius: LearningTheme.bookCornerRadius
+      )
   }
 
   private var cardContent: some View {
@@ -374,9 +378,9 @@ struct LexiconBookCard: View {
     )
     .shadow(
       color: LearningTheme.cardShadowColor(for: visualStyle, isHovered: isHovered),
-      radius: isHovered ? 8 : 6,
+      radius: 7,
       x: 0,
-      y: isHovered ? 3 : 2
+      y: 2
     )
     .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
     .onHover { hovering in

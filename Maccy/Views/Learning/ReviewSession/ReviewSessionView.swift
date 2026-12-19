@@ -592,6 +592,10 @@ struct ReviewSessionView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: maxInnerHeight, alignment: .topLeading)
     .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: innerPadding)
+    .marginHoverTiltLight(
+      maxTiltDegrees: 2.6,
+      cornerRadius: LearningTheme.bookCornerRadius
+    )
   }
 
   func cardBodyContent(
@@ -773,7 +777,7 @@ struct ReviewSessionView: View {
             .padding(.top, 2)
 
           // 第一层：核心释义（Margin 语义分段标题 + 真实释义）
-          ReviewStaggeredReveal(delay: 0, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+          ReviewStaggeredReveal(delay: 0, animation: ReviewSessionMotion.answerReveal, identity: currentCardIdentity, reduceMotion: reduceMotion) {
             VStack(alignment: .leading, spacing: 7) {
               revealSectionLabel(
                 NSLocalizedString("Core Meaning", comment: ""),
@@ -798,7 +802,7 @@ struct ReviewSessionView: View {
 
           // 第二层：音标与词库来源
           if (item.phonetic?.isEmpty == false) || item.lexiconName != nil {
-            ReviewStaggeredReveal(delay: 0.03, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+            ReviewStaggeredReveal(delay: ReviewSessionMotion.answerRevealStaggerStep, animation: ReviewSessionMotion.answerReveal, identity: currentCardIdentity, reduceMotion: reduceMotion) {
               VStack(alignment: .leading, spacing: 6) {
                 revealSectionLabel(
                   NSLocalizedString("Pronunciation & Source", comment: ""),
@@ -839,7 +843,7 @@ struct ReviewSessionView: View {
           }()
 
           if hasWordbookContext || aiContext != nil {
-            ReviewStaggeredReveal(delay: 0.06, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+            ReviewStaggeredReveal(delay: ReviewSessionMotion.answerRevealStaggerStep * 2, animation: ReviewSessionMotion.answerReveal, identity: currentCardIdentity, reduceMotion: reduceMotion) {
               VStack(alignment: .leading, spacing: 10) {
                 revealSectionLabel(
                   NSLocalizedString("Examples & Context", comment: ""),
@@ -868,7 +872,7 @@ struct ReviewSessionView: View {
           }
 
           // 第四层：可选展开「个人笔记」区域
-          ReviewStaggeredReveal(delay: 0.09, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+          ReviewStaggeredReveal(delay: ReviewSessionMotion.answerRevealStaggerStep * 3, animation: ReviewSessionMotion.answerReveal, identity: currentCardIdentity, reduceMotion: reduceMotion) {
             personalNoteSection(for: item)
           }
         }
