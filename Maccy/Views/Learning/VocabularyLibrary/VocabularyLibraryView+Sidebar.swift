@@ -81,7 +81,12 @@ extension VocabularyLibraryView {
             .buttonStyle(MarginPressButtonStyle())
             .accessibilityLabel(NSLocalizedString("Dismiss", comment: ""))
           } else if showBatchExtractBanner {
-            Text(String(format: "%@ phrases ready for word extraction", String(describing: scopedUnmatchedPhraseCount)))
+            Text(
+              String(
+                format: NSLocalizedString("%@ phrases ready for word extraction", comment: ""),
+                String(describing: scopedUnmatchedPhraseCount)
+              )
+            )
               .font(.caption2)
               .foregroundStyle(secondaryText.opacity(0.85))
               .lineLimit(1)
@@ -145,11 +150,7 @@ extension VocabularyLibraryView {
 
                 if filtered.count < 5 {
                   lowCountGuideHint
-                    .frame(
-                      minHeight: max(proxy.size.height - lowCountRowsHeight - 12, 80),
-                      maxHeight: .infinity,
-                      alignment: .center
-                    )
+                    .padding(.top, 20)
                 }
               }
               .frame(minHeight: proxy.size.height, alignment: .top)
@@ -191,11 +192,7 @@ extension VocabularyLibraryView {
 
                 if filtered.count < 5 {
                   lowCountGuideHint
-                    .frame(
-                      minHeight: max(proxy.size.height - lowCountRowsHeight - 12, 80),
-                      maxHeight: .infinity,
-                      alignment: .center
-                    )
+                    .padding(.top, 20)
                 }
               }
               .frame(minHeight: proxy.size.height, alignment: .top)
@@ -304,7 +301,7 @@ extension VocabularyLibraryView {
                   .font(.caption2.monospacedDigit())
                   .foregroundStyle(secondaryText)
               }
-              .padding(.horizontal, 6)
+              .padding(.horizontal, 5)
               .padding(.vertical, 4)
               .background(
                 LearningTheme.controlSurfaceFill(for: visualStyle, isHovered: showDatePickerPopover),

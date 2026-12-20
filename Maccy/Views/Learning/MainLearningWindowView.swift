@@ -463,7 +463,8 @@ struct MainLearningWindowView: View {
         placeholder: NSLocalizedString("Quick add or look up a word…", comment: ""),
         text: $quickCaptureQuery,
         onSubmit: { collectQuickCapture() },
-        accessibilityIdentifier: "sidebar-quick-capture-field"
+        accessibilityIdentifier: "sidebar-quick-capture-field",
+        appearance: .popover
       )
       .font(LearningFont.callout)
 

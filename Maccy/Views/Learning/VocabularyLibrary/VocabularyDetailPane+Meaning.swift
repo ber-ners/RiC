@@ -67,7 +67,7 @@ extension VocabularyDetailPane {
             }
           }
         }
-        .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
+        .buttonStyle(LearningGlassPillButtonStyle())
       }
 
       if isEditingMeaning {
@@ -134,7 +134,7 @@ extension VocabularyDetailPane {
 
   var unmatchedCandidateSection: some View {
     let hasConfiguredAI = apiKeyStore.hasConfiguredKey
-    let slateColor = LearningTheme.adaptiveSlate(for: visualStyle)
+    let accent = LearningTheme.sectionAccent(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
     let primaryText = LearningTheme.primaryText(for: visualStyle)
 
@@ -160,7 +160,7 @@ extension VocabularyDetailPane {
             Label("AI Definition", systemImage: "sparkles")
           }
         }
-        .buttonStyle(LearningGlassPillButtonStyle(tint: hasConfiguredAI ? LearningTheme.indigo : nil))
+        .buttonStyle(LearningGlassPillButtonStyle(tint: hasConfiguredAI ? accent : nil))
         .disabled(isEnrichingWithAI)
 
         #if canImport(Translation)
@@ -213,7 +213,7 @@ extension VocabularyDetailPane {
       if let translated = offlineTranslationResult, !translated.isEmpty {
         HStack(alignment: .center, spacing: 10) {
           VStack(alignment: .leading, spacing: 3) {
-            SubtleTagPill("System Offline Translation", tint: LearningTheme.softBlue, systemImage: "translate")
+            SubtleTagPill("System Offline Translation", tint: .secondary, systemImage: "translate")
             Text(translated)
               .font(.callout)
               .foregroundStyle(primaryText)
@@ -224,7 +224,7 @@ extension VocabularyDetailPane {
             repository.vocabularyRepository.applyFallbackMeaning(translated, sourceName: NSLocalizedString("System Offline Translation", comment: ""), to: vocabulary)
             meaningDraft = vocabulary.meaning ?? translated
           }
-          .buttonStyle(LearningGlassPillButtonStyle(tint: slateColor))
+          .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
         }
         .marginInsetSurface(cornerRadius: LearningTheme.itemCornerRadius, padding: 10)
       } else if let transErr = offlineTranslationError {
@@ -237,7 +237,7 @@ extension VocabularyDetailPane {
       if let dictPreview = systemDictionaryPreview {
         HStack(alignment: .top, spacing: 10) {
           VStack(alignment: .leading, spacing: 4) {
-            SubtleTagPill("macOS Dictionary", tint: LearningTheme.softBlue, systemImage: "book.closed")
+            SubtleTagPill("macOS Dictionary", tint: .secondary, systemImage: "book.closed")
             Text(dictPreview)
               .font(.caption)
               .lineSpacing(3)
@@ -250,7 +250,7 @@ extension VocabularyDetailPane {
             repository.vocabularyRepository.applyFallbackMeaning(dictPreview, sourceName: NSLocalizedString("System Dictionary", comment: ""), to: vocabulary)
             meaningDraft = vocabulary.meaning ?? dictPreview
           }
-          .buttonStyle(LearningGlassPillButtonStyle(tint: slateColor))
+          .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
         }
         .marginInsetSurface(cornerRadius: LearningTheme.itemCornerRadius, padding: 10)
       }
@@ -266,7 +266,12 @@ extension VocabularyDetailPane {
         }
         .padding(.vertical, 2)
       } else if !matchCandidates.isEmpty {
-        VStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
+          Text(NSLocalizedString("Similar Words", comment: ""))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(secondaryText)
+            .padding(.top, 2)
+
           ForEach(matchCandidates.prefix(3), id: \.entry.id) { item in
             let speakToken = "candidate:\(item.entry.id)"
             let isPlaying = speech.isPlaying(token: speakToken)
@@ -281,7 +286,7 @@ extension VocabularyDetailPane {
                       .font(.caption2)
                       .foregroundStyle(secondaryText)
                   }
-                  SubtleTagPill(item.sourceName, tint: LearningTheme.softBlue)
+                  SubtleTagPill(item.sourceName, tint: .secondary)
                 }
                 if let m = item.entry.meaning, !m.isEmpty {
                   Text(m.replacingOccurrences(of: "\n", with: " "))
@@ -298,7 +303,7 @@ extension VocabularyDetailPane {
               } label: {
                 Image(systemName: isPlaying ? "stop.fill" : "speaker.wave.1")
                   .font(.caption)
-                  .foregroundStyle(isPlaying ? slateColor : secondaryText)
+                  .foregroundStyle(isPlaying ? accent : secondaryText)
               }
               .buttonStyle(MarginPressButtonStyle())
               .accessibilityLabel("Preview Pronunciation")
@@ -307,7 +312,7 @@ extension VocabularyDetailPane {
                 repository.vocabularyRepository.bindLexiconEntry(item.entry, sourceName: item.sourceName, to: vocabulary)
                 meaningDraft = vocabulary.meaning ?? ""
               }
-              .buttonStyle(LearningGlassPillButtonStyle(tint: slateColor))
+              .buttonStyle(LearningGlassPillButtonStyle(tint: accent))
             }
             .marginInsetSurface(cornerRadius: LearningTheme.itemCornerRadius, padding: 10)
           }

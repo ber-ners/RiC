@@ -52,7 +52,7 @@ extension ReviewSessionView {
             .padding(.horizontal, 4)
             .padding(.vertical, 3)
           }
-          .buttonStyle(LearningGlassPillButtonStyle(tint: LearningTheme.primaryAccent(for: visualStyle)))
+          .buttonStyle(LearningGlassPillButtonStyle())
           .keyboardShortcut(areReviewShortcutsEnabled ? KeyboardShortcut("m", modifiers: []) : nil)
         }
         .frame(height: 54, alignment: .center)
@@ -228,7 +228,7 @@ extension ReviewSessionView {
               HStack(spacing: 4) {
                 Image(systemName: "arrow.uturn.backward")
                   .font(.caption)
-                Text("Undo")
+                Text(NSLocalizedString("Undo", comment: ""))
                 KeycapBadge("⌘Z")
               }
             }

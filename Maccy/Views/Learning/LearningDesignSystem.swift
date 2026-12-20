@@ -1353,7 +1353,7 @@ enum LearningTheme {
   /// 轻量控件描边色（未聚焦收敛至柔和 hairline，聚焦保留弱化强调色）。
   static func controlSurfaceBorder(for style: LearningVisualStyle, isFocused: Bool = false) -> Color {
     if isFocused {
-      return sectionAccent(for: style).opacity(0.55)
+      return sectionAccent(for: style).opacity(0.42)
     }
     if isGlassSurface {
       return cardRimColor(for: style)

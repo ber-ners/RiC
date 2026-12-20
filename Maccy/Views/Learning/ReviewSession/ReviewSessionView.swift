@@ -49,6 +49,7 @@ struct ReviewSessionView: View {
   @State var showNoteEditor: Bool = false
   @State var isNoteSectionHovered: Bool = false
   @State var noteDraft: String = ""
+  @State var measuredCardContentHeight: CGFloat = 0
   @FocusState var isNoteFocused: Bool
 
   var scheduler: FSRSScheduler {
@@ -287,7 +288,7 @@ struct ReviewSessionView: View {
           HStack(spacing: 4) {
             Image(systemName: "arrow.uturn.backward")
               .font(.caption)
-            Text("Undo")
+            Text(NSLocalizedString("Undo", comment: ""))
             KeycapBadge("⌘Z")
           }
           .padding(.horizontal, 2)
@@ -576,21 +577,37 @@ struct ReviewSessionView: View {
       sentenceText: sentenceText,
       hasSentence: hasSentence
     )
-    // 短内容走自然高度的 body；超长内容回退到 ScrollView，在 maxInnerHeight 内滚动。
-    // 用 ViewThatFits 避免 ScrollView 在竖向 flex 布局里总是吃满可用高度，也避免外层 fixedSize 与 maxHeight 相互抵消。
+    // 测量未约束内容高度：内容较短时贴合自然高度居中展示（避免正面底部大面积空白），
+    // 仅在真正超出 maxInnerHeight 时启用 ScrollView 滚动。
     let body = content
       .frame(maxWidth: .infinity, alignment: .topLeading)
       .fixedSize(horizontal: false, vertical: true)
-      .frame(minHeight: min(196, maxInnerHeight), alignment: .topLeading)
-    return ViewThatFits(in: .vertical) {
-      body
-      ScrollView(.vertical) {
+      .background(
+        GeometryReader { contentProxy in
+          Color.clear.preference(key: ReviewCardContentHeightKey.self, value: contentProxy.size.height)
+        }
+      )
+    let needsScroll = measuredCardContentHeight > maxInnerHeight + 1
+    let minBodyHeight = min(isRevealed ? 196 : 148, maxInnerHeight)
+    return Group {
+      if needsScroll {
+        ScrollView(.vertical) {
+          body
+        }
+        .scrollIndicators(.never)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: maxInnerHeight, alignment: .topLeading)
+      } else {
         body
+          .frame(minHeight: minBodyHeight, alignment: .topLeading)
       }
-      .scrollIndicators(.never)
-      .scrollBounceBehavior(.basedOnSize)
     }
-    .frame(maxWidth: .infinity, maxHeight: maxInnerHeight, alignment: .topLeading)
+    .frame(maxWidth: .infinity, alignment: .topLeading)
+    .onPreferenceChange(ReviewCardContentHeightKey.self) { height in
+      if abs(height - measuredCardContentHeight) > 0.5 {
+        measuredCardContentHeight = height
+      }
+    }
     .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: innerPadding)
     .marginHoverTiltLight(
       maxTiltDegrees: 2.6,
@@ -616,7 +633,7 @@ struct ReviewSessionView: View {
           case .vocabulary(let vocab):
             SubtleTagPill(reviewCardStatus(vocab), tint: LearningTheme.amber)
             if let app = vocab.primaryCapture?.sourceAppName, !app.isEmpty {
-              SubtleTagPill(app, tint: LearningTheme.softBlue, systemImage: "app.badge")
+              SubtleTagPill(app, tint: .secondary, systemImage: "app.badge")
             }
           case .wordbook(let planned):
             SubtleTagPill(
@@ -624,7 +641,7 @@ struct ReviewSessionView: View {
                 format: NSLocalizedString("Words from %@", comment: ""),
                 String(describing: planned.sourceName)
               ),
-              tint: LearningTheme.accent,
+              tint: LearningTheme.primaryAccent(for: visualStyle),
               systemImage: "book.pages"
             )
           }
@@ -646,11 +663,11 @@ struct ReviewSessionView: View {
               .font(.caption)
               .symbolEffect(.variableColor.iterative, isActive: isPlayingWord)
               .symbolEffectsRemoved(reduceMotion)
-            Text(isPlayingWord ? "Stop" : "Speak Word")
+            Text(NSLocalizedString(isPlayingWord ? "Stop Audio" : "Speak Word", comment: ""))
           }
           .fixedSize(horizontal: true, vertical: false)
         }
-        .buttonStyle(LearningGlassPillButtonStyle(tint: isPlayingWord ? LearningTheme.accent : nil))
+        .buttonStyle(LearningGlassPillButtonStyle(tint: isPlayingWord ? LearningTheme.primaryAccent(for: visualStyle) : nil))
         .keyboardShortcut("r", modifiers: .command)
         .accessibilityLabel(isPlayingWord ? "Stop Speaking Word" : "Speak Word")
         .layoutPriority(1)
@@ -669,11 +686,11 @@ struct ReviewSessionView: View {
                 .font(.caption)
                 .symbolEffect(.variableColor.iterative, isActive: isPlayingSentence)
                 .symbolEffectsRemoved(reduceMotion)
-              Text(isPlayingSentence ? "Stop" : "Read Sentence")
+              Text(NSLocalizedString(isPlayingSentence ? "Stop Audio" : "Read Sentence", comment: ""))
             }
             .fixedSize(horizontal: true, vertical: false)
           }
-          .buttonStyle(LearningGlassPillButtonStyle(tint: isPlayingSentence ? LearningTheme.accent : nil))
+          .buttonStyle(LearningGlassPillButtonStyle(tint: isPlayingSentence ? LearningTheme.primaryAccent(for: visualStyle) : nil))
           .keyboardShortcut("r", modifiers: [.command, .shift])
           .accessibilityLabel(
             isPlayingSentence
@@ -712,7 +729,7 @@ struct ReviewSessionView: View {
           .caseInsensitiveCompare(item.displayWord.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame
       } == true
 
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
+      HStack(alignment: isSentenceCard ? .firstTextBaseline : .center, spacing: 10) {
         Text(item.displayWord)
           .font(isSentenceCard ? .title2.weight(.bold) : LearningFont.wordDisplay)
           .fixedSize(horizontal: false, vertical: true)
@@ -738,7 +755,7 @@ struct ReviewSessionView: View {
             Text("Not reviewed yet")
               .lineLimit(1)
               .truncationMode(.tail)
-          } else {
+          } else if isRevealed {
             Text(
               String(
                 format: NSLocalizedString("Originally due %@", comment: ""),
@@ -1032,4 +1049,11 @@ struct ReviewSessionView: View {
 private struct NoteSectionVisualState: Hashable {
   let isHovered: Bool
   let isFocused: Bool
+}
+
+private struct ReviewCardContentHeightKey: PreferenceKey {
+  static var defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    value = max(value, nextValue())
+  }
 }
