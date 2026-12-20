@@ -63,6 +63,7 @@ enum LearningMotion {
   static let selectionDuration: TimeInterval = 0.20
   static let revealDuration: TimeInterval = 0.24
   static let navigationDuration: TimeInterval = 0.26
+  static let reflowDuration: TimeInterval = 0.28
   static let progressDuration: TimeInterval = 0.32
   static let digitFlipFirstPhase: TimeInterval = 0.14
   static let digitFlipSecondPhase: TimeInterval = 0.18
@@ -1267,7 +1268,7 @@ enum LearningTheme {
     }
   }
 
-  /// 卡片折光边渐变（无边框画布：收敛至 0.05–0.08 的极弱描边）。
+  /// 卡片折光边渐变（无边框画布：暗色玻璃顶部微亮 1px 高光并向下自然衰减；浅色保持克制墨线）。
   static func cardRimGradient(for style: LearningVisualStyle, isHovered: Bool = false) -> LinearGradient {
     switch style {
     case .auroraPinkGlass:
@@ -1284,14 +1285,25 @@ enum LearningTheme {
       }
       return LinearGradient(
         colors: [
-          Color.white.opacity(isHovered ? 0.08 : 0.075),
-          Color.white.opacity(isHovered ? 0.07 : 0.06),
-          Color.white.opacity(0.05)
+          Color.white.opacity(isHovered ? 0.20 : 0.16),
+          Color.white.opacity(isHovered ? 0.08 : 0.07),
+          Color.white.opacity(isHovered ? 0.03 : 0.025)
         ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
+        startPoint: .top,
+        endPoint: .bottom
       )
-    case .darkPink, .integratedReading:
+    case .darkPink:
+      let rim = Color(red: 232.0 / 255, green: 238.0 / 255, blue: 244.0 / 255)
+      return LinearGradient(
+        colors: [
+          rim.opacity(isHovered ? 0.21 : 0.16),
+          rim.opacity(isHovered ? 0.09 : 0.08),
+          rim.opacity(isHovered ? 0.035 : 0.03)
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+    case .integratedReading:
       let border = surfaceCardBorder(for: style, isHovered: isHovered)
       return LinearGradient(colors: [border, border], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
@@ -1341,7 +1353,7 @@ enum LearningTheme {
   /// 轻量控件描边色（未聚焦收敛至柔和 hairline，聚焦保留弱化强调色）。
   static func controlSurfaceBorder(for style: LearningVisualStyle, isFocused: Bool = false) -> Color {
     if isFocused {
-      return sectionAccent(for: style).opacity(0.55)
+      return sectionAccent(for: style).opacity(0.42)
     }
     if isGlassSurface {
       return cardRimColor(for: style)

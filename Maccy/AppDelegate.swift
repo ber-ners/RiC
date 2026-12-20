@@ -458,6 +458,9 @@ extension AppDelegate: NSWindowDelegate {
     // 关闭主窗口后释放整棵主窗口视图树并恢复纯菜单栏静默模式，显著降低常驻内存
     if (notification.object as? NSWindow) === mainWindow {
       StudyTimeTracker.shared.setMainWindowActiveSection(nil)
+      if let closing = notification.object as? NSWindow {
+        LearningCircularReveal.cancelAll(in: closing)
+      }
       mainWindow?.delegate = nil
       mainWindow?.contentViewController = nil
       mainWindow = nil
@@ -467,6 +470,9 @@ extension AppDelegate: NSWindowDelegate {
       return
     }
     if (notification.object as? NSWindow) === settingsWindow {
+      if let closing = notification.object as? NSWindow {
+        LearningCircularReveal.cancelAll(in: closing)
+      }
       settingsWindow?.delegate = nil
       settingsWindow?.contentViewController = nil
       settingsWindow = nil

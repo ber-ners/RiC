@@ -49,13 +49,14 @@ struct ReviewSessionView: View {
   @State var showNoteEditor: Bool = false
   @State var isNoteSectionHovered: Bool = false
   @State var noteDraft: String = ""
+  @State var measuredCardContentHeight: CGFloat = 0
   @FocusState var isNoteFocused: Bool
 
   var scheduler: FSRSScheduler {
     FSRSScheduler(parameters: FSRSParameters(intensity: reviewIntensity))
   }
-  let cardMaxWidth: CGFloat = 700
-  let bottomBarHeight: CGFloat = 96
+  let cardMaxWidth: CGFloat = 760
+  let bottomBarHeight: CGFloat = 88
 
   init(
     scope: ReviewQueueScope = .dailyCapture,
@@ -174,12 +175,7 @@ struct ReviewSessionView: View {
         ProgressView(queueLoadingLabel)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if let item = currentItem {
-        // 以稳定的卡片身份 + 明确的过渡容器驱动切卡，避免内容闪烁或旧卡片残留。
-        ZStack {
-          reviewStage(for: item)
-            .id(currentCardIdentity ?? "\(item.id)#\(currentIndex)")
-            .transition(ReviewCardTransition(semantic: lastExitSemantic, reduceMotion: reduceMotion))
-        }
+        reviewWorkspace(for: item)
       } else {
         completionStage
           .id("review-completion")
@@ -248,118 +244,117 @@ struct ReviewSessionView: View {
     }
   }
 
-  // MARK: - Top Control Bar & Hairline Progress
+  // MARK: - Top Control Bar & Stage Progress Header
 
   func topControlBar(activeBook: LexiconSource?) -> some View {
-    VStack(spacing: 8) {
+    HStack(alignment: .center, spacing: 12) {
       if scope == .wordbook, let book = activeBook {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-          Label(NSLocalizedString("Daily Wordbook", comment: ""), systemImage: "book.closed.fill")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
-          Text(book.name)
-            .font(.headline)
-            .lineLimit(1)
-            .truncationMode(.tail)
-          Spacer(minLength: 0)
-        }
-      }
-      HStack(spacing: 10) {
-        if scope == .dailyCapture {
-          Text(progressLabel)
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-            .lineLimit(1)
-            .truncationMode(.tail)
-        } else if scope == .wordbook && activeBook != nil {
-          Text(wordbookCompactProgressLabel)
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-            .lineLimit(1)
-            .truncationMode(.tail)
-        }
-
-        Spacer(minLength: 8)
-
-        Button {
-          undoLastReview()
-        } label: {
-          HStack(spacing: 4) {
-            Image(systemName: "arrow.uturn.backward")
-              .font(.caption)
-            Text("Undo")
-            KeycapBadge("⌘Z")
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Label(NSLocalizedString("Daily Wordbook", comment: ""), systemImage: "book.closed.fill")
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
+            Text(book.name)
+              .font(.headline)
+              .lineLimit(1)
+              .truncationMode(.tail)
           }
-          .padding(.horizontal, 2)
-          .padding(.vertical, 1)
-          .fixedSize(horizontal: true, vertical: false)
+          if !wordbookCompactProgressLabel.isEmpty {
+            Text(wordbookCompactProgressLabel)
+              .font(.caption.monospacedDigit())
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+              .lineLimit(1)
+              .truncationMode(.tail)
+          }
+        }
+      } else if scope == .dailyCapture {
+        Text(progressLabel)
+          .font(.caption.monospacedDigit())
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          .lineLimit(1)
+          .truncationMode(.tail)
+      }
+
+      Spacer(minLength: 8)
+
+      Button {
+        undoLastReview()
+      } label: {
+        HStack(spacing: 4) {
+          Image(systemName: "arrow.uturn.backward")
+            .font(.caption)
+          Text(NSLocalizedString("Undo", comment: ""))
+          KeycapBadge("⌘Z")
+        }
+        .padding(.horizontal, 2)
+        .padding(.vertical, 1)
+        .fixedSize(horizontal: true, vertical: false)
+      }
+      .buttonStyle(LearningGlassPillButtonStyle())
+      .keyboardShortcut(areReviewShortcutsEnabled ? KeyboardShortcut("z", modifiers: .command) : nil)
+      .disabled(undoStack.isEmpty)
+      .help(NSLocalizedString("Undo Last Rating", comment: ""))
+      .accessibilityLabel(NSLocalizedString("Undo Last Rating", comment: ""))
+      .opacity(undoStack.isEmpty ? 0.45 : 1)
+
+      if scope == .wordbook, activeBook != nil {
+        Button {
+          customLimitText = "\(dailyWordbookWordLimit)"
+          showWordbookSettings = true
+        } label: {
+          Label(NSLocalizedString("Wordbook Settings", comment: ""), systemImage: "gearshape")
+            .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(LearningGlassPillButtonStyle())
-        .keyboardShortcut(areReviewShortcutsEnabled ? KeyboardShortcut("z", modifiers: .command) : nil)
-        .disabled(undoStack.isEmpty)
-        .help(NSLocalizedString("Undo Last Rating", comment: ""))
-        .accessibilityLabel(NSLocalizedString("Undo Last Rating", comment: ""))
-        .opacity(undoStack.isEmpty ? 0.45 : 1)
+        .popover(isPresented: $showWordbookSettings, arrowEdge: .bottom) {
+          wordbookSettingsPanel
+        }
+      }
 
-        if scope == .wordbook, activeBook != nil {
+      if scope == .dailyCapture {
+        HStack(spacing: 8) {
+          HStack(spacing: 6) {
+            Text(NSLocalizedString("Auto-Speak", comment: ""))
+              .font(.caption.weight(.medium))
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+            Toggle(NSLocalizedString("Auto-Speak", comment: ""), isOn: $autoSpeakOnCard)
+              .labelsHidden()
+              .toggleStyle(.switch)
+              .controlSize(.mini)
+          }
+          .padding(.horizontal, 10)
+          .padding(.vertical, 4)
+          .background(
+            Capsule()
+              .fill(LearningTheme.controlSurfaceFill(for: visualStyle))
+          )
+          .overlay(
+            Capsule()
+              .strokeBorder(
+                LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07),
+                lineWidth: LearningTheme.thinBorderWidth
+              )
+          )
+          .fixedSize(horizontal: true, vertical: false)
+
           Button {
-            customLimitText = "\(dailyWordbookWordLimit)"
-            showWordbookSettings = true
+            loadQueue()
           } label: {
-            Label(NSLocalizedString("Wordbook Settings", comment: ""), systemImage: "gearshape")
+            Label(NSLocalizedString("Refresh Queue", comment: ""), systemImage: "arrow.clockwise")
               .fixedSize(horizontal: true, vertical: false)
           }
           .buttonStyle(LearningGlassPillButtonStyle())
-          .popover(isPresented: $showWordbookSettings, arrowEdge: .bottom) {
-            wordbookSettingsPanel
-          }
-        }
-
-        if scope == .dailyCapture {
-          HStack(spacing: 8) {
-            HStack(spacing: 6) {
-              Text(NSLocalizedString("Auto-Speak", comment: ""))
-                .font(.caption.weight(.medium))
-                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-              Toggle(NSLocalizedString("Auto-Speak", comment: ""), isOn: $autoSpeakOnCard)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(
-              Capsule()
-                .fill(LearningTheme.controlSurfaceFill(for: visualStyle))
-            )
-            .overlay(
-              Capsule()
-                .strokeBorder(
-                  LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07),
-                  lineWidth: LearningTheme.thinBorderWidth
-                )
-            )
-            .fixedSize(horizontal: true, vertical: false)
-
-            Button {
-              loadQueue()
-            } label: {
-              Label(NSLocalizedString("Refresh Queue", comment: ""), systemImage: "arrow.clockwise")
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .buttonStyle(LearningGlassPillButtonStyle())
-          }
         }
       }
+    }
+    .padding(.horizontal, 24)
+    .padding(.top, 16)
+    .padding(.bottom, 10)
+  }
 
-      // 细线进度条：与下方主卡片同宽居中对齐，不再横穿整个窗口。
-      HairlineProgressBar(
-        progress: progressFraction,
-        tint: LearningTheme.primaryAccent(for: visualStyle),
-        height: 2
-      )
-      .frame(maxWidth: cardMaxWidth)
-
+  /// 居中舞台顶部信息与进度条：与下方主卡片严格同宽对齐，切卡时不随卡片退场。
+  private var stageProgressHeader: some View {
+    VStack(alignment: .leading, spacing: 8) {
       if scope == .dailyCapture && queueLoadTask == nil {
         dailyReviewSummary
       }
@@ -375,16 +370,19 @@ struct ReviewSessionView: View {
               String(describing: topicSummary)
             )
           )
-            .font(.caption)
-            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-            .lineLimit(1)
+          .font(.caption)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          .lineLimit(1)
           Spacer(minLength: 0)
         }
       }
+
+      HairlineProgressBar(
+        progress: progressFraction,
+        tint: LearningTheme.primaryAccent(for: visualStyle),
+        height: 2.5
+      )
     }
-    .padding(.horizontal, 24)
-    .padding(.top, 18)
-    .padding(.bottom, 10)
   }
 
   private var wordbookSettingsPanel: some View {
@@ -516,41 +514,57 @@ struct ReviewSessionView: View {
 
   // MARK: - Focused Flashcard Stage
 
-  func reviewStage(for item: ReviewQueueItem) -> some View {
+  func reviewWorkspace(for item: ReviewQueueItem) -> some View {
     let sentenceText = item.sentenceText
     let hasSentence = !(sentenceText?.isEmpty ?? true)
     let previews = scheduler.previewAllRatings(for: item.cardState)
+    let activeBottomBarHeight: CGFloat = isRevealed ? bottomBarHeight : 58
 
     return GeometryReader { proxy in
       let stagePaddingV: CGFloat = 14
+      let stageHeaderReserve: CGFloat = 34
+      let stageHeaderSpacing: CGFloat = 12
       let cardBottomSpacing: CGFloat = 18
       let cardInnerPadding: CGFloat = 24
-      let maxCardHeight = max(220, proxy.size.height - bottomBarHeight - cardBottomSpacing - stagePaddingV * 2)
+      let maxCardHeight = max(
+        220,
+        proxy.size.height - stageHeaderReserve - stageHeaderSpacing - bottomBarHeight - cardBottomSpacing - stagePaddingV * 2
+      )
       let maxInnerHeight = max(140, maxCardHeight - cardInnerPadding * 2)
 
       VStack(spacing: 0) {
+        // 上下 1:2 黄金重心留白，避免卡片被顶栏压低导致上方大片空洞。
         Spacer(minLength: stagePaddingV)
 
-        VStack(spacing: cardBottomSpacing) {
-          flashcardSurface(
-            for: item,
-            sentenceText: sentenceText,
-            hasSentence: hasSentence,
-            innerPadding: cardInnerPadding,
-            maxInnerHeight: maxInnerHeight
-          )
-          .frame(maxWidth: cardMaxWidth)
+        VStack(spacing: stageHeaderSpacing) {
+          stageProgressHeader
 
-          bottomActionBar(
-            for: item,
-            previews: previews
-          )
-          .frame(maxWidth: cardMaxWidth)
-          .frame(height: bottomBarHeight, alignment: .top)
+          // 以稳定的卡片身份 + 明确的过渡容器驱动切卡，进度条原地平滑推进不抖动。
+          ZStack {
+            VStack(spacing: cardBottomSpacing) {
+              flashcardSurface(
+                for: item,
+                sentenceText: sentenceText,
+                hasSentence: hasSentence,
+                innerPadding: cardInnerPadding,
+                maxInnerHeight: maxInnerHeight
+              )
+
+              bottomActionBar(
+                for: item,
+                previews: previews
+              )
+              .frame(height: activeBottomBarHeight, alignment: .top)
+            }
+            .id(currentCardIdentity ?? "\(item.id)#\(currentIndex)")
+            .transition(ReviewCardTransition(semantic: lastExitSemantic, reduceMotion: reduceMotion))
+          }
         }
+        .frame(maxWidth: cardMaxWidth)
         .padding(.horizontal, 24)
 
         Spacer(minLength: stagePaddingV)
+        Spacer(minLength: 0)
       }
       .frame(width: proxy.size.width, height: proxy.size.height)
     }
@@ -558,8 +572,9 @@ struct ReviewSessionView: View {
       syncNoteDraft(for: item)
       autoSpeakWordIfEnabled(for: item)
     }
-    // 卡片身份变化时驱动自动朗读。
+    // 卡片身份变化时同步笔记草稿并驱动自动朗读。
     .onChange(of: item.id) { _, _ in
+      syncNoteDraft(for: item)
       autoSpeakWordIfEnabled(for: item)
     }
   }
@@ -576,22 +591,42 @@ struct ReviewSessionView: View {
       sentenceText: sentenceText,
       hasSentence: hasSentence
     )
-    // 短内容走自然高度的 body；超长内容回退到 ScrollView，在 maxInnerHeight 内滚动。
-    // 用 ViewThatFits 避免 ScrollView 在竖向 flex 布局里总是吃满可用高度，也避免外层 fixedSize 与 maxHeight 相互抵消。
+    // 测量未约束内容高度：内容较短时贴合自然高度居中展示（避免正面底部大面积空白），
+    // 仅在真正超出 maxInnerHeight 时启用 ScrollView 滚动。
     let body = content
       .frame(maxWidth: .infinity, alignment: .topLeading)
       .fixedSize(horizontal: false, vertical: true)
-      .frame(minHeight: min(196, maxInnerHeight), alignment: .topLeading)
-    return ViewThatFits(in: .vertical) {
-      body
-      ScrollView(.vertical) {
+      .background(
+        GeometryReader { contentProxy in
+          Color.clear.preference(key: ReviewCardContentHeightKey.self, value: contentProxy.size.height)
+        }
+      )
+    let needsScroll = measuredCardContentHeight > maxInnerHeight + 1
+    let minBodyHeight = min(isRevealed ? 184 : (hasSentence ? 124 : 96), maxInnerHeight)
+    return Group {
+      if needsScroll {
+        ScrollView(.vertical) {
+          body
+        }
+        .scrollIndicators(.never)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: maxInnerHeight, alignment: .topLeading)
+      } else {
         body
+          .frame(minHeight: minBodyHeight, alignment: .topLeading)
       }
-      .scrollIndicators(.never)
-      .scrollBounceBehavior(.basedOnSize)
     }
-    .frame(maxWidth: .infinity, maxHeight: maxInnerHeight, alignment: .topLeading)
+    .frame(maxWidth: .infinity, alignment: .topLeading)
+    .onPreferenceChange(ReviewCardContentHeightKey.self) { height in
+      if abs(height - measuredCardContentHeight) > 0.5 {
+        measuredCardContentHeight = height
+      }
+    }
     .arcGlassCard(cornerRadius: LearningTheme.bookCornerRadius, padding: innerPadding)
+    .marginHoverTiltLight(
+      maxTiltDegrees: 2.6,
+      cornerRadius: LearningTheme.bookCornerRadius
+    )
   }
 
   func cardBodyContent(
@@ -612,7 +647,7 @@ struct ReviewSessionView: View {
           case .vocabulary(let vocab):
             SubtleTagPill(reviewCardStatus(vocab), tint: LearningTheme.amber)
             if let app = vocab.primaryCapture?.sourceAppName, !app.isEmpty {
-              SubtleTagPill(app, tint: LearningTheme.softBlue, systemImage: "app.badge")
+              SubtleTagPill(app, tint: .secondary, systemImage: "app.badge")
             }
           case .wordbook(let planned):
             SubtleTagPill(
@@ -620,7 +655,7 @@ struct ReviewSessionView: View {
                 format: NSLocalizedString("Words from %@", comment: ""),
                 String(describing: planned.sourceName)
               ),
-              tint: LearningTheme.accent,
+              tint: LearningTheme.primaryAccent(for: visualStyle),
               systemImage: "book.pages"
             )
           }
@@ -642,11 +677,11 @@ struct ReviewSessionView: View {
               .font(.caption)
               .symbolEffect(.variableColor.iterative, isActive: isPlayingWord)
               .symbolEffectsRemoved(reduceMotion)
-            Text(isPlayingWord ? "Stop" : "Speak Word")
+            Text(NSLocalizedString(isPlayingWord ? "Stop Audio" : "Speak Word", comment: ""))
           }
           .fixedSize(horizontal: true, vertical: false)
         }
-        .buttonStyle(LearningGlassPillButtonStyle(tint: isPlayingWord ? LearningTheme.accent : nil))
+        .buttonStyle(LearningGlassPillButtonStyle(tint: isPlayingWord ? LearningTheme.primaryAccent(for: visualStyle) : nil))
         .keyboardShortcut("r", modifiers: .command)
         .accessibilityLabel(isPlayingWord ? "Stop Speaking Word" : "Speak Word")
         .layoutPriority(1)
@@ -665,11 +700,11 @@ struct ReviewSessionView: View {
                 .font(.caption)
                 .symbolEffect(.variableColor.iterative, isActive: isPlayingSentence)
                 .symbolEffectsRemoved(reduceMotion)
-              Text(isPlayingSentence ? "Stop" : "Read Sentence")
+              Text(NSLocalizedString(isPlayingSentence ? "Stop Audio" : "Read Sentence", comment: ""))
             }
             .fixedSize(horizontal: true, vertical: false)
           }
-          .buttonStyle(LearningGlassPillButtonStyle(tint: isPlayingSentence ? LearningTheme.accent : nil))
+          .buttonStyle(LearningGlassPillButtonStyle(tint: isPlayingSentence ? LearningTheme.primaryAccent(for: visualStyle) : nil))
           .keyboardShortcut("r", modifiers: [.command, .shift])
           .accessibilityLabel(
             isPlayingSentence
@@ -708,7 +743,7 @@ struct ReviewSessionView: View {
           .caseInsensitiveCompare(item.displayWord.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame
       } == true
 
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
+      HStack(alignment: isSentenceCard ? .firstTextBaseline : .center, spacing: 10) {
         Text(item.displayWord)
           .font(isSentenceCard ? .title2.weight(.bold) : LearningFont.wordDisplay)
           .fixedSize(horizontal: false, vertical: true)
@@ -734,7 +769,7 @@ struct ReviewSessionView: View {
             Text("Not reviewed yet")
               .lineLimit(1)
               .truncationMode(.tail)
-          } else {
+          } else if isRevealed {
             Text(
               String(
                 format: NSLocalizedString("Originally due %@", comment: ""),
@@ -773,7 +808,7 @@ struct ReviewSessionView: View {
             .padding(.top, 2)
 
           // 第一层：核心释义（Margin 语义分段标题 + 真实释义）
-          ReviewStaggeredReveal(delay: 0, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+          ReviewStaggeredReveal(delay: 0, animation: ReviewSessionMotion.answerReveal, identity: currentCardIdentity, reduceMotion: reduceMotion) {
             VStack(alignment: .leading, spacing: 7) {
               revealSectionLabel(
                 NSLocalizedString("Core Meaning", comment: ""),
@@ -798,7 +833,7 @@ struct ReviewSessionView: View {
 
           // 第二层：音标与词库来源
           if (item.phonetic?.isEmpty == false) || item.lexiconName != nil {
-            ReviewStaggeredReveal(delay: 0.03, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+            ReviewStaggeredReveal(delay: ReviewSessionMotion.answerRevealStaggerStep, animation: ReviewSessionMotion.answerReveal, identity: currentCardIdentity, reduceMotion: reduceMotion) {
               VStack(alignment: .leading, spacing: 6) {
                 revealSectionLabel(
                   NSLocalizedString("Pronunciation & Source", comment: ""),
@@ -839,7 +874,7 @@ struct ReviewSessionView: View {
           }()
 
           if hasWordbookContext || aiContext != nil {
-            ReviewStaggeredReveal(delay: 0.06, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+            ReviewStaggeredReveal(delay: ReviewSessionMotion.answerRevealStaggerStep * 2, animation: ReviewSessionMotion.answerReveal, identity: currentCardIdentity, reduceMotion: reduceMotion) {
               VStack(alignment: .leading, spacing: 10) {
                 revealSectionLabel(
                   NSLocalizedString("Examples & Context", comment: ""),
@@ -868,7 +903,7 @@ struct ReviewSessionView: View {
           }
 
           // 第四层：可选展开「个人笔记」区域
-          ReviewStaggeredReveal(delay: 0.09, animation: ReviewSessionMotion.answerReveal, reduceMotion: reduceMotion) {
+          ReviewStaggeredReveal(delay: ReviewSessionMotion.answerRevealStaggerStep * 3, animation: ReviewSessionMotion.answerReveal, identity: currentCardIdentity, reduceMotion: reduceMotion) {
             personalNoteSection(for: item)
           }
         }
@@ -1028,4 +1063,11 @@ struct ReviewSessionView: View {
 private struct NoteSectionVisualState: Hashable {
   let isHovered: Bool
   let isFocused: Bool
+}
+
+private struct ReviewCardContentHeightKey: PreferenceKey {
+  static var defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    value = max(value, nextValue())
+  }
 }

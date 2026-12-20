@@ -52,24 +52,82 @@ extension VocabularyLibraryView {
     requestedDate = nil
   }
 
+  static func resolveDateScopeForExternalSelection(
+    target: Vocabulary,
+    currentScope: VocabularyDateScope,
+    repository: VocabularyRepository,
+    calendar: Calendar
+  ) -> VocabularyDateScope {
+    guard case .day(let selectedDay) = currentScope,
+          !repository.isVocabulary(target, activeOn: selectedDay, calendar: calendar) else {
+      return currentScope
+    }
+    // 与 reloadVocabularies() 保持一致：有捕获取最近捕获日，无捕获取 createdAt 所在日（不用 updatedAt）。
+    if let targetDay = repository.captureDays(for: target, calendar: calendar).first {
+      return .day(targetDay)
+    }
+    return .all
+  }
+
+  static func matchesExternalSelection(
+    _ target: Vocabulary,
+    query: String,
+    filter: VocabularyFilter,
+    now: Date = .now
+  ) -> Bool {
+    !orderedSnapshotIDs(
+      [VocabularyFilterSnapshot(target)],
+      query: query,
+      filter: filter,
+      sort: .recent,
+      activityDates: [:],
+      now: now
+    ).isEmpty
+  }
+
   func syncDateScopeForExternalSelectionIfNeeded(vocabId: UUID?, all: [Vocabulary]) {
-    guard let vocabId,
-          let target = all.first(where: { $0.id == vocabId }) else {
+    guard let vocabId else {
+      pendingScrollToVocabularyId = nil
+      pendingScrollTask?.cancel()
+      pendingScrollTask = nil
       return
     }
-    if case .day(let selectedDay) = dateScope,
-       !repository.vocabularyRepository.isVocabulary(target, activeOn: selectedDay, calendar: calendar) {
-      let latestDate = repository.vocabularyRepository.latestActivityDate(for: target, on: nil, calendar: calendar)
-      dateScope = .day(calendar.startOfDay(for: latestDate))
+    // 跨天词条不在当前 cachedVocabularies 内时，按 ID 精确回查。
+    guard let target = all.first(where: { $0.id == vocabId })
+            ?? repository.vocabularyRepository.fetchVocabularies(ids: [vocabId]).first else {
+      pendingScrollToVocabularyId = nil
+      return
     }
-    if selectedFilter != .all {
-      let now = Date.now
-      let scoped = scopedVocabularies(from: all)
-      let currentFiltered = filteredAndSortedVocabularies(from: scoped, activeDay: dateScope.selectedDay, now: now).sorted
-      if !currentFiltered.contains(where: { $0.id == vocabId }) {
-        selectedFilter = .all
-        searchText = ""
-      }
+
+    let previousScope = dateScope
+    let targetScope = Self.resolveDateScopeForExternalSelection(
+      target: target,
+      currentScope: dateScope,
+      repository: repository.vocabularyRepository,
+      calendar: calendar
+    )
+    if targetScope != dateScope {
+      dateScope = targetScope
+    }
+
+    let hasSearch = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    var didResetFilters = false
+    if (selectedFilter != .all || hasSearch),
+       !Self.matchesExternalSelection(target, query: searchText, filter: selectedFilter) {
+      selectedFilter = .all
+      searchText = ""
+      searchDebounceTask?.cancel()
+      searchDebounceTask = nil
+      didResetFilters = true
+    }
+
+    pendingScrollToVocabularyId = vocabId
+
+    // 若切换了 dateScope 或清空了筛选/搜索，立即同步刷新，避免滚动等待防抖或下一轮状态传播。
+    if dateScope != previousScope {
+      reloadVocabularies()
+    } else if didResetFilters {
+      recomputeFilteredAndSorted()
     }
   }
 

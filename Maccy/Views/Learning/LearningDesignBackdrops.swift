@@ -19,7 +19,9 @@ struct MarginVisualEffectView: NSViewRepresentable {
     view.blendingMode = blendingMode
     view.state = state
     view.isEmphasized = false
-    view.alphaValue = CGFloat(alpha)
+    // NSVisualEffectView.alphaValue < 1 会把未模糊的清晰背景直透出来（产生“透字重影”）；
+    // 只要未隐藏就始终保持 1.0 全量模糊，通透度交由上层着色层不透明度控制。
+    view.alphaValue = isHidden ? 0 : 1
     view.isHidden = isHidden
     return view
   }
@@ -28,7 +30,8 @@ struct MarginVisualEffectView: NSViewRepresentable {
     if view.material != material { view.material = material }
     if view.blendingMode != blendingMode { view.blendingMode = blendingMode }
     if view.state != state { view.state = state }
-    if abs(view.alphaValue - CGFloat(alpha)) > 0.001 { view.alphaValue = CGFloat(alpha) }
+    let resolvedAlpha: CGFloat = isHidden ? 0 : 1
+    if abs(view.alphaValue - resolvedAlpha) > 0.001 { view.alphaValue = resolvedAlpha }
     if view.isHidden != isHidden { view.isHidden = isHidden }
   }
 }

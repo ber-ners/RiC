@@ -8,7 +8,7 @@ import Translation
 
 /// 过滤与排序使用的纯值快照：在 MainActor 上从模型对象取值，
 /// 后续筛选/排序只处理 Sendable 值，可脱离 MainActor 执行。
-fileprivate struct VocabularyFilterSnapshot: Sendable {
+struct VocabularyFilterSnapshot: Sendable {
   let id: UUID
   let word: String
   let displayWord: String
@@ -122,6 +122,9 @@ struct VocabularyLibraryView: View {
   @State var cachedScopedMissingMeaningVocabs: [Vocabulary] = []
   @State var cachedTrailingMetaByVocabId: [UUID: String] = [:]
   @State var searchDebounceTask: Task<Void, Never>? = nil
+  /// 外部跳转（如复习页「词汇库 ↗」）或选中变更后待滚动定位的目标词条 ID。
+  @State var pendingScrollToVocabularyId: UUID? = nil
+  @State var pendingScrollTask: Task<Void, Never>? = nil
   /// 低条目数引导提示：测量词表内容高度，让提示在剩余空白区域内居中。
   @State var lowCountRowsHeight: CGFloat = 0
   /// 顶栏搜索按钮触发聚焦：递增给 `LearningSearchField` 驱动 `@FocusState`。
@@ -308,7 +311,7 @@ struct VocabularyLibraryView: View {
     }
   }
 
-  fileprivate nonisolated static func orderedSnapshotIDs(
+  nonisolated static func orderedSnapshotIDs(
     _ snapshots: [VocabularyFilterSnapshot],
     query: String,
     filter: VocabularyFilter,
@@ -623,6 +626,8 @@ struct VocabularyLibraryView: View {
     .onDisappear {
       searchDebounceTask?.cancel()
       searchDebounceTask = nil
+      pendingScrollTask?.cancel()
+      pendingScrollTask = nil
       batchAITask?.cancel()
       batchAITask = nil
       calendarLoadTask?.cancel()

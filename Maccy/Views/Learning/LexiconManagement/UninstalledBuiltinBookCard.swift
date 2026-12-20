@@ -27,7 +27,7 @@ struct UninstalledBuiltinBookCard: View {
 
   var body: some View {
     cardContent
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 
   private var cardContent: some View {
@@ -59,7 +59,7 @@ struct UninstalledBuiltinBookCard: View {
       .aspectRatio(SplitBookTheme.coverAspectRatio, contentMode: .fit)
       .clipped()
 
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: 0) {
         VStack(alignment: .leading, spacing: 2) {
           Text(info.shortBadge)
             .font(LearningFont.metricMedium)
@@ -70,6 +70,8 @@ struct UninstalledBuiltinBookCard: View {
             .foregroundStyle(.tertiary)
             .lineLimit(1)
         }
+
+        Spacer(minLength: 8)
 
         HStack(alignment: .center) {
           Text(String(format: NSLocalizedString("About %@ words", comment: ""), String(describing: info.approximateWordCount.formatted())))
@@ -94,9 +96,9 @@ struct UninstalledBuiltinBookCard: View {
           }
         }
       }
+      .frame(maxWidth: .infinity, minHeight: SplitBookTheme.footerMinHeight, maxHeight: .infinity, alignment: .topLeading)
       .padding(.horizontal, 14)
       .padding(.vertical, 12)
-      .frame(maxWidth: .infinity, alignment: .leading)
       .background {
         // 与已安装书卡一致：Margin 静态表面，避免网格滚动时的实时材质采样。
         ZStack {

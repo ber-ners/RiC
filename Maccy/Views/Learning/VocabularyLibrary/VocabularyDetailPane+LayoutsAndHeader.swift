@@ -121,10 +121,10 @@ extension VocabularyDetailPane {
     switch tab {
     case .words:
       let count = phraseBreakdowns.count
-      return count > 0 ? String(format: "Word-by-Word Explanations (%@)", String(describing: count)) : NSLocalizedString("Word-by-Word Explanation", comment: "")
+      return count > 0 ? String(format: NSLocalizedString("Word-by-Word Explanations (%@)", comment: ""), String(describing: count)) : NSLocalizedString("Word-by-Word Explanation", comment: "")
     case .examples:
       let count = vocabulary.captures.count + lexiconExamples.count
-      return count > 0 ? String(format: "Contextual Examples (%@)", String(describing: count)) : NSLocalizedString("Contextual Example", comment: "")
+      return count > 0 ? String(format: NSLocalizedString("Contextual Examples (%@)", comment: ""), String(describing: count)) : NSLocalizedString("Contextual Example", comment: "")
     case .archive:
       return NSLocalizedString("Word Family & Profile", comment: "")
     }

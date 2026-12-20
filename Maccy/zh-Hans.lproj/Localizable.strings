@@ -1020,6 +1020,9 @@
 "Word Selection Priority" = "选词优先级";
 "Word Selection in Sentence" = "句子选词";
 "Word" = "单词";
+"Similar Words" = "相似词推荐";
+"Stop Audio" = "停止朗读";
+"Undo" = "撤销";
 "Word-by-Word Explanation" = "逐词解释";
 "Word-by-Word Explanations (%@)" = "逐词解释 (%@)";
 "Wordbook %@/%@" = "词书 %@/%@";

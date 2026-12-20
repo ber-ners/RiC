@@ -3535,6 +3535,113 @@ struct LexiContextTests {
     _ = LearningMotion.edgeFadeTransition(edge: .top, reduceMotion: false)
   }
 
+  @Test("跨天跳转与无 Capture 词条的日期归属、筛选匹配保持一致")
+  @MainActor
+  func externalVocabularyNavigationResolvesScopeAndFilters() throws {
+    let schema = Schema(versionedSchema: LearningSchemaV1.self)
+    let container = try ModelContainer(
+      for: schema,
+      configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+    )
+    let context = container.mainContext
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let today = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_760_000_000))
+    let threeDaysAgo = calendar.date(byAdding: .day, value: -3, to: today)!
+
+    // 1. 有 Capture 的历史词条（updatedAt 是今天，但捕获在 3 天前）
+    let capturedOlder = Vocabulary(
+      word: "resilient",
+      displayWord: "resilient",
+      meaning: "有韧性的",
+      createdAt: threeDaysAgo,
+      updatedAt: today,
+      dueAt: today
+    )
+    capturedOlder.matchStatus = MatchStatus.matched.rawValue
+    context.insert(capturedOlder)
+    context.insert(Capture(
+      surfaceForm: "resilient",
+      rawText: "resilient",
+      contextStatus: .wordOnly,
+      captureMode: .manualInput,
+      capturedAt: threeDaysAgo.addingTimeInterval(3600),
+      vocabulary: capturedOlder
+    ))
+
+    // 2. 无 Capture 的历史词条（updatedAt 是今天，但 createdAt 在 3 天前）
+    let uncapturedOlder = Vocabulary(
+      word: "mitigate",
+      displayWord: "mitigate",
+      meaning: "缓解",
+      createdAt: threeDaysAgo.addingTimeInterval(1800),
+      updatedAt: today,
+      dueAt: today
+    )
+    uncapturedOlder.matchStatus = MatchStatus.matched.rawValue
+    context.insert(uncapturedOlder)
+
+    // 3. 无 Capture 的今日词条（应出现在今天的 activityIDs(on:) 中）
+    let uncapturedToday = Vocabulary(
+      word: "candid",
+      displayWord: "candid",
+      meaning: "坦率的",
+      createdAt: today.addingTimeInterval(900),
+      updatedAt: today.addingTimeInterval(900),
+      dueAt: today
+    )
+    context.insert(uncapturedToday)
+    try context.save()
+
+    let repository = VocabularyRepository(
+      context: context,
+      lexiconStore: try LexiconStore(inMemory: true),
+      enabledLexiconDescriptorsProvider: { [] },
+      save: { true }
+    )
+
+    let todayActive = repository.activityIDs(on: today, calendar: calendar)
+    #expect(todayActive[uncapturedToday.id] != nil)
+    #expect(todayActive[uncapturedOlder.id] == nil)
+    #expect(todayActive[capturedOlder.id] == nil)
+
+    let olderActive = repository.activityIDs(on: threeDaysAgo, calendar: calendar)
+    #expect(olderActive[capturedOlder.id] != nil)
+    #expect(olderActive[uncapturedOlder.id] != nil)
+
+    // 跨天跳转应切到 captureDays 对应的日期（而非 updatedAt 所在日）
+    #expect(
+      VocabularyLibraryView.resolveDateScopeForExternalSelection(
+        target: capturedOlder,
+        currentScope: .day(today),
+        repository: repository,
+        calendar: calendar
+      ) == .day(threeDaysAgo)
+    )
+    #expect(
+      VocabularyLibraryView.resolveDateScopeForExternalSelection(
+        target: uncapturedOlder,
+        currentScope: .day(today),
+        repository: repository,
+        calendar: calendar
+      ) == .day(threeDaysAgo)
+    )
+    #expect(
+      VocabularyLibraryView.resolveDateScopeForExternalSelection(
+        target: uncapturedToday,
+        currentScope: .day(today),
+        repository: repository,
+        calendar: calendar
+      ) == .day(today)
+    )
+
+    // 筛选/搜索匹配判定：selectedFilter == .all 时仍需检测 searchText 是否排除目标词
+    #expect(VocabularyLibraryView.matchesExternalSelection(capturedOlder, query: "resil", filter: .all, now: today))
+    #expect(!VocabularyLibraryView.matchesExternalSelection(capturedOlder, query: "zzz", filter: .all, now: today))
+    #expect(!VocabularyLibraryView.matchesExternalSelection(capturedOlder, query: "", filter: .unmatched, now: today))
+    #expect(VocabularyLibraryView.matchesExternalSelection(capturedOlder, query: "", filter: .matched, now: today))
+  }
+
 }
 
 @MainActor

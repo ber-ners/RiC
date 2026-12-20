@@ -1020,6 +1020,9 @@
 "Word Selection Priority" = "Word Selection Priority";
 "Word Selection in Sentence" = "Word Selection in Sentence";
 "Word" = "Word";
+"Similar Words" = "Similar Words";
+"Stop Audio" = "Stop Audio";
+"Undo" = "Undo";
 "Word-by-Word Explanation" = "Word-by-Word Explanation";
 "Word-by-Word Explanations (%@)" = "Word-by-Word Explanations (%@)";
 "Wordbook %@/%@" = "Wordbook %@/%@";

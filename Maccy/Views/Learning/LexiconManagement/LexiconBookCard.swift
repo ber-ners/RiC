@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 struct SplitBookTheme {
   // 书封区域固定宽高比，卡片其余部分随网格列宽自适应排布，不做整卡缩放。
   static let coverAspectRatio: CGFloat = 204.0 / 112.0
+  // 下半部分信息区统一最小高度，确保同一行内无论有无副标题或 ECDICT 更新提示，所有书卡底边完全齐平。
+  static let footerMinHeight: CGFloat = 96
 
   let top: Color
   let bottom: Color
@@ -175,7 +177,11 @@ struct LexiconBookCard: View {
 
   var body: some View {
     cardContent
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .marginHoverTiltLight(
+        maxTiltDegrees: 2.8,
+        cornerRadius: LearningTheme.bookCornerRadius
+      )
   }
 
   private var cardContent: some View {
@@ -282,8 +288,8 @@ struct LexiconBookCard: View {
       .saturation(source.isEnabled || isDailyWordbook ? 1.0 : 0.15)
       .opacity(source.isEnabled || isDailyWordbook ? 1.0 : 0.72)
 
-      // 下半部分：液态磨砂卡片区（标题 + 词数 + 内嵌开关）
-      VStack(alignment: .leading, spacing: 10) {
+      // 下半部分：液态磨砂卡片区（标题 + 词数 + 内嵌开关，统一最小高度与底部对齐）
+      VStack(alignment: .leading, spacing: 0) {
         VStack(alignment: .leading, spacing: 2) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(primaryTitle)
@@ -308,9 +314,12 @@ struct LexiconBookCard: View {
             Button("Update to the ECDICT Lexicon", action: onUpdateBuiltin)
               .buttonStyle(.link)
               .font(.caption)
+              .lineLimit(1)
               .disabled(isBusy)
           }
         }
+
+        Spacer(minLength: 8)
 
         HStack(alignment: .center, spacing: 6) {
           if isDailyWordbook, let onStartWordbook {
@@ -346,9 +355,9 @@ struct LexiconBookCard: View {
           .help("Used for word lookup and definition matching")
         }
       }
+      .frame(maxWidth: .infinity, minHeight: SplitBookTheme.footerMinHeight, maxHeight: .infinity, alignment: .topLeading)
       .padding(.horizontal, 14)
       .padding(.vertical, 12)
-      .frame(maxWidth: .infinity, alignment: .leading)
       .background {
         // 书架是 LazyVGrid：使用 Margin 静态表面，hover 仅叠加极轻嵌套提亮，避免实时材质采样。
         ZStack {
@@ -374,9 +383,9 @@ struct LexiconBookCard: View {
     )
     .shadow(
       color: LearningTheme.cardShadowColor(for: visualStyle, isHovered: isHovered),
-      radius: isHovered ? 8 : 6,
+      radius: 7,
       x: 0,
-      y: isHovered ? 3 : 2
+      y: 2
     )
     .animation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion), value: isHovered)
     .onHover { hovering in

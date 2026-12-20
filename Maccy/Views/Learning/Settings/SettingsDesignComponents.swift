@@ -124,7 +124,7 @@ struct SettingsSectionCard<Trailing: View, Content: View>: View {
     .background(shape.fill(LearningTheme.cardSurfaceFill(for: visualStyle)))
     .overlay(
       shape.strokeBorder(
-        LearningTheme.cardRimColor(for: visualStyle),
+        LearningTheme.cardRimGradient(for: visualStyle),
         lineWidth: LearningTheme.thinBorderWidth
       )
     )
