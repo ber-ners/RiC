@@ -6,6 +6,10 @@ RiC 的所有重要变更都记录于此。格式参考 [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-20
+
+### Changed / 变更
+
 - Review stage & lexicon bookshelf layout alignment (UI-only): align the hairline progress bar and queue/topic summary directly inside the centered `760 pt` flashcard column above the card (keeping the top control bar compact and steady while advancing cards), rebalance vertical optical centering and tighten short unrevealed cards, and unify the bottom metadata footer height (`footerMinHeight = 96 pt`) with bottom-aligned action rows across installed and uninstalled lexicon book cards so every card in a bookshelf row shares the exact same height regardless of subtitles or ECDICT update links.
   复习舞台与词库书架版面统一（仅界面）：将细线进度条与队列/主题摘要移入居中的 `760 pt` 复习列紧贴卡片上方，与卡片及操作栏左右严格对齐且切卡时不抖动，优化纵向视觉重心并收紧短词正面留白；统一已安装与未安装词库书卡下半部分信息区最小高度（`96 pt`）与底栏操作区底部对齐，消除因副标题或「更新为 ECDICT 词库」入口差异导致的同排卡片高度参差问题。
 - Visual, localization & flashcard layout polish (UI-only): keep `NSVisualEffectView` at full opacity (`1.0`) whenever visible so translucent glass always blurs cleanly instead of bleeding sharp desktop text through; size the review/wordbook flashcard to its measured content height (enabling vertical scrolling only when exceeding the stage cap) so front faces no longer leave large empty voids; fix missing `NSLocalizedString` wrappers for `phrases ready for word extraction`, `Contextual Examples`, `Word-by-Word Explanations`, and `Undo`; clarify speaking-stop labels (`Stop Audio` / `停止朗读`); align part-of-speech pills centrally on single-line words; soften `Originally due` until revealed; unify source badges and fallback actions to neutral/theme accents instead of hardcoded blue/teal; add a `Similar Words` header above fuzzy lexicon candidates; downgrade the detail `Edit` button and unrevealed `Mastered` button for clearer hierarchy; use the calm `.popover` stroke on the sidebar quick-add field; and tuck the low-count guide hint directly beneath short lists.
