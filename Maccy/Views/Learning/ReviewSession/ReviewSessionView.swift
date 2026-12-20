@@ -55,8 +55,8 @@ struct ReviewSessionView: View {
   var scheduler: FSRSScheduler {
     FSRSScheduler(parameters: FSRSParameters(intensity: reviewIntensity))
   }
-  let cardMaxWidth: CGFloat = 700
-  let bottomBarHeight: CGFloat = 96
+  let cardMaxWidth: CGFloat = 760
+  let bottomBarHeight: CGFloat = 88
 
   init(
     scope: ReviewQueueScope = .dailyCapture,
@@ -175,12 +175,7 @@ struct ReviewSessionView: View {
         ProgressView(queueLoadingLabel)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if let item = currentItem {
-        // 以稳定的卡片身份 + 明确的过渡容器驱动切卡，避免内容闪烁或旧卡片残留。
-        ZStack {
-          reviewStage(for: item)
-            .id(currentCardIdentity ?? "\(item.id)#\(currentIndex)")
-            .transition(ReviewCardTransition(semantic: lastExitSemantic, reduceMotion: reduceMotion))
-        }
+        reviewWorkspace(for: item)
       } else {
         completionStage
           .id("review-completion")
@@ -249,118 +244,117 @@ struct ReviewSessionView: View {
     }
   }
 
-  // MARK: - Top Control Bar & Hairline Progress
+  // MARK: - Top Control Bar & Stage Progress Header
 
   func topControlBar(activeBook: LexiconSource?) -> some View {
-    VStack(spacing: 8) {
+    HStack(alignment: .center, spacing: 12) {
       if scope == .wordbook, let book = activeBook {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-          Label(NSLocalizedString("Daily Wordbook", comment: ""), systemImage: "book.closed.fill")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
-          Text(book.name)
-            .font(.headline)
-            .lineLimit(1)
-            .truncationMode(.tail)
-          Spacer(minLength: 0)
-        }
-      }
-      HStack(spacing: 10) {
-        if scope == .dailyCapture {
-          Text(progressLabel)
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-            .lineLimit(1)
-            .truncationMode(.tail)
-        } else if scope == .wordbook && activeBook != nil {
-          Text(wordbookCompactProgressLabel)
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-            .lineLimit(1)
-            .truncationMode(.tail)
-        }
-
-        Spacer(minLength: 8)
-
-        Button {
-          undoLastReview()
-        } label: {
-          HStack(spacing: 4) {
-            Image(systemName: "arrow.uturn.backward")
-              .font(.caption)
-            Text(NSLocalizedString("Undo", comment: ""))
-            KeycapBadge("⌘Z")
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Label(NSLocalizedString("Daily Wordbook", comment: ""), systemImage: "book.closed.fill")
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(LearningTheme.primaryAccent(for: visualStyle))
+            Text(book.name)
+              .font(.headline)
+              .lineLimit(1)
+              .truncationMode(.tail)
           }
-          .padding(.horizontal, 2)
-          .padding(.vertical, 1)
-          .fixedSize(horizontal: true, vertical: false)
+          if !wordbookCompactProgressLabel.isEmpty {
+            Text(wordbookCompactProgressLabel)
+              .font(.caption.monospacedDigit())
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+              .lineLimit(1)
+              .truncationMode(.tail)
+          }
+        }
+      } else if scope == .dailyCapture {
+        Text(progressLabel)
+          .font(.caption.monospacedDigit())
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          .lineLimit(1)
+          .truncationMode(.tail)
+      }
+
+      Spacer(minLength: 8)
+
+      Button {
+        undoLastReview()
+      } label: {
+        HStack(spacing: 4) {
+          Image(systemName: "arrow.uturn.backward")
+            .font(.caption)
+          Text(NSLocalizedString("Undo", comment: ""))
+          KeycapBadge("⌘Z")
+        }
+        .padding(.horizontal, 2)
+        .padding(.vertical, 1)
+        .fixedSize(horizontal: true, vertical: false)
+      }
+      .buttonStyle(LearningGlassPillButtonStyle())
+      .keyboardShortcut(areReviewShortcutsEnabled ? KeyboardShortcut("z", modifiers: .command) : nil)
+      .disabled(undoStack.isEmpty)
+      .help(NSLocalizedString("Undo Last Rating", comment: ""))
+      .accessibilityLabel(NSLocalizedString("Undo Last Rating", comment: ""))
+      .opacity(undoStack.isEmpty ? 0.45 : 1)
+
+      if scope == .wordbook, activeBook != nil {
+        Button {
+          customLimitText = "\(dailyWordbookWordLimit)"
+          showWordbookSettings = true
+        } label: {
+          Label(NSLocalizedString("Wordbook Settings", comment: ""), systemImage: "gearshape")
+            .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(LearningGlassPillButtonStyle())
-        .keyboardShortcut(areReviewShortcutsEnabled ? KeyboardShortcut("z", modifiers: .command) : nil)
-        .disabled(undoStack.isEmpty)
-        .help(NSLocalizedString("Undo Last Rating", comment: ""))
-        .accessibilityLabel(NSLocalizedString("Undo Last Rating", comment: ""))
-        .opacity(undoStack.isEmpty ? 0.45 : 1)
+        .popover(isPresented: $showWordbookSettings, arrowEdge: .bottom) {
+          wordbookSettingsPanel
+        }
+      }
 
-        if scope == .wordbook, activeBook != nil {
+      if scope == .dailyCapture {
+        HStack(spacing: 8) {
+          HStack(spacing: 6) {
+            Text(NSLocalizedString("Auto-Speak", comment: ""))
+              .font(.caption.weight(.medium))
+              .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+            Toggle(NSLocalizedString("Auto-Speak", comment: ""), isOn: $autoSpeakOnCard)
+              .labelsHidden()
+              .toggleStyle(.switch)
+              .controlSize(.mini)
+          }
+          .padding(.horizontal, 10)
+          .padding(.vertical, 4)
+          .background(
+            Capsule()
+              .fill(LearningTheme.controlSurfaceFill(for: visualStyle))
+          )
+          .overlay(
+            Capsule()
+              .strokeBorder(
+                LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07),
+                lineWidth: LearningTheme.thinBorderWidth
+              )
+          )
+          .fixedSize(horizontal: true, vertical: false)
+
           Button {
-            customLimitText = "\(dailyWordbookWordLimit)"
-            showWordbookSettings = true
+            loadQueue()
           } label: {
-            Label(NSLocalizedString("Wordbook Settings", comment: ""), systemImage: "gearshape")
+            Label(NSLocalizedString("Refresh Queue", comment: ""), systemImage: "arrow.clockwise")
               .fixedSize(horizontal: true, vertical: false)
           }
           .buttonStyle(LearningGlassPillButtonStyle())
-          .popover(isPresented: $showWordbookSettings, arrowEdge: .bottom) {
-            wordbookSettingsPanel
-          }
-        }
-
-        if scope == .dailyCapture {
-          HStack(spacing: 8) {
-            HStack(spacing: 6) {
-              Text(NSLocalizedString("Auto-Speak", comment: ""))
-                .font(.caption.weight(.medium))
-                .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-              Toggle(NSLocalizedString("Auto-Speak", comment: ""), isOn: $autoSpeakOnCard)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(
-              Capsule()
-                .fill(LearningTheme.controlSurfaceFill(for: visualStyle))
-            )
-            .overlay(
-              Capsule()
-                .strokeBorder(
-                  LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.07),
-                  lineWidth: LearningTheme.thinBorderWidth
-                )
-            )
-            .fixedSize(horizontal: true, vertical: false)
-
-            Button {
-              loadQueue()
-            } label: {
-              Label(NSLocalizedString("Refresh Queue", comment: ""), systemImage: "arrow.clockwise")
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .buttonStyle(LearningGlassPillButtonStyle())
-          }
         }
       }
+    }
+    .padding(.horizontal, 24)
+    .padding(.top, 16)
+    .padding(.bottom, 10)
+  }
 
-      // 细线进度条：与下方主卡片同宽居中对齐，不再横穿整个窗口。
-      HairlineProgressBar(
-        progress: progressFraction,
-        tint: LearningTheme.primaryAccent(for: visualStyle),
-        height: 2
-      )
-      .frame(maxWidth: cardMaxWidth)
-
+  /// 居中舞台顶部信息与进度条：与下方主卡片严格同宽对齐，切卡时不随卡片退场。
+  private var stageProgressHeader: some View {
+    VStack(alignment: .leading, spacing: 8) {
       if scope == .dailyCapture && queueLoadTask == nil {
         dailyReviewSummary
       }
@@ -376,16 +370,19 @@ struct ReviewSessionView: View {
               String(describing: topicSummary)
             )
           )
-            .font(.caption)
-            .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
-            .lineLimit(1)
+          .font(.caption)
+          .foregroundStyle(LearningTheme.secondaryText(for: visualStyle))
+          .lineLimit(1)
           Spacer(minLength: 0)
         }
       }
+
+      HairlineProgressBar(
+        progress: progressFraction,
+        tint: LearningTheme.primaryAccent(for: visualStyle),
+        height: 2.5
+      )
     }
-    .padding(.horizontal, 24)
-    .padding(.top, 18)
-    .padding(.bottom, 10)
   }
 
   private var wordbookSettingsPanel: some View {
@@ -517,41 +514,57 @@ struct ReviewSessionView: View {
 
   // MARK: - Focused Flashcard Stage
 
-  func reviewStage(for item: ReviewQueueItem) -> some View {
+  func reviewWorkspace(for item: ReviewQueueItem) -> some View {
     let sentenceText = item.sentenceText
     let hasSentence = !(sentenceText?.isEmpty ?? true)
     let previews = scheduler.previewAllRatings(for: item.cardState)
+    let activeBottomBarHeight: CGFloat = isRevealed ? bottomBarHeight : 58
 
     return GeometryReader { proxy in
       let stagePaddingV: CGFloat = 14
+      let stageHeaderReserve: CGFloat = 34
+      let stageHeaderSpacing: CGFloat = 12
       let cardBottomSpacing: CGFloat = 18
       let cardInnerPadding: CGFloat = 24
-      let maxCardHeight = max(220, proxy.size.height - bottomBarHeight - cardBottomSpacing - stagePaddingV * 2)
+      let maxCardHeight = max(
+        220,
+        proxy.size.height - stageHeaderReserve - stageHeaderSpacing - bottomBarHeight - cardBottomSpacing - stagePaddingV * 2
+      )
       let maxInnerHeight = max(140, maxCardHeight - cardInnerPadding * 2)
 
       VStack(spacing: 0) {
+        // 上下 1:2 黄金重心留白，避免卡片被顶栏压低导致上方大片空洞。
         Spacer(minLength: stagePaddingV)
 
-        VStack(spacing: cardBottomSpacing) {
-          flashcardSurface(
-            for: item,
-            sentenceText: sentenceText,
-            hasSentence: hasSentence,
-            innerPadding: cardInnerPadding,
-            maxInnerHeight: maxInnerHeight
-          )
-          .frame(maxWidth: cardMaxWidth)
+        VStack(spacing: stageHeaderSpacing) {
+          stageProgressHeader
 
-          bottomActionBar(
-            for: item,
-            previews: previews
-          )
-          .frame(maxWidth: cardMaxWidth)
-          .frame(height: bottomBarHeight, alignment: .top)
+          // 以稳定的卡片身份 + 明确的过渡容器驱动切卡，进度条原地平滑推进不抖动。
+          ZStack {
+            VStack(spacing: cardBottomSpacing) {
+              flashcardSurface(
+                for: item,
+                sentenceText: sentenceText,
+                hasSentence: hasSentence,
+                innerPadding: cardInnerPadding,
+                maxInnerHeight: maxInnerHeight
+              )
+
+              bottomActionBar(
+                for: item,
+                previews: previews
+              )
+              .frame(height: activeBottomBarHeight, alignment: .top)
+            }
+            .id(currentCardIdentity ?? "\(item.id)#\(currentIndex)")
+            .transition(ReviewCardTransition(semantic: lastExitSemantic, reduceMotion: reduceMotion))
+          }
         }
+        .frame(maxWidth: cardMaxWidth)
         .padding(.horizontal, 24)
 
         Spacer(minLength: stagePaddingV)
+        Spacer(minLength: 0)
       }
       .frame(width: proxy.size.width, height: proxy.size.height)
     }
@@ -559,8 +572,9 @@ struct ReviewSessionView: View {
       syncNoteDraft(for: item)
       autoSpeakWordIfEnabled(for: item)
     }
-    // 卡片身份变化时驱动自动朗读。
+    // 卡片身份变化时同步笔记草稿并驱动自动朗读。
     .onChange(of: item.id) { _, _ in
+      syncNoteDraft(for: item)
       autoSpeakWordIfEnabled(for: item)
     }
   }
@@ -588,7 +602,7 @@ struct ReviewSessionView: View {
         }
       )
     let needsScroll = measuredCardContentHeight > maxInnerHeight + 1
-    let minBodyHeight = min(isRevealed ? 196 : 148, maxInnerHeight)
+    let minBodyHeight = min(isRevealed ? 184 : (hasSentence ? 124 : 96), maxInnerHeight)
     return Group {
       if needsScroll {
         ScrollView(.vertical) {
