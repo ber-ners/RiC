@@ -6,6 +6,50 @@ import SwiftUI
 import Translation
 #endif
 
+/// 点击时保持指针下的行不动，键盘只滚到可见范围，跨页面跳转居中。
+@MainActor
+@Observable
+final class VocabularyListNavigation {
+  enum Scroll: Equatable {
+    case reveal(UUID)
+    case center(UUID)
+
+    var id: UUID {
+      switch self {
+      case .reveal(let id), .center(let id): id
+      }
+    }
+  }
+
+  private(set) var pending: Scroll?
+  @ObservationIgnored private var localSelection: UUID?
+
+  func selectRow(_ id: UUID, usingKeyboard: Bool) {
+    localSelection = id
+    pending = usingKeyboard ? .reveal(id) : nil
+  }
+
+  /// 同一个绑定也接收复习页、关联词和新增词条的定位请求。
+  func requiresExternalSync(_ id: UUID?) -> Bool {
+    defer { localSelection = nil }
+    return id == nil || localSelection != id
+  }
+
+  func center(_ id: UUID?) {
+    localSelection = nil
+    pending = id.map(Scroll.center)
+  }
+
+  func ready(in indices: [UUID: Int]) -> Scroll? {
+    guard let pending, indices[pending.id] != nil else { return nil }
+    return pending
+  }
+
+  func complete(_ request: Scroll) {
+    if pending == request { pending = nil }
+  }
+}
+
 enum VocabularyFilter: String, CaseIterable, Identifiable {
   case all = "all"
   case unmatched = "unmatched"

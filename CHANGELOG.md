@@ -6,6 +6,11 @@ RiC 的所有重要变更都记录于此。格式参考 [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed / 变更
+
+- Vocabulary Library keeps the list in place on click. Arrow keys scroll just enough to show the selected row, and review links still center it. Saved definitions and examples appear immediately while supplementary lookups wait for a brief pause.
+  词汇库点击切词时保持列表位置，方向键仅在需要时滚动，复习页跳转仍会居中定位。已有释义和原句直接显示，停留片刻后再查词典和搭配。
+
 ## [0.3.1] - 2026-12-20
 
 ### Changed / 变更

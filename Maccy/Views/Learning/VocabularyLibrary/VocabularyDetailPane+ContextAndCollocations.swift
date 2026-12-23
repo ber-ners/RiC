@@ -12,7 +12,9 @@ extension VocabularyDetailPane {
   var contextSentencesSection: some View {
     let accent = LearningTheme.sectionAccent(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
-    let primaryText = LearningTheme.primaryText(for: visualStyle)
+
+    let captures = sortedCaptures
+    let examples = lexiconExamples
 
     return VStack(alignment: .leading, spacing: 12) {
       HStack {
@@ -37,15 +39,14 @@ extension VocabularyDetailPane {
         }
       }
 
-      if sortedCaptures.isEmpty {
+      if captures.isEmpty {
         Text("No original sentence captured")
           .font(.caption)
           .foregroundStyle(secondaryText.opacity(0.75))
           .padding(.vertical, 2)
       } else {
-        VStack(alignment: .leading, spacing: 0) {
-          ForEach(Array(sortedCaptures.indices), id: \.self) { index in
-            let capture = sortedCaptures[index]
+        LazyVStack(alignment: .leading, spacing: 0) {
+          ForEach(captures, id: \.id) { capture in
             let isHighlightedDayCapture = highlightedDay.map { calendar.isDate(capture.capturedAt, inSameDayAs: $0) } ?? false
             CaptureSentenceCardRow(
               vocabulary: vocabulary,
@@ -65,7 +66,7 @@ extension VocabularyDetailPane {
               }
             )
 
-            if index < sortedCaptures.count - 1 {
+            if capture.id != captures.last?.id {
               Rectangle()
                 .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.055))
                 .frame(height: LearningTheme.thinBorderWidth)
@@ -110,15 +111,15 @@ extension VocabularyDetailPane {
       }
 
       // 词库附带例句（轻量化内嵌展示）
-      if !lexiconExamples.isEmpty {
+      if !examples.isEmpty {
         VStack(alignment: .leading, spacing: 8) {
           Text("Lexicon Example")
             .font(.caption2.weight(.semibold))
             .foregroundStyle(secondaryText.opacity(0.75))
             .padding(.top, 4)
 
-          ForEach(Array(lexiconExamples.indices), id: \.self) { index in
-            let item = lexiconExamples[index]
+          ForEach(Array(examples.indices), id: \.self) { index in
+            let item = examples[index]
             let alreadyAdded = addedExampleSentences.contains(item.sentence.lowercased())
               || vocabulary.captures.contains { $0.contextSentence?.caseInsensitiveCompare(item.sentence) == .orderedSame }
             let normalToken = "lexicon-ex:\(item.sentence.hashValue):normal"
@@ -183,7 +184,7 @@ extension VocabularyDetailPane {
             }
             .marginInsetSurface(cornerRadius: LearningTheme.itemCornerRadius, padding: 10)
 
-            if index < lexiconExamples.count - 1 {
+            if index < examples.count - 1 {
               Rectangle()
                 .fill(LearningTheme.nestedOverlay(for: visualStyle, alpha: 0.05))
                 .frame(height: LearningTheme.thinBorderWidth)

@@ -6,6 +6,9 @@ RiC 是一款本地优先的 macOS 菜单栏应用。本文逐项说明它读取
 
 ## Data inventory / 数据清单
 
+> Word switching uses an in-memory index and delays supplementary lookups during rapid navigation. The existing AI and translation settings still apply. No selection history is stored.
+> 词汇库切词使用内存索引，快速切换期间延后补充查询。AI 和翻译仍遵循原有设置，不保存选词历史。
+
 | Data / 数据 | Source / 来源 | Storage / 存储位置 | Leaves device? / 是否外发 |
 | --- | --- | --- | --- |
 | Selected text and surrounding sentence / 选中的文本与所在原句 | macOS Accessibility (read-only) / 辅助功能（只读） | `Learning.sqlite` | Only if AI enrichment is triggered or enabled / 仅在触发或开启 AI 释义时 |

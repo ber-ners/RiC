@@ -85,17 +85,11 @@ extension VocabularyLibraryView {
     ).isEmpty
   }
 
-  func syncDateScopeForExternalSelectionIfNeeded(vocabId: UUID?, all: [Vocabulary]) {
-    guard let vocabId else {
-      pendingScrollToVocabularyId = nil
-      pendingScrollTask?.cancel()
-      pendingScrollTask = nil
-      return
-    }
-    // 跨天词条不在当前 cachedVocabularies 内时，按 ID 精确回查。
-    guard let target = all.first(where: { $0.id == vocabId })
+  func syncDateScopeForExternalSelectionIfNeeded(vocabId: UUID?) {
+    guard let vocabId,
+          let target = cachedVocabularyByID[vocabId]
             ?? repository.vocabularyRepository.fetchVocabularies(ids: [vocabId]).first else {
-      pendingScrollToVocabularyId = nil
+      navigation.center(nil)
       return
     }
 
@@ -121,7 +115,7 @@ extension VocabularyLibraryView {
       didResetFilters = true
     }
 
-    pendingScrollToVocabularyId = vocabId
+    navigation.center(vocabId)
 
     // 若切换了 dateScope 或清空了筛选/搜索，立即同步刷新，避免滚动等待防抖或下一轮状态传播。
     if dateScope != previousScope {

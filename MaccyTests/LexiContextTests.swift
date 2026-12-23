@@ -3535,6 +3535,56 @@ struct LexiContextTests {
     _ = LearningMotion.edgeFadeTransition(edge: .top, reduceMotion: false)
   }
 
+  @Test("词汇库点击不滚动，方向键只保证可见，外部跳转等待列表加载后居中")
+  @MainActor
+  func vocabularyScrollFollowsSelectionSource() {
+    let navigation = VocabularyListNavigation()
+    let a = UUID(), b = UUID()
+    let indices = [a: 0, b: 1]
+    navigation.selectRow(a, usingKeyboard: false)
+    #expect(!navigation.requiresExternalSync(a))
+    #expect(navigation.ready(in: indices) == nil)
+
+    navigation.selectRow(b, usingKeyboard: true)
+    #expect(!navigation.requiresExternalSync(b))
+    #expect(navigation.ready(in: indices) == .reveal(b))
+
+    #expect(navigation.requiresExternalSync(a))
+    navigation.center(a)
+    #expect(navigation.ready(in: [b: 0]) == nil)
+    #expect(navigation.ready(in: indices) == .center(a))
+    navigation.complete(.center(a))
+    #expect(navigation.ready(in: indices) == nil)
+  }
+
+  @Test("快速切词只响应最后一次定位，点击能取消旧请求")
+  @MainActor
+  func rapidVocabularySelectionDiscardsOldScroll() {
+    let navigation = VocabularyListNavigation()
+    let a = UUID(), b = UUID()
+    let indices = [a: 0, b: 1]
+    navigation.center(a)
+    navigation.selectRow(b, usingKeyboard: true)
+    navigation.complete(.center(a))
+    #expect(navigation.ready(in: indices) == .reveal(b))
+    navigation.selectRow(a, usingKeyboard: false)
+    #expect(navigation.ready(in: indices) == nil)
+    #expect(navigation.requiresExternalSync(b))
+    #expect(navigation.requiresExternalSync(a))
+  }
+
+  @Test("词汇库详情不复用上一词的例句、词典结果和搭配")
+  @MainActor
+  func vocabularyReferencesAreScopedToSelection() {
+    let id = UUID()
+    let loaded = VocabularyReferences(
+      vocabularyID: id, examples: [("Sample", "Example")],
+      dictionaryLines: ["a solution"], collocations: ["problem solving"]
+    )
+    #expect(loaded.matching(id)?.examples.first?.sentence == "Example")
+    #expect(loaded.matching(UUID()) == nil)
+  }
+
   @Test("跨天跳转与无 Capture 词条的日期归属、筛选匹配保持一致")
   @MainActor
   func externalVocabularyNavigationResolvesScopeAndFilters() throws {
