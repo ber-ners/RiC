@@ -10,7 +10,6 @@ import Translation
 struct VocabularyDerivedCache {
   var deduplicatedTags: [String] = []
   var sortedCaptures: [Capture] = []
-  var lexiconExamples: [(sourceName: String, sentence: String)] = []
   var uniqueSurfaceForms: [String] = []
   var sourceAppBreakdown: [(name: String, count: Int)] = []
 }
@@ -26,8 +25,6 @@ struct VocabularyDerivedInputs: Equatable {
   let lastCaptureID: UUID?
   let lastCapturedAt: Date?
   let highlightedDay: Date?
-  let referenceCount: Int
-  let lastReferenceID: String?
 }
 
 /// 详情页派生缓存容器：随视图生命周期存活，避免在 View.init 中重复计算，
@@ -45,6 +42,20 @@ final class VocabularyDerivedCacheStore {
     cache = built
     return built
   }
+}
+
+/// 一次发布完整的补充资料。首帧只读当前词，避免上一词的候选和搭配参与排版。
+struct VocabularyReferences {
+  let vocabularyID: UUID
+  var candidates: [(entry: LexiconEntry, sourceName: String)] = []
+  var breakdowns: [PhraseWordBreakdownItem] = []
+  var related: [RelatedWordItem] = []
+  var examples: [(sourceName: String, sentence: String)] = []
+  var dictionaryLines: [String] = []
+  var collocations: [String] = []
+  var tokens: [String] = []
+
+  func matching(_ id: UUID) -> Self? { vocabularyID == id ? self : nil }
 }
 
 struct VocabularyDetailPane: View {
@@ -84,20 +95,18 @@ struct VocabularyDetailPane: View {
   @State var syncedVocabularyId: UUID?
   @State var saveDebounceTask: Task<Void, Never>?
   @State var referenceLoadTask: Task<Void, Never>?
-  @State var referenceLoadTargetVocabId: UUID?
   @State var aiEnrichTask: Task<Void, Never>?
   @State var copiedFeedback: Bool = false
 
   // 自动匹配候选（未匹配词条 Top 3）、短语内联拆解、词库例句、关联词对照、系统词典详释
-  @State var matchCandidates: [(entry: LexiconEntry, sourceName: String)] = []
-  @State var phraseBreakdowns: [PhraseWordBreakdownItem] = []
-  @State var isLoadingCandidates: Bool = false
-  @State var lexiconReferences: [LexiconReferenceItem] = []
-  @State var relatedWords: [RelatedWordItem] = []
-  @State var systemDictionaryText: String? = nil
-  @State var cachedDictLines: [String] = []
-  @State var cachedCollocations: [String] = []
-  @State var cachedExtractableWords: [String] = []
+  @State var loadedReferences: VocabularyReferences?
+  @State var loadingCandidatesID: UUID?
+  var references: VocabularyReferences? { loadedReferences?.matching(vocabulary.id) }
+  var matchCandidates: [(entry: LexiconEntry, sourceName: String)] { references?.candidates ?? [] }
+  var phraseBreakdowns: [PhraseWordBreakdownItem] { references?.breakdowns ?? [] }
+  var relatedWords: [RelatedWordItem] { references?.related ?? [] }
+  var lexiconExamples: [(sourceName: String, sentence: String)] { references?.examples ?? [] }
+  var extractableWords: [String] { references?.tokens ?? [] }
   @State var isSystemDictionaryExpanded: Bool = false
   @State var addedExampleSentences: Set<String> = []
 
@@ -115,11 +124,6 @@ struct VocabularyDetailPane: View {
 
   // 派生值缓存（排序/去重结果），以引用类型跨 body 复用，避免重算与额外状态写入。
   @State private var derivedCacheStore = VocabularyDerivedCacheStore()
-  // 轻量内容过渡：切词时仅对正文做极短淡入，绝不保留两套重型详情子树。
-  // 用 revealedVocabId 在 body 中同步判定“是否处于新词首帧”，避免先闪一帧旧透明度再淡出。
-  @State var revealedVocabId: UUID?
-  @State var contentRevealOpacity: Double = 1
-  @State private var contentRevealTask: Task<Void, Never>?
 
   init(
     vocabulary: Vocabulary,
@@ -137,7 +141,6 @@ struct VocabularyDetailPane: View {
     self.onRequestManualBind = onRequestManualBind
     self.onRequestExtractWords = onRequestExtractWords
     self.onDelete = onDelete
-    _revealedVocabId = State(initialValue: vocabulary.id)
   }
 
   // 预编译正则表达式（避免在 body 或后台解析循环中反复编译）
@@ -165,10 +168,6 @@ struct VocabularyDetailPane: View {
     wordCount >= 2
   }
 
-  var extractableWords: [String] {
-    cachedExtractableWords
-  }
-
   func existingVocabId(for item: PhraseWordBreakdownItem) -> UUID? {
     collectedVocabByNormalizedWord[item.displayWord.lowercased()]
       ?? collectedVocabByNormalizedWord[item.surfaceWord.lowercased()]
@@ -187,9 +186,7 @@ struct VocabularyDetailPane: View {
       captureCount: captures.count,
       lastCaptureID: captures.last?.id,
       lastCapturedAt: captures.last?.capturedAt,
-      highlightedDay: highlightedDay,
-      referenceCount: lexiconReferences.count,
-      lastReferenceID: lexiconReferences.last?.id
+      highlightedDay: highlightedDay
     )
   }
 
@@ -199,16 +196,14 @@ struct VocabularyDetailPane: View {
     return derivedCacheStore.cache(for: inputs) {
       Self.makeDerivedCache(
         vocabulary: vocabulary,
-        highlightedDay: highlightedDay,
-        lexiconReferences: lexiconReferences
+        highlightedDay: highlightedDay
       )
     }
   }
 
   private static func makeDerivedCache(
     vocabulary: Vocabulary,
-    highlightedDay: Date?,
-    lexiconReferences: [LexiconReferenceItem]
+    highlightedDay: Date?
   ) -> VocabularyDerivedCache {
     let calendar = Calendar.current
     var cache = VocabularyDerivedCache()
@@ -241,18 +236,6 @@ struct VocabularyDetailPane: View {
       return lhs.capturedAt > rhs.capturedAt
     }
 
-    // 词库例句去重
-    var seenExamples = Set<String>()
-    var examples: [(String, String)] = []
-    for ref in lexiconReferences {
-      guard let ex = ref.entry.example?.trimmingCharacters(in: .whitespacesAndNewlines), !ex.isEmpty else { continue }
-      let key = ex.lowercased()
-      if seenExamples.insert(key).inserted {
-        examples.append((ref.sourceName, ex))
-      }
-    }
-    cache.lexiconExamples = examples
-
     // 唯一词形
     var seenForms = Set<String>()
     var forms: [String] = []
@@ -279,7 +262,6 @@ struct VocabularyDetailPane: View {
 
   var deduplicatedTags: [String] { resolvedDerivedCache.deduplicatedTags }
   var sortedCaptures: [Capture] { resolvedDerivedCache.sortedCaptures }
-  var lexiconExamples: [(sourceName: String, sentence: String)] { resolvedDerivedCache.lexiconExamples }
   var uniqueSurfaceForms: [String] { resolvedDerivedCache.uniqueSurfaceForms }
   var sourceAppBreakdown: [(name: String, count: Int)] { resolvedDerivedCache.sourceAppBreakdown }
 
@@ -300,14 +282,9 @@ struct VocabularyDetailPane: View {
   }
 
   var body: some View {
-    let collocations = cachedCollocations
-    let dictLines = cachedDictLines
-    let isRevealPending = revealedVocabId != vocabulary.id
-
     ScrollView {
-      // 外层结构保持稳定：切词时原地更新同一棵详情树，不销毁/重建，也不保留双树交叉淡入。
-      detailReadingLayout(collocations: collocations, dictLines: dictLines)
-        .opacity(isRevealPending ? 0 : contentRevealOpacity)
+      // 核心内容直接替换，连续选词时无需等待下一帧淡入。
+      detailReadingLayout(collocations: references?.collocations ?? [], dictLines: references?.dictionaryLines ?? [])
         .frame(maxWidth: .infinity, alignment: .center)
     }
     .scrollIndicators(.never)
@@ -348,8 +325,6 @@ struct VocabularyDetailPane: View {
     }
     .onAppear {
       syncedVocabularyId = vocabulary.id
-      revealedVocabId = vocabulary.id
-      contentRevealOpacity = 1
       syncDraftsFromVocabulary()
       loadWordReferencesAndCandidates()
     }
@@ -359,8 +334,6 @@ struct VocabularyDetailPane: View {
       referenceLoadTask = nil
       aiEnrichTask?.cancel()
       aiEnrichTask = nil
-      contentRevealTask?.cancel()
-      contentRevealTask = nil
       isEditingMeaning = false
       isEditingNote = false
       showAddSentenceField = false
@@ -375,7 +348,6 @@ struct VocabularyDetailPane: View {
       addedExampleSentences.removeAll(keepingCapacity: true)
       syncedVocabularyId = vocabulary.id
       syncDraftsFromVocabulary()
-      revealContentAfterVocabularyChange()
       loadWordReferencesAndCandidates()
     }
     .onChange(of: vocabulary.matchStatus) { _, _ in
@@ -404,36 +376,7 @@ struct VocabularyDetailPane: View {
       referenceLoadTask = nil
       aiEnrichTask?.cancel()
       aiEnrichTask = nil
-      contentRevealTask?.cancel()
-      contentRevealTask = nil
       flushDraftsImmediately()
-    }
-  }
-
-  /// 切词时仅对正文做一次短促淡入：新词首帧由 revealedVocabId 判定为透明（无旧/新双树同存），
-  /// 下一微步再恢复不透明度，避免同帧销毁重建整棵详情树。
-  private func revealContentAfterVocabularyChange() {
-    contentRevealTask?.cancel()
-    contentRevealTask = nil
-    let targetVocabId = vocabulary.id
-    guard !reduceMotion else {
-      revealedVocabId = targetVocabId
-      contentRevealOpacity = 1
-      return
-    }
-    var transaction = Transaction()
-    transaction.animation = nil
-    withTransaction(transaction) {
-      contentRevealOpacity = 0
-    }
-    contentRevealTask = Task { @MainActor in
-      await Task.yield()
-      guard !Task.isCancelled, syncedVocabularyId == targetVocabId else { return }
-      withAnimation(LearningMotion.resolve(LearningMotion.hover, reduceMotion: reduceMotion)) {
-        revealedVocabId = targetVocabId
-        contentRevealOpacity = 1
-      }
-      contentRevealTask = nil
     }
   }
 

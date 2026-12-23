@@ -62,7 +62,6 @@ extension VocabularyDetailPane {
         }
       }
       .transition(.opacity)
-      .animation(LearningMotion.resolve(LearningMotion.disclosure, reduceMotion: reduceMotion), value: activeTab)
     }
     .frame(maxWidth: 760, alignment: .leading)
     .padding(.horizontal, 32)

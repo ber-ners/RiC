@@ -12,7 +12,6 @@ struct VocabularyRowView: View {
   let vocabulary: Vocabulary
   let trailingMeta: String
   let isSelected: Bool
-  let selectionNamespace: Namespace.ID
   var canEnrichWithAI: Bool = false
   var onSelect: (() -> Void)? = nil
   var onEnrich: (() async -> Void)? = nil
@@ -130,17 +129,13 @@ struct VocabularyRowView: View {
           .opacity(isHovered && !isSelected ? 1 : 0)
           .animation(hoverAnimation, value: isHovered)
 
-        if isSelected {
-          rowShape
-            .fill(selectedFill)
-            .overlay {
-              rowShape.strokeBorder(
-                selectedBorder,
-                lineWidth: LearningTheme.thinBorderWidth
-              )
-            }
-            .matchedGeometryEffect(id: "VocabularyRowSelectionPill", in: selectionNamespace)
-        }
+        rowShape
+          .fill(selectedFill)
+          .overlay {
+            rowShape.strokeBorder(selectedBorder, lineWidth: LearningTheme.thinBorderWidth)
+          }
+          .opacity(isSelected ? 1 : 0)
+          .animation(hoverAnimation, value: isSelected)
       }
     }
     .contentShape(rowShape)

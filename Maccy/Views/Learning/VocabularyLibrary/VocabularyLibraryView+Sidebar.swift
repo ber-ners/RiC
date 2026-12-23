@@ -112,130 +112,63 @@ extension VocabularyLibraryView {
           scopedSnapshot: scopedSnapshot,
           activeDays: activeDays
         )
-      } else if dateScope.isAll && sortOption == .recent {
-        let groups = cachedDayGroups
-        let groupItemIDs = groups.flatMap { $0.items.map(\.id) }
-        GeometryReader { proxy in
-          ScrollViewReader { scrollProxy in
-            ScrollView {
-              VStack(alignment: .leading, spacing: 0) {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                  ForEach(groups) { group in
-                    HStack {
-                      Text(group.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(secondaryText)
-                      Spacer()
-                      Text(String(format: "%@ words", String(describing: group.items.count)))
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(secondaryText.opacity(0.75))
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .padding(.bottom, 2)
-
-                    ForEach(group.items, id: \.id) { vocab in
-                      vocabularyListRow(vocab: vocab, isSelected: displayedVocabularyId == vocab.id)
-                        .id(vocab.id)
-                    }
-                  }
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(
-                  GeometryReader { rowsProxy in
-                    Color.clear.preference(key: LowCountRowsHeightKey.self, value: rowsProxy.size.height)
-                  }
-                )
-
-                if filtered.count < 5 {
-                  lowCountGuideHint
-                    .padding(.top, 20)
-                }
-              }
-              .frame(minHeight: proxy.size.height, alignment: .top)
-            }
-            .scrollIndicators(.never)
-            .onPreferenceChange(LowCountRowsHeightKey.self) { height in
-              if abs(height - lowCountRowsHeight) > 0.5 { lowCountRowsHeight = height }
-            }
-            .onAppear {
-              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: groupItemIDs)
-            }
-            .onChange(of: pendingScrollToVocabularyId) { _, _ in
-              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: groupItemIDs)
-            }
-            .onChange(of: groupItemIDs) { _, newIDs in
-              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: newIDs)
-            }
-          }
-        }
       } else {
-        let filteredIDs = filtered.map(\.id)
-        GeometryReader { proxy in
-          ScrollViewReader { scrollProxy in
-            ScrollView {
-              VStack(alignment: .leading, spacing: 0) {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                  ForEach(filtered, id: \.id) { vocab in
-                    vocabularyListRow(vocab: vocab, isSelected: displayedVocabularyId == vocab.id)
-                      .id(vocab.id)
+        let scrollRequest = navigation.ready(in: cachedFilteredIndices)
+        ScrollViewReader { scrollProxy in
+          ScrollView {
+            LazyVStack(alignment: .leading, spacing: 4) {
+              if dateScope.isAll && sortOption == .recent {
+                ForEach(cachedDayGroups) { group in
+                  HStack {
+                    Text(group.title)
+                      .font(.caption.weight(.semibold))
+                      .foregroundStyle(secondaryText)
+                    Spacer()
+                    Text(String(format: "%@ words", String(describing: group.items.count)))
+                      .font(.caption2.monospacedDigit())
+                      .foregroundStyle(secondaryText.opacity(0.75))
                   }
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(
-                  GeometryReader { rowsProxy in
-                    Color.clear.preference(key: LowCountRowsHeightKey.self, value: rowsProxy.size.height)
-                  }
-                )
+                  .padding(.horizontal, 12)
+                  .padding(.top, 8)
+                  .padding(.bottom, 2)
 
-                if filtered.count < 5 {
-                  lowCountGuideHint
-                    .padding(.top, 20)
+                  vocabularyRows(group.items, selectedID: displayedVocabularyId)
                 }
+              } else {
+                vocabularyRows(filtered, selectedID: displayedVocabularyId)
               }
-              .frame(minHeight: proxy.size.height, alignment: .top)
+
+              if filtered.count < 5 {
+                lowCountGuideHint
+                  .padding(.top, 20)
+              }
             }
-            .scrollIndicators(.never)
-            .onPreferenceChange(LowCountRowsHeightKey.self) { height in
-              if abs(height - lowCountRowsHeight) > 0.5 { lowCountRowsHeight = height }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+          }
+          .scrollIndicators(.never)
+          // 新选择、列表清空或离开页面都会取消尚未执行的定位。
+          .task(id: scrollRequest) { @MainActor in
+            guard let scrollRequest else { return }
+            await Task.yield()
+            guard !Task.isCancelled, navigation.ready(in: cachedFilteredIndices) == scrollRequest else { return }
+            withTransaction(Transaction(animation: nil)) {
+              switch scrollRequest {
+              case .center(let id): scrollProxy.scrollTo(id, anchor: .center)
+              case .reveal(let id): scrollProxy.scrollTo(id)
+              }
             }
-            .onAppear {
-              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: filteredIDs)
-            }
-            .onChange(of: pendingScrollToVocabularyId) { _, _ in
-              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: filteredIDs)
-            }
-            .onChange(of: filteredIDs) { _, newIDs in
-              schedulePendingScrollIfReady(using: scrollProxy, visibleIDs: newIDs)
-            }
+            navigation.complete(scrollRequest)
           }
         }
       }
     }
   }
 
-  /// 复用待滚动定位逻辑：兼容首次挂载与 LazyVStack 数据切换后的布局时序，无动画居中定位并清空状态。
-  private func schedulePendingScrollIfReady(
-    using scrollProxy: ScrollViewProxy,
-    visibleIDs: [UUID]
-  ) {
-    guard let targetId = pendingScrollToVocabularyId,
-          visibleIDs.contains(targetId) else {
-      return
-    }
-    pendingScrollTask?.cancel()
-    pendingScrollTask = Task { @MainActor in
-      await Task.yield()
-      guard !Task.isCancelled, pendingScrollToVocabularyId == targetId else { return }
-      var transaction = Transaction()
-      transaction.animation = nil
-      withTransaction(transaction) {
-        scrollProxy.scrollTo(targetId, anchor: .center)
-      }
-      pendingScrollToVocabularyId = nil
-      pendingScrollTask = nil
+  private func vocabularyRows(_ rows: [Vocabulary], selectedID: UUID?) -> some View {
+    ForEach(rows, id: \.id) { vocab in
+      vocabularyListRow(vocab: vocab, isSelected: selectedID == vocab.id)
+        .id(vocab.id)
     }
   }
 
@@ -701,10 +634,9 @@ extension VocabularyLibraryView {
       vocabulary: vocab,
       trailingMeta: timeText,
       isSelected: isSelected,
-      selectionNamespace: listSelectionNamespace,
       canEnrichWithAI: apiKeyStore.hasConfiguredKey,
       onSelect: {
-        // 仅更新选中 ID；选中指示动画由 VocabularyRowView 的 isSelected 驱动，避免把详情/筛选卷入动画事务。
+        navigation.selectRow(vocab.id, usingKeyboard: false)
         selectedVocabularyId = vocab.id
       },
       onEnrich: enrichAction
@@ -750,8 +682,8 @@ extension VocabularyLibraryView {
 
   func moveVocabularySelection(by delta: Int, in filtered: [Vocabulary]) {
     guard !filtered.isEmpty else { return }
-    let currentId = selectedVocabularyId ?? resolveSelectedVocabulary(filtered: filtered, all: cachedVocabularies)?.id
-    let currentIndex = currentId.flatMap { id in filtered.firstIndex(where: { $0.id == id }) }
+    let currentId = selectedVocabularyId ?? filtered.first?.id
+    let currentIndex = currentId.flatMap { cachedFilteredIndices[$0] }
     let nextIndex: Int
     if let currentIndex {
       nextIndex = min(max(currentIndex + delta, 0), filtered.count - 1)
@@ -760,6 +692,7 @@ extension VocabularyLibraryView {
     }
     let target = filtered[nextIndex]
     guard target.id != selectedVocabularyId else { return }
+    navigation.selectRow(target.id, usingKeyboard: true)
     selectedVocabularyId = target.id
   }
 
@@ -876,14 +809,6 @@ extension VocabularyLibraryView {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
-}
-
-/// 低条目数引导提示布局用：测量词表行区域高度，让提示在剩余空白区域内居中。
-struct LowCountRowsHeightKey: PreferenceKey {
-  nonisolated static let defaultValue: CGFloat = 0
-  nonisolated static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-    value = max(value, nextValue())
-  }
 }
 
 /// 词汇库列表的本地键盘监视器：↑/↓ 切换选中、Space 朗读、⌘⌫ 请求删除。

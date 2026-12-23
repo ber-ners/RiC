@@ -10,10 +10,10 @@ extension VocabularyDetailPane {
   // MARK: - 2. Meaning, Match & Personal Note (Editorial Reading Flow)
 
   var meaningAndNoteSection: some View {
-    let hasMeaning = !meaningDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let meaning = syncedVocabularyId == vocabulary.id ? meaningDraft : (vocabulary.meaning ?? "")
+    let hasMeaning = !meaning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     let accent = LearningTheme.sectionAccent(for: visualStyle)
     let secondaryText = LearningTheme.secondaryText(for: visualStyle)
-    let primaryText = LearningTheme.primaryText(for: visualStyle)
 
     return VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
@@ -88,7 +88,7 @@ extension VocabularyDetailPane {
           }
       } else if hasMeaning {
         FormattedMeaningText(
-          meaning: meaningDraft,
+          meaning: meaning,
           font: LearningFont.pt16Semibold,
           lineSpacing: 5.5
         )
@@ -256,7 +256,7 @@ extension VocabularyDetailPane {
       }
 
       // 兜底 4：本地词库近似候选
-      if isLoadingCandidates {
+      if loadingCandidatesID == vocabulary.id {
         HStack(spacing: 6) {
           ProgressView()
             .controlSize(.small)

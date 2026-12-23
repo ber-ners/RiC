@@ -2,7 +2,7 @@ import Foundation
 import LexiContextCore
 
 public enum CLIVersion {
-  public static let current = "0.3.1"
+  public static let current = "0.3.2"
   public static let commandSchemaVersion = 1
 }
 

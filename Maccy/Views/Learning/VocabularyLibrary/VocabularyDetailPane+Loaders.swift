@@ -10,7 +10,7 @@ extension VocabularyDetailPane {
   // MARK: - Helpers & Async Loaders
 
   var systemDictionaryPreview: String? {
-    guard !cachedDictLines.isEmpty else { return nil }
+    guard let cachedDictLines = references?.dictionaryLines, !cachedDictLines.isEmpty else { return nil }
     return cachedDictLines.prefix(2).joined(separator: "\n")
   }
 
@@ -45,48 +45,34 @@ extension VocabularyDetailPane {
   func loadWordReferencesAndCandidates() {
     referenceLoadTask?.cancel()
     let targetVocabId = vocabulary.id
-    let targetWord = vocabulary.displayWord
-    let targetPosHint = vocabulary.partOfSpeech ?? ""
-    let vocabularyPartOfSpeech = vocabulary.partOfSpeech
-    let vocabularyCreatedAt = vocabulary.createdAt
-    let vocabularyAIEnrichedAt = vocabulary.aiEnrichedAt
-    let normalizedKey = vocabulary.word.lowercased()
-    let isUnmatched = vocabulary.resolvedMatchStatus == .unmatched
-    let hasMeaning = !(vocabulary.meaning?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-    let savedAIWords = vocabulary.aiExtractedWords
-    let isTargetMultiWord = isMultiWord
-    let isTargetSentence = isSentence
-    let filterCode = Defaults[.filterCodeTokens]
-    let allowLocalDict = Defaults[.localDictionaryFallbackEnabled]
-    let autoEnrichConfigured = autoEnrichUnmatchedWithAI && apiKeyStore.hasConfiguredKey
+    loadingCandidatesID = nil
+    referenceLoadTask = Task { @MainActor in
+      // 连续按键只为停留的词查资料，标题、释义和原句不受延迟影响。
+      try? await Task.sleep(for: .milliseconds(65))
+      guard !Task.isCancelled, syncedVocabularyId == targetVocabId, vocabulary.modelContext != nil else { return }
+      let targetWord = vocabulary.displayWord
+      let targetPosHint = vocabulary.partOfSpeech ?? ""
+      let vocabularyPartOfSpeech = vocabulary.partOfSpeech
+      let vocabularyCreatedAt = vocabulary.createdAt
+      let vocabularyAIEnrichedAt = vocabulary.aiEnrichedAt
+      let normalizedKey = vocabulary.word.lowercased()
+      let isUnmatched = vocabulary.resolvedMatchStatus == .unmatched
+      let hasMeaning = !(vocabulary.meaning?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+      let savedAIWords = vocabulary.aiExtractedWords
+      let isTargetMultiWord = isMultiWord
+      let isTargetSentence = isSentence
+      let filterCode = Defaults[.filterCodeTokens]
+      let allowLocalDict = Defaults[.localDictionaryFallbackEnabled]
+      let autoEnrichConfigured = autoEnrichUnmatchedWithAI && apiKeyStore.hasConfiguredKey
 
-    let switchingVocabulary = referenceLoadTargetVocabId != targetVocabId
-    referenceLoadTargetVocabId = targetVocabId
-    var initialTransaction = Transaction()
-    initialTransaction.animation = nil
-    withTransaction(initialTransaction) {
-      if isUnmatched && !isTargetSentence {
-        isLoadingCandidates = true
-      } else {
-        matchCandidates = []
-        isLoadingCandidates = false
+      // 快查询不插入临时进度行，避免把下面的语境例句推下去又拉回来。
+      let progress = Task { @MainActor in
+        guard isUnmatched, !isTargetSentence, !hasMeaning, references == nil else { return }
+        try? await Task.sleep(for: .milliseconds(160))
+        guard !Task.isCancelled, syncedVocabularyId == targetVocabId else { return }
+        loadingCandidatesID = targetVocabId
       }
-      // 仅在切换到新词条时清空上一条词目的重内容，避免同词条刷新（匹配状态/AI 增强）闪空。
-      if switchingVocabulary {
-        cachedExtractableWords = []
-        lexiconReferences = []
-        relatedWords = []
-        phraseBreakdowns = []
-        systemDictionaryText = nil
-        cachedDictLines = []
-        cachedCollocations = []
-      }
-    }
-
-    referenceLoadTask = Task {
-      // 让选词与左栏滑块先完成首帧渲染，再启动系统词典 / 词库匹配等重负载。
-      await Task.yield()
-      guard !Task.isCancelled else { return }
+      defer { progress.cancel() }
 
       let primaryContext = vocabulary.primaryCapture?.contextSentence
       let contextSentence = primaryContext ?? targetWord
@@ -133,7 +119,9 @@ extension VocabularyDetailPane {
         var seenRelated = Set<String>([normalizedKey])
 
         if let dictResult {
-          let derivatives = Self.extractDictionaryDerivatives(from: dictResult)
+          let derivatives = await Task.detached(priority: .userInitiated) {
+            Self.extractDictionaryDerivatives(from: dictResult)
+          }.value
           for deriv in derivatives {
             guard !Task.isCancelled else { return }
             let key = deriv.lowercased()
@@ -229,10 +217,9 @@ extension VocabularyDetailPane {
           sourceWindowTitle: nil,
           capturedAt: vocabularyCreatedAt
         )
-        let extractedCandidates = CaptureFilterPipeline.extractVocabularyCandidates(
-          from: synthetic,
-          filterCodeTokens: filterCode
-        )
+        let extractedCandidates = await Task.detached(priority: .userInitiated) {
+          CaptureFilterPipeline.extractVocabularyCandidates(from: synthetic, filterCodeTokens: filterCode)
+        }.value
 
         for wordCand in extractedCandidates.prefix(40) {
           guard !Task.isCancelled else { return }
@@ -349,35 +336,29 @@ extension VocabularyDetailPane {
         )
         return (lines, collocations)
       }.value
-      let formattedDictLines = prepared.0
-      let computedCollocations = prepared.1
+      guard !Task.isCancelled, syncedVocabularyId == targetVocabId else { return }
+      var seenExamples = Set<String>()
+      let examples = refs.compactMap { ref -> (String, String)? in
+        guard let text = ref.entry.example?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty, seenExamples.insert(text.lowercased()).inserted else { return nil }
+        return (ref.sourceName, text)
+      }
+      withTransaction(Transaction(animation: nil)) {
+        loadedReferences = VocabularyReferences(
+          vocabularyID: targetVocabId, candidates: Array(candidates.prefix(3)), breakdowns: breakdowns,
+          related: related, examples: examples, dictionaryLines: prepared.0,
+          collocations: prepared.1, tokens: phraseTokens
+        )
+        loadingCandidatesID = nil
+      }
 
-      guard !Task.isCancelled else { return }
-      await MainActor.run {
-        // 快速连续切换时丢弃过期结果，避免旧词条数据覆盖新选择。
-        guard !Task.isCancelled, syncedVocabularyId == targetVocabId else { return }
-        var transaction = Transaction()
-        transaction.animation = nil
-        withTransaction(transaction) {
-          cachedExtractableWords = phraseTokens
-          systemDictionaryText = dictResult
-          cachedDictLines = formattedDictLines
-          cachedCollocations = computedCollocations
-          lexiconReferences = refs
-          relatedWords = related
-          phraseBreakdowns = breakdowns
-          matchCandidates = Array(candidates.prefix(3))
-          isLoadingCandidates = false
-        }
-
-        if shouldAutoEnrichAI, !isEnrichingWithAI {
-          triggerAIEnrichment()
-        } else if shouldAutoTranslateOffline, !isTranslatingOffline {
-          offlineTranslationError = nil
-          isAutoOfflineTranslation = true
-          isTranslatingOffline = true
-          offlineTranslationTriggerId = UUID()
-        }
+      if shouldAutoEnrichAI, !isEnrichingWithAI {
+        triggerAIEnrichment()
+      } else if shouldAutoTranslateOffline, !isTranslatingOffline {
+        offlineTranslationError = nil
+        isAutoOfflineTranslation = true
+        isTranslatingOffline = true
+        offlineTranslationTriggerId = UUID()
       }
     }
   }

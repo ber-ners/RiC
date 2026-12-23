@@ -62,7 +62,6 @@ struct VocabularyLibraryView: View {
   @State var selectedFilter: VocabularyFilter = .all
   @State var sortOption: VocabularySortOption = .recent
   @State var pendingDeleteVocabulary: Vocabulary? = nil
-  @Namespace var listSelectionNamespace
 
   // 独立查词收录弹窗、对话拆词精讲弹窗、手动绑定词库弹窗、单条拆词弹窗 & 批量整理未匹配短语弹窗
   @State var showQuickCaptureSheet: Bool = false
@@ -122,11 +121,9 @@ struct VocabularyLibraryView: View {
   @State var cachedScopedMissingMeaningVocabs: [Vocabulary] = []
   @State var cachedTrailingMetaByVocabId: [UUID: String] = [:]
   @State var searchDebounceTask: Task<Void, Never>? = nil
-  /// 外部跳转（如复习页「词汇库 ↗」）或选中变更后待滚动定位的目标词条 ID。
-  @State var pendingScrollToVocabularyId: UUID? = nil
-  @State var pendingScrollTask: Task<Void, Never>? = nil
-  /// 低条目数引导提示：测量词表内容高度，让提示在剩余空白区域内居中。
-  @State var lowCountRowsHeight: CGFloat = 0
+  @State var navigation = VocabularyListNavigation()
+  @State var cachedVocabularyByID: [UUID: Vocabulary] = [:]
+  @State var cachedFilteredIndices: [UUID: Int] = [:]
   /// 顶栏搜索按钮触发聚焦：递增给 `LearningSearchField` 驱动 `@FocusState`。
   @State var searchFocusRequestToken: Int = 0
   /// 日历柱状图按版本缓存：全量聚合不在弹层弹出动画期间同步执行。
@@ -189,6 +186,7 @@ struct VocabularyLibraryView: View {
       all = repository.vocabularyRepository.fetchAllVocabularies()
     }
     cachedVocabularies = all
+    cachedVocabularyByID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let calendar = calendar
     var byDay: [Date: [UUID: Date]] = [:]
     var latest: [UUID: Date] = [:]
@@ -264,6 +262,8 @@ struct VocabularyLibraryView: View {
     let activeDay = dateScope.selectedDay
     let (sorted, activityDates) = filteredAndSortedVocabularies(from: scoped, activeDay: activeDay, now: now)
     cachedFilteredVocabularies = sorted
+    cachedFilteredIndices = Dictionary(sorted.enumerated().map { ($0.element.id, $0.offset) },
+                                       uniquingKeysWith: { first, _ in first })
 
     let showDayGroups = dateScope.isAll && sortOption == .recent
     if showDayGroups {
@@ -383,8 +383,7 @@ struct VocabularyLibraryView: View {
       activityDates: activityDates,
       now: now
     )
-    let byID = Dictionary(scoped.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    return (orderedIDs.compactMap { byID[$0] }, activityDates)
+    return (orderedIDs.compactMap { cachedVocabularyByID[$0] }, activityDates)
   }
 
   func groupedByDay(_ vocabs: [Vocabulary], activityDates: [UUID: Date]) -> [VocabularyDayGroup] {
@@ -404,28 +403,13 @@ struct VocabularyLibraryView: View {
     }
   }
 
-  func resolveSelectedVocabulary(
-    filtered: [Vocabulary],
-    all: [Vocabulary]
-  ) -> Vocabulary? {
-    if let id = selectedVocabularyId {
-      if let inFiltered = filtered.first(where: { $0.id == id }) {
-        return inFiltered
-      }
-      if let inAll = all.first(where: { $0.id == id }) {
-        return inAll
-      }
-    }
-    return filtered.first
-  }
-
   var body: some View {
     let allSnapshot = cachedVocabularies
     let scopedSnapshot = cachedScopedVocabularies
     let filtered = cachedFilteredVocabularies
     let activeDays = cachedActiveDays
     let calendarActiveDays = cachedCalendarActiveDays
-    let selectedVocab = resolveSelectedVocabulary(filtered: filtered, all: allSnapshot)
+    let selectedVocab = selectedVocabularyId.flatMap { cachedVocabularyByID[$0] } ?? filtered.first
     let allUnmatchedPhrases = cachedAllUnmatchedPhrases
     let scopedUnmatchedPhrases = cachedScopedUnmatchedPhrases
     let scopedMissingMeaningVocabs = cachedScopedMissingMeaningVocabs
@@ -446,19 +430,12 @@ struct VocabularyLibraryView: View {
           scopedMissingMeaningVocabs: scopedMissingMeaningVocabs,
           hasConfiguredAI: hasConfiguredAI
         )
-        // 仅让左栏选中指示（胶囊 matchedGeometry + 行高亮）响应选择动画，
-        // 详情面板重算、列表过滤与 scrollTo 不进入动画事务。
-        .animation(
-          LearningMotion.resolve(LearningMotion.selection, reduceMotion: reduceMotion),
-          value: selectedVocab?.id
-        )
         .background(LearningTheme.listColumnBackground(for: visualStyle))
       } right: {
         rightDetailStage(selectedVocab: selectedVocab, collectedVocabMap: collectedVocabMap)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .clipped()
           .background(LearningTheme.detailCanvasBackground(for: visualStyle))
-        // 选择动画由行点击处的 withAnimation 显式驱动；此处不再叠加 value 动画，避免与详情面板 transition 冲突。
       }
     }
     // 快捷键朗读：⌘R 朗读当前选中单词，⌘⇧R 朗读主例句（与原句复习页保持一致）
@@ -595,7 +572,7 @@ struct VocabularyLibraryView: View {
     .onAppear {
       reloadVocabularies()
       applyRequestedDateIfNeeded(requestedDate)
-      syncDateScopeForExternalSelectionIfNeeded(vocabId: selectedVocabularyId, all: cachedVocabularies)
+      syncDateScopeForExternalSelectionIfNeeded(vocabId: selectedVocabularyId)
       consumeSearchFocusRequestIfNeeded()
     }
     // 只有词汇/捕获域提交才重建工作台；评分、词库与统计保存不再触发全量刷新。
@@ -618,7 +595,8 @@ struct VocabularyLibraryView: View {
       applyRequestedDateIfNeeded(newDate)
     }
     .onChange(of: selectedVocabularyId) { _, newId in
-      syncDateScopeForExternalSelectionIfNeeded(vocabId: newId, all: cachedVocabularies)
+      guard navigation.requiresExternalSync(newId) else { return }
+      syncDateScopeForExternalSelectionIfNeeded(vocabId: newId)
     }
     .onChange(of: searchFocusRequest) { _, _ in
       consumeSearchFocusRequestIfNeeded()
@@ -626,8 +604,7 @@ struct VocabularyLibraryView: View {
     .onDisappear {
       searchDebounceTask?.cancel()
       searchDebounceTask = nil
-      pendingScrollTask?.cancel()
-      pendingScrollTask = nil
+      navigation.center(nil)
       batchAITask?.cancel()
       batchAITask = nil
       calendarLoadTask?.cancel()
